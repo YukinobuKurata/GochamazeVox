@@ -1,0 +1,232 @@
+[English](README.md) | **日本語**
+
+# GochamazeVox
+
+[**Irodori-TTS**](https://github.com/Aratako/Irodori-TTS) を使って、解説動画や音声素材ライブラリ向けのキャラクター読み上げ音声を **一括生成・管理・試聴・比較・リテイク・音声加工・採用・エクスポート** するための Windows 11 向けローカル Web アプリケーションです。
+
+すでにお持ちの `Irodori-TTS` 環境を一切改造せずに読み取り専用で再利用し、ソースコードとユーザーデータ（データベース・生成音声・設定・ログ）を分離して安全に運用できる設計になっています。
+
+> [!NOTE]
+> **パソコン操作や IT の専門用語にあまり詳しくない方へ**  
+> まずはやさしい言葉で手順をまとめた **[はじめてガイド（docs/ja/GETTING_STARTED.md）](docs/ja/GETTING_STARTED.md)** をご覧ください。ダウンロードからダブルクリックでの起動、キャラクター登録、音声生成、書き出しまでを順番にご案内しています。
+
+---
+
+## 目次
+
+- [どんな悩みを解決するツールですか？](#どんな悩みを解決するツールですか)
+- [主な特徴](#主な特徴)
+- [動作要件](#動作要件)
+- [はじめかた（ダウンロード・セットアップ・起動・停止）](#はじめかたダウンロードセットアップ起動停止)
+- [ディレクトリ構成](#ディレクトリ構成)
+- [ドキュメント案内（3 層構成）](#ドキュメント案内3-層構成)
+- [アーキテクチャ概要](#アーキテクチャ概要)
+- [開発・テストコマンド](#開発テストコマンド)
+- [謝辞・ライセンス・免責事項](#謝辞ライセンス免責事項)
+- [サポート・Issue / PR について](#サポートissue--pr-について)
+
+---
+
+## どんな悩みを解決するツールですか？
+
+Irodori-TTS を使って動画のナレーションやキャラクター掛け合い音声、音声素材ライブラリをたくさん作ろうとすると、1 本ずつの手作業では次のような手間がかかります。
+
+- 何十行・何百行ものセリフを複数キャラクター分まとめて管理するのが大変
+- どの Take（生成結果）を採用したか、どんな Seed やプロンプト・LoRA で作ったかが分からなくなる
+- 漢字の読み間違いを直したいけれど、字幕用の本文までは書き換えたくない
+- 生成した音声のスピードや音量を調整したいが、元の音声ファイルは劣化・上書きしたくない
+- 動画編集ソフトへ渡すために、分かりやすいファイル名と一覧表（CSV / JSON）付きで一括書き出ししたい
+
+**GochamazeVox** は、こうした作業をすべてご自身の Windows PC 内のブラウザ画面だけで完結できるローカル制作ツールです。
+
+---
+
+## 主な特徴
+
+### 1. 既存の Irodori-TTS 環境を無改造・安全に再利用できます
+- アプリ本体の Python 3.12 環境と、既存の `Irodori-TTS` `.venv`（Python 3.10 + PyTorch CUDA）を別プロセスで分離しています。
+- 常駐ローカル推論ワーカーが既存 `.venv` の `InferenceRuntime` を VRAM 常駐で呼び出すため、毎回モデルを読み込み直す待ち時間を抑えて高速に連続生成できます。
+- ベースモデル切替（`v4.1-Small` / `v4-Large` / `v4.1-Anime` / INT8 など）、動的 LoRA、Speaker Inversion（`.speaker.safetensors`）、Reference Latent、複数参照音声、Caption に対応しています。
+- 起動時の機能プローブにより未対応機能を自動検知し、画面上で理由を明示して安全に制御します。
+
+### 2. 2 つの利用モードと「一覧／マトリックス」ビュー
+- **動画台本モード** と **セリフ素材・音声素材ライブラリモード** の両方を共通のデータ構造で扱えます。
+- 1 つのセリフに複数キャラクターを割り当てられる多対多（M:N）管理に対応しており、**一覧ビュー** と **キャラクター別マトリックスビュー** を 1 クリックで切り替えられます。
+- マトリックス画面では行＝セリフ・列＝キャラクター（固定ヘッダー付き）で生成状態・採用状態・Take 数を一覧でき、未割当セルの 1 クリック割当や行／列単位の一括選択・キャラ別件数集計に対応しています。
+- カテゴリー絞り込み・一括リネーム／統合、キャラクターのドラッグ＆ドロップ並び替え、大量行（500〜1,000 行以上）向けの軽量仮想スクロールにも対応しています。
+
+### 3. 共通台本インポート＆CSV エクスポート（CSV / TSV / Google Sheets 連携）
+- **CSV（UTF-8 / BOM / CP932 自動判定）・TSV コピペ・Google Sheets（読み取り専用 OAuth2）** を共通の 3 ステップウィザードで取り込めます。
+- 横持ち（Wide）・縦持ち（Long）の双方向フォーマット、柔軟な列マッピング＆プリセット保存、重複 ID ポリシー（スキップ／既存 Take 保持の上書き更新／新規追加）、数値 ID の 4 桁ゼロ埋め統一（`0001` 形式）に対応しています。
+- Google Sheets 連携は `spreadsheets.readonly` スコープのみを使用し、認証情報（`client_secret.json` / `token.json`）は Git 管理外の `user-data/config/google_oauth/` に隔離保存します（[セットアップ手順](docs/ja/GOOGLE_SHEETS_SETUP.md)）。
+- 編集後の台本は横持ち／縦持ち CSV として書き出しでき、完了通知から Windows エクスプローラーで保存先フォルダを直接開けます。
+
+### 4. 6 段階の設定継承と排他バリデーション
+- アプリ既定 → プロジェクト → キャラクタープリセット → セリフ → 個別割当 → 実行時指定の 6 段階で生成条件を継承・解決します。
+- Caption の 5 モード（結合・上書きなど）や、話者指定方式・`seconds` などの排他パラメーターを事前検証し、送信前に「実効生成条件」を確認できます。
+
+### 5. 非破壊の Take 管理・並列比較・FFmpeg 音声加工・採用音声一括エクスポート
+- 生成された音声（Take）は連番でアトミック保存され、上書きや自動削除は一切行いません。各 Take には生成時のパラメーター・辞書適用結果のスナップショットが不変保存されます。
+- 生成時の **目標音声長（`seconds`）モード** に加え、**FFmpeg による非破壊統合音声加工（`AudioVariant`）**（話速 `atempo`・ゲイン dB・ラウドネス正規化 LUFS・前後無音トリム／余白・サンプリングレート変換）に対応しており、元 Take との A/B 比較試聴や一括加工が可能です。
+- 波形表示付きの下部試聴ドック、複数候補の並列比較＆品質評価モーダル（`C` キー）、品質タグ付与、採用音声の選択、プロジェクト複製／JSON 入出力に対応しています。
+- **採用音声の一括エクスポート** では、カスタマイズ可能なファイル命名規則（`{YYMMDD}`・`{order}`・`{line_id}`・`{character}`・`{Speaker Inversion}`・`{LoRA}`・`{variant}`・`{target_seconds}`・`{text:N}` など）で元 Take を非破壊コピーし、ルビ除去済み字幕や実測音声長を含む `manifest.csv`（UTF-8 BOM 付き）と `manifest.json` を自動生成・整合性検証します。
+
+### 6. 永続化生成キューと異常終了復旧
+- バックグラウンドの単一ワーカーがキューを順次処理し、一時停止・再開・取消・再試行・優先度制御・モデル/LoRA グルーピング生成に対応しています。
+- 異常終了しても次回起動時に未完了ジョブを `interrupted` として自動復旧し、1 件の失敗で全体が止まらない構成です。
+
+### 7. TTS 非依存の複数ユーザー辞書・ルビ記法・影響範囲差分検出・公式絵文字パレット
+- 字幕用テキスト（`text`）や元テキスト（`original_text`）を書き換えず、音声生成時の読み上げ用テキストのみを安全に変換します。
+- 決定的な最長一致・非連鎖置換エンジン、インラインルビ記法（`|赤い花《レッドフラワー》`）、公式 45 種の Irodori-TTS スタイル絵文字パレットに対応しています。
+- **複数辞書管理＆6 段階優先順位**（セリフ×キャラ固有上書き ＞ セリフ共通上書き ＞ プロジェクト専用辞書 ＞ キャラ専用辞書 ＞ 分野別辞書 ＞ 共通辞書）に対応し、重複・競合検出、特定項目の個別除外、試聴画面からの辞書登録＆即リテイクが行えます。
+- **辞書変更時の影響範囲差分検出** により、実際の読み上げ文（`resolved_tts_text`）が変化した生成済み音声だけを抽出して再生成または「確認済み・現採用維持」を選択できます。
+
+### 8. ローカル完結のプライバシー・セキュリティ設計とバックアップ
+- バックエンドは `127.0.0.1` のみにバインドし、許可された `Host` / `Origin` 以外のアクセスを拒否します（DNS リバインディング / CSRF 対策）。
+- ファイル選択・音声配信は許可ルート配下に限定し、パストラバーサルや Windows 予約名を検証します。
+- SQLite Online Backup API による全体／プロジェクト単位の ZIP バックアップ＆ドライラン検証付き復元、日次自動バックアップ、ワンクリック環境診断を備えています。
+- ライト／ダーク両モード（オレンジ系テーマ）に対応しています。
+
+---
+
+## 動作要件
+
+- **OS**: Windows 11
+- **GPU**: NVIDIA GPU（CUDA 対応、RTX 4090 で検証済み）
+- **Irodori-TTS**: 導入済みの既存 `Irodori-TTS` 環境（`.venv` + モデル）
+- **Python**: 3.12 または 3.13 + [`uv`](https://docs.astral.sh/uv/)
+- **Node.js**: 22 以上 + `corepack`（`pnpm`）
+- **FFmpeg**: `ffmpeg` が PATH 上で利用可能であること
+
+---
+
+## はじめかた（ダウンロード・セットアップ・起動・停止）
+
+> 専門用語をなるべく使わずに、最初の 1 本を作って書き出すまでを順番に解説した **[はじめてガイド（docs/ja/GETTING_STARTED.md）](docs/ja/GETTING_STARTED.md)** もご用意しています。
+
+### 1. ソースコードを入手する
+Git でクローンするか、GitHub ページ右上の **「Code」→「Download ZIP」** から ZIP をダウンロードしてお好きなフォルダへ展開してください。
+
+```powershell
+git clone https://github.com/YukinobuKurata/GochamazeVox.git
+cd GochamazeVox
+```
+
+> **`user-data/` の保存先について**：既定では、このソースコードフォルダの 1 つ上の階層に `user-data/` フォルダが自動作成され、データベースや生成音声・設定がソースコードと分けて保存されます。保存先を変えたい場合は環境変数 `GOCHAMAZEVOX_DATA_DIR` で指定できます。
+
+### 2. 初回セットアップ
+`scripts\setup.bat` をダブルクリックするか、PowerShell で次を実行してください。
+
+```powershell
+.\scripts\setup.ps1
+```
+
+- アプリ専用の Python 3.12 仮想環境（`backend/.venv`）の構築と、画面（`frontend/dist`）のビルドを行います。
+- 既存の `Irodori-TTS` 環境は一切変更しません。
+
+### 3. アプリケーション起動
+`scripts\start.bat` をダブルクリックするか、PowerShell で次を実行してください。
+
+```powershell
+.\scripts\start.ps1
+```
+
+- ローカルサーバー（`http://127.0.0.1:8765`）が起動し、既定のブラウザで画面が自動的に開きます。
+- 初回起動時に `Irodori-TTS` フォルダが自動検出されなかった場合は、「設定・診断」タブから既存の `Irodori-TTS` フォルダと `.venv\Scripts\python.exe` を指定してください。
+
+### 4. 停止・環境診断
+- **安全な停止**：`scripts\stop.bat` をダブルクリック（または `.\scripts\stop.ps1`）、もしくはサーバーの黒いウィンドウを閉じてください。
+- **環境・データベース整合性のワンクリック診断**：`scripts\diagnose.bat` をダブルクリック（または `.\scripts\diagnose.ps1`）すると、読み取り専用で一括診断できます。
+
+---
+
+## ディレクトリ構成
+
+```text
+<親フォルダ>/
+├── GochamazeVox/          # ソースコード（Git リポジトリ。worktree 構成では main/）
+│   ├── backend/
+│   │   ├── app/           # FastAPI + SQLite + ドメインサービス（Python 3.12 / uv）
+│   │   └── worker/        # 既存 Irodori-TTS .venv 上で稼働する常駐推論ワーカー
+│   ├── frontend/          # React + TypeScript + Vite（pnpm）
+│   ├── scripts/           # Windows 向けセットアップ・起動・停止・診断・検証スクリプト
+│   ├── tests/             # GPU 不要の自動テスト & 実機 GPU テスト（pytest）
+│   ├── docs/              # 英語ドキュメント（日本語版は docs/ja/ 配下）
+│   ├── LICENSE            # MIT ライセンス
+│   ├── README.md          # 英語版 README（デフォルト）
+│   ├── README.ja.md       # 日本語版 README
+│   └── CHANGELOG.md       # 変更履歴
+└── user-data/             # Git 管理外に自動作成されるユーザーデータ領域（DB・音声・設定・ログ）
+```
+
+---
+
+## ドキュメント案内（3 層構成）
+
+### はじめての方へ（やさしいステップガイド）
+- **[はじめてガイド](docs/ja/GETTING_STARTED.md)**（[English](docs/GETTING_STARTED.md)） — パソコン操作や IT 用語に不慣れな方向けに、導入から最初の音声書き出しまでを丁寧に説明しています。
+
+### 詳しい操作マニュアル・運用ガイド
+- **[ユーザーガイド（全機能マニュアル）](docs/ja/USER_GUIDE.md)**（[English](docs/USER_GUIDE.md)）
+- **[インポート・エクスポート・バックアップ仕様](docs/ja/IMPORT_EXPORT.md)**（[English](docs/IMPORT_EXPORT.md)）
+- **[ユーザー辞書・読み制御仕様](docs/ja/DICTIONARY.md)**（[English](docs/DICTIONARY.md)）
+- **[Google スプレッドシート連携セットアップ手順](docs/ja/GOOGLE_SHEETS_SETUP.md)**（[English](docs/GOOGLE_SHEETS_SETUP.md)）
+- **[保守・運用ガイド](docs/ja/MAINTENANCE.md)**（[English](docs/MAINTENANCE.md)）
+- **[トラブルシューティング](docs/ja/TROUBLESHOOTING.md)**（[English](docs/TROUBLESHOOTING.md)）
+
+### 技術仕様・開発者向けドキュメント
+- **[ローカル REST API ＆ SSE 仕様書](docs/ja/API.md)**（[English](docs/API.md)）
+- **[アーキテクチャ設計](docs/ja/ARCHITECTURE.md)**（[English](docs/ARCHITECTURE.md)）
+- **[データベース設計](docs/ja/DATA_SCHEMA.md)**（[English](docs/DATA_SCHEMA.md)）
+- **[Irodori-TTS 連携仕様・実機検証結果](docs/ja/IRODORI_INTEGRATION.md)**（[English](docs/IRODORI_INTEGRATION.md)）
+- **[テスト・検証ガイド](docs/ja/TESTING.md)**（[English](docs/TESTING.md)）
+- **[変更履歴（CHANGELOG）](CHANGELOG.md)**
+
+---
+
+## アーキテクチャ概要
+
+- **Frontend**：React 19 + TypeScript + Vite（`pnpm`）。バックエンドとは REST API（`/api/v1/*`）および SSE（`/api/v1/events`）で通信します。
+- **Backend**：FastAPI + SQLite（WAL モード／前方互換マイグレーション）。主要操作をローカル REST API として提供しており、CLI / MCP / AI エージェント連携にも活用できます。
+- **TTS Engine Adapter Layer**：
+  - `LocalIrodoriWorkerAdapter`（既定）：`backend/worker/irodori_worker.py` を既存 `Irodori-TTS` `.venv` 上で常駐サブプロセス起動し、JSON Lines（標準入出力パイプ）で通信します。
+  - `MockTTSEngineAdapter`（テスト専用）：GPU 不要の自動テスト用テストダブルです。
+
+---
+
+## 開発・テストコマンド
+
+```powershell
+# バックエンド（Lint ＆ GPU 不要の自動テスト）
+cd backend
+uv run ruff check app worker ../tests
+uv run pytest -v -m "not gpu"
+
+# フロントエンド（型チェック・単体テスト・本番ビルド）
+cd ..
+corepack pnpm typecheck:frontend
+corepack pnpm test:frontend
+corepack pnpm build:frontend
+```
+
+実機 GPU 結合テストの実行方法は [テスト・検証ガイド](docs/ja/TESTING.md) をご覧ください。
+
+---
+
+## 謝辞・ライセンス・免責事項
+
+- **ライセンス**：GochamazeVox のソースコードは **[MIT ライセンス](LICENSE)**（`Copyright (c) 2026 Yukinobu Kurata`）のもとで公開しています。
+- **非公式サードパーティ製ツールであることと謝辞**：
+  - 本ツールは [**Aratako/Irodori-TTS**](https://github.com/Aratako/Irodori-TTS)（MIT License, `Copyright (c) 2026 Aratako`）向けの**非公式サードパーティ製ツール**です。素晴らしい音声合成モデルと基盤を公開してくださった作者様およびコミュニティの皆様に感謝いたします。
+  - `backend/app/core/config.py` に収録している公式スタイル絵文字 45 種リスト（`IRODORI_STYLE_EMOJIS`）は、`Aratako/Irodori-TTS`（MIT License）の `gradio_emoji_palette.py` を参照しています。
+- **モデル・音声素材の権利に関する免責事項**：
+  - MIT ライセンスが適用されるのは **GochamazeVox のソースコード部分のみ** です。
+  - 学習済み TTS モデル、LoRA、Speaker Inversion、参照音声、および生成された音声の権利・利用規約については、それぞれの配布元の規約に従って利用者ご自身の責任でご確認ください。
+
+---
+
+## サポート・Issue / PR について
+
+- GochamazeVox は**個人開発のオープンソースソフトウェア**です。
+- 不具合のご報告や機能のご要望は **GitHub Issues** からお気軽にお寄せください。ただし、返信や修正の対応は作者のペースで不定期に行いますので、あらかじめご了承ください。
+- **Pull Request（PR）について**：普段の開発は非公開リポジトリで進めてリリースごとに公開する運用をとっているため、原則として外部からの直接の PR は想定していません。コード変更をご提案いただける場合は、事前に Issue でご相談いただけますと幸いです。

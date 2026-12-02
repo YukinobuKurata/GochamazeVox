@@ -1,0 +1,13 @@
+{
+  "name": "gochamazevox-workspace",
+  "private": true,
+  "version": "0.5.1",
+  "license": "MIT",
+  "packageManager": "pnpm@11.2.2",
+  "scripts": {
+    "dev:frontend": "corepack pnpm --filter @gochamazevox/frontend dev",
+    "build:frontend": "corepack pnpm --filter @gochamazevox/frontend build",
+    "test:frontend": "corepack pnpm --filter @gochamazevox/frontend test",
+    "typecheck:frontend": "corepack pnpm --filter @gochamazevox/frontend typecheck"
+  }
+}

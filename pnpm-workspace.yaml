@@ -1,0 +1,12 @@
+packages:
+  - "frontend"
+
+# 過去に公開されたバージョンと比較して、
+# パッケージの信頼性を示す証拠が弱くなった場合、
+# インストールを失敗させる。
+# 判定にはバージョン番号ではなく公開日時を使用する。
+trustPolicy: no-downgrade
+
+# pnpm 11 以降で Vite/Vitest のネイティブバイナリ導入に必要な esbuild のみ許可する
+allowBuilds:
+  esbuild: true

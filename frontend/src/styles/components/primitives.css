@@ -1,0 +1,314 @@
+/* ==========================================================================
+   Studio UI Components: Buttons, Badges, Cards, Tables, Dialogs, Audio Player
+   ========================================================================== */
+
+/* Buttons */
+button {
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-weight: 500;
+  transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+
+button:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--surface-3), var(--text) 7%);
+  border-color: var(--border-strong);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button.primary {
+  background: var(--accent-btn-bg);
+  border-color: var(--accent-btn-bg);
+  color: var(--accent-btn-text);
+  font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--accent-btn-hover);
+  border-color: var(--accent-btn-hover);
+}
+
+button.adopted-action {
+  background: var(--adopted-soft);
+  border-color: color-mix(in oklab, var(--adopted) 45%, var(--border));
+  color: var(--adopted);
+  font-weight: 600;
+}
+
+button.adopted-action:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--adopted) 22%, var(--surface));
+}
+
+button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+button.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+
+button.ghost:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+button.danger {
+  background: var(--danger-soft);
+  border-color: color-mix(in oklab, var(--danger) 45%, var(--border));
+  color: var(--danger);
+}
+
+button.danger:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--danger) 24%, var(--surface));
+}
+
+button.small {
+  padding: 3px 8px;
+  font-size: 11.5px;
+  border-radius: var(--radius-xs);
+}
+
+button.icon-btn {
+  padding: 4px 6px;
+  min-width: 26px;
+  min-height: 26px;
+}
+
+/* Segmented Control (Theme 3-state, Caption/Duration presets, etc.) */
+.segmented {
+  display: inline-flex;
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  gap: 2px;
+}
+
+.segmented button {
+  background: transparent;
+  border-color: transparent;
+  padding: 3px 9px;
+  font-size: 12px;
+  color: var(--text-muted);
+  border-radius: var(--radius-xs);
+}
+
+.segmented button.active {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+/* Status Badges (icon/symbol + text, never color alone) */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.badge-muted {
+  background: var(--surface-3);
+  color: var(--text-muted);
+  border-color: var(--border);
+}
+
+.badge-info {
+  background: var(--info-soft);
+  color: var(--info);
+  border-color: color-mix(in oklab, var(--info) 38%, var(--border));
+}
+
+.badge-running {
+  background: var(--running-soft);
+  color: var(--running);
+  border-color: color-mix(in oklab, var(--running) 40%, var(--border));
+}
+
+.badge-ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+  border-color: color-mix(in oklab, var(--ok) 38%, var(--border));
+}
+
+.badge-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-color: color-mix(in oklab, var(--warn) 40%, var(--border));
+}
+
+.badge-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: color-mix(in oklab, var(--danger) 42%, var(--border));
+}
+
+button.badge.badge-removable {
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+button.badge.badge-danger.badge-removable:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--danger) 20%, var(--surface));
+  border-color: var(--danger);
+}
+
+button.badge.badge-removable:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: 1px;
+}
+
+button.badge.badge-removable:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.badge-adopted {
+  background: var(--adopted-soft);
+  color: var(--adopted);
+  border-color: color-mix(in oklab, var(--adopted) 45%, var(--border));
+}
+
+/* Cards & Sections */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin-bottom: 10px;
+  box-shadow: var(--shadow-sm);
+}
+
+.card-subtle {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.card-title {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--text);
+  margin: 0 0 10px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* High-density Studio Data Table */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.data-table th,
+.data-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.data-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  z-index: 2;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.data-table tbody tr {
+  transition: background-color 0.08s ease;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+
+.data-table tbody tr:hover td {
+  background: var(--row-hover);
+}
+
+.data-table tbody tr.selected td {
+  background: var(--row-selected);
+}
+
+.data-table tbody tr.selected td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Avatars */
+.avatar-sm {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-xs);
+  object-fit: cover;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.avatar-md {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+/* Dictionary Replacement Highlight */
+.dict-preview-box {
+  background: var(--inset);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  line-height: 1.6;
+}
+
+.dict-highlight {
+  background: var(--adopted-soft);
+  border-bottom: 1.5px dashed var(--adopted);
+  padding: 0 3px;
+  border-radius: 3px;
+  font-weight: 600;
+}
+

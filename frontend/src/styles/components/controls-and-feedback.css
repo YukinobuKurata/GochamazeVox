@@ -1,0 +1,322 @@
+/* Inspector Tabs (modern-web-guidance: tabs — underline survives forced-colors) */
+.inspector-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.inspector-tab {
+  position: relative;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 9px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.inspector-tab:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--accent) 6%, transparent);
+  border-color: transparent;
+  color: var(--text);
+}
+
+.inspector-tab[aria-selected='true'] {
+  color: var(--accent);
+}
+
+.inspector-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset-inline: 8px;
+  inset-block-end: 0;
+  border-block-end: 2.5px solid var(--accent);
+  border-radius: 2px 2px 0 0;
+}
+
+/* Keyboard Shortcut Cap */
+kbd.studio-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 0 4px;
+  height: 17px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+
+/* Save Status Pill */
+.save-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--inset);
+  color: var(--text-muted);
+}
+
+.save-pill.saving {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.save-pill.saved {
+  color: var(--ok);
+  border-color: color-mix(in oklab, var(--ok) 35%, var(--border));
+  background: var(--ok-soft);
+}
+
+/* Native Popover Menu (Selection Dropdown) */
+.popover-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.studio-menu-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  min-width: 186px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.studio-menu-item {
+  width: 100%;
+  justify-content: flex-start;
+  background: transparent;
+  border-color: transparent;
+  padding: 6px 9px;
+  font-size: 12px;
+  color: var(--text);
+  border-radius: var(--radius-xs);
+}
+
+.studio-menu-item:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+}
+
+/* Inline Table Row Play Button */
+.row-play-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.row-play-btn.ready {
+  border-color: var(--accent-border);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.row-play-btn.playing {
+  background: var(--accent-btn-bg);
+  border-color: var(--accent-btn-bg);
+  color: var(--accent-btn-text);
+}
+
+/* Speaker Mode Selection Cards */
+.mode-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px;
+}
+
+.mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  text-align: left;
+  white-space: normal;
+}
+
+.mode-card.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.mode-card-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.mode-card-desc {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+/* Onboarding Hero Card */
+.onboarding-wrap {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  overflow: auto;
+}
+
+.onboarding-card {
+  width: min(680px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  box-shadow: var(--shadow-md);
+}
+
+.onboarding-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  margin-top: 10px;
+}
+
+.onboarding-step.done {
+  border-color: color-mix(in oklab, var(--ok) 40%, var(--border));
+  background: var(--ok-soft);
+}
+
+.onboarding-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent-btn-bg);
+  color: var(--accent-btn-text);
+  font-weight: 700;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.onboarding-step.done .onboarding-num {
+  background: var(--ok);
+  color: #ffffff;
+}
+
+/* Inline Ruby Rendering */
+ruby.studio-ruby {
+  ruby-position: over;
+  border-bottom: 1px dotted var(--accent-border);
+  padding: 0 1px;
+}
+
+ruby.studio-ruby rt {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--accent);
+  line-height: 1.1;
+}
+
+/* Drag-and-Drop Dialogue Reorder */
+.drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 24px;
+  color: var(--text-muted);
+  cursor: grab;
+  border-radius: var(--radius-xs);
+  user-select: none;
+}
+
+.drag-handle:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.data-table tbody tr.dragging td {
+  opacity: 0.45;
+}
+
+.data-table tbody tr.drag-over-above td {
+  box-shadow: inset 0 2.5px 0 var(--accent);
+}
+
+.data-table tbody tr.drag-over-below td {
+  box-shadow: inset 0 -2.5px 0 var(--accent);
+}
+
+/* Validation Callout Banners */
+.callout-danger {
+  background: var(--danger-soft);
+  border: 1px solid color-mix(in oklab, var(--danger) 48%, var(--border));
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 10px;
+  text-align: left;
+}
+
+/* Irodori-TTS Emoticon / Style Emoji Popover Palette (Top-Layer fixed) */
+.emoji-picker-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: 200;
+  width: 340px;
+  max-width: min(360px, 90vw);
+  padding: 8px 10px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  overflow: visible;
+}
+
+.emoji-picker-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 200px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+

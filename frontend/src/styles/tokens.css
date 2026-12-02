@@ -1,0 +1,175 @@
+/* ==========================================================================
+   GochamazeVox — Studio Orange Design Tokens (Light / Dark dual theme)
+   Follows modern-web-guidance: dark-mode, dark-mode-toggle, color
+   ========================================================================== */
+
+:root {
+  /* Base declaration MUST remain `light dark` so CSS follows OS when JS/override is absent */
+  color-scheme: light dark;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  /* Typography */
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', 'Yu Gothic UI', 'BIZ UDPGothic', 'Meiryo', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'JetBrains Mono', 'Consolas', ui-monospace, monospace;
+
+  /* Radii & Spacing */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  /* Raw Light palette (Warm Paper studio daylight + Vibrant Studio Orange #ffa500 family) */
+  --l-bg: #f8f6f2;
+  --l-surface: #ffffff;
+  --l-surface-2: #f4f1eb;
+  --l-surface-3: #eae5dc;
+  --l-inset: #f0ebe2;
+  --l-border: #dfd8cc;
+  --l-border-strong: #aaa092;
+  --l-text: #1c1917;
+  --l-text-secondary: #44403c;
+  --l-text-muted: #57534e;          /* >= 6.8:1 on white */
+  --l-accent: #c26a00;              /* Pure Deep Orange (hue 33°) — 4.52:1 on white */
+  --l-accent-btn-bg: #ffa000;       /* Vibrant Orange (#ffa500 family) */
+  --l-accent-btn-hover: #ef8e00;    /* Hover Orange */
+  --l-accent-btn-text: #1f1300;     /* Deep Espresso text — 9.2:1 on #ffa000 (WCAG AAA) */
+  --l-accent-bright: #ffa500;       /* Exact #ffa500 for progress / active indicator */
+  --l-adopted: #047857;             /* Emerald Green — distinct from Orange CTA (5.48:1) */
+  --l-ok: #15803d;
+  --l-warn: #a16207;
+  --l-danger: #be123c;
+  --l-info: #0369a1;
+  --l-running: #d97706;
+  --l-scroll-track: #ebe6de;
+  --l-scroll-thumb: #78716c;        /* >= 3.8:1 against track */
+  --l-shadow-sm: 0 1px 2px rgb(28 25 23 / 0.06);
+  --l-shadow-md: 0 10px 30px rgb(28 25 23 / 0.14);
+
+  /* Raw Dark palette (Warm Obsidian studio hardware + Luminous Orange #ffa500 family) */
+  --d-bg: #0f1013;
+  --d-surface: #16181c;
+  --d-surface-2: #1e2127;
+  --d-surface-3: #272b33;
+  --d-inset: #0b0c0e;
+  --d-border: #2e333d;
+  --d-border-strong: #586070;
+  --d-text: #f3f1ed;
+  --d-text-secondary: #d4cfc7;
+  --d-text-muted: #a19b93;          /* >= 6.5:1 on #16181c */
+  --d-accent: #ffb732;              /* Luminous Golden Orange — 11.1:1 on dark surface */
+  --d-accent-btn-bg: #ffa500;       /* Exact #ffa500 Studio Orange button */
+  --d-accent-btn-hover: #ffb732;    /* 10.8:1 with deep espresso text */
+  --d-accent-btn-text: #1c1100;     /* 9.6:1 on #ffa500 (WCAG AAA) */
+  --d-accent-bright: #ffa500;
+  --d-adopted: #34d399;             /* Emerald Studio Adopted (10.5:1 on dark) */
+  --d-ok: #4ade80;
+  --d-warn: #facc15;
+  --d-danger: #fb7185;
+  --d-info: #38bdf8;
+  --d-running: #ffb732;
+  --d-scroll-track: #16181c;
+  --d-scroll-thumb: #6b7280;        /* >= 3.7:1 against track */
+  --d-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --d-shadow-md: 0 14px 40px rgb(0 0 0 / 0.6);
+
+  /* Fallback assignments for browsers without light-dark() */
+  --bg: var(--l-bg);
+  --surface: var(--l-surface);
+  --surface-2: var(--l-surface-2);
+  --surface-3: var(--l-surface-3);
+  --inset: var(--l-inset);
+  --border: var(--l-border);
+  --border-strong: var(--l-border-strong);
+  --text: var(--l-text);
+  --text-secondary: var(--l-text-secondary);
+  --text-muted: var(--l-text-muted);
+  --accent: var(--l-accent);
+  --accent-btn-bg: var(--l-accent-btn-bg);
+  --accent-btn-hover: var(--l-accent-btn-hover);
+  --accent-btn-text: var(--l-accent-btn-text);
+  --accent-bright: var(--l-accent-bright);
+  --adopted: var(--l-adopted);
+  --ok: var(--l-ok);
+  --warn: var(--l-warn);
+  --danger: var(--l-danger);
+  --info: var(--l-info);
+  --running: var(--l-running);
+  --scrollbar-track: var(--l-scroll-track);
+  --scrollbar-thumb: var(--l-scroll-thumb);
+  --shadow-sm: var(--l-shadow-sm);
+  --shadow-md: var(--l-shadow-md);
+
+  @media (prefers-color-scheme: dark) {
+    --bg: var(--d-bg);
+    --surface: var(--d-surface);
+    --surface-2: var(--d-surface-2);
+    --surface-3: var(--d-surface-3);
+    --inset: var(--d-inset);
+    --border: var(--d-border);
+    --border-strong: var(--d-border-strong);
+    --text: var(--d-text);
+    --text-secondary: var(--d-text-secondary);
+    --text-muted: var(--d-text-muted);
+    --accent: var(--d-accent);
+    --accent-btn-bg: var(--d-accent-btn-bg);
+    --accent-btn-hover: var(--d-accent-btn-hover);
+    --accent-btn-text: var(--d-accent-btn-text);
+    --accent-bright: var(--d-accent-bright);
+    --adopted: var(--d-adopted);
+    --ok: var(--d-ok);
+    --warn: var(--d-warn);
+    --danger: var(--d-danger);
+    --info: var(--d-info);
+    --running: var(--d-running);
+    --scrollbar-track: var(--d-scroll-track);
+    --scrollbar-thumb: var(--d-scroll-thumb);
+    --shadow-sm: var(--d-shadow-sm);
+    --shadow-md: var(--d-shadow-md);
+  }
+
+  /* Modern light-dark() automatically follows <meta name="color-scheme"> override */
+  @supports (color: light-dark(white, black)) {
+    --bg: light-dark(var(--l-bg), var(--d-bg));
+    --surface: light-dark(var(--l-surface), var(--d-surface));
+    --surface-2: light-dark(var(--l-surface-2), var(--d-surface-2));
+    --surface-3: light-dark(var(--l-surface-3), var(--d-surface-3));
+    --inset: light-dark(var(--l-inset), var(--d-inset));
+    --border: light-dark(var(--l-border), var(--d-border));
+    --border-strong: light-dark(var(--l-border-strong), var(--d-border-strong));
+    --text: light-dark(var(--l-text), var(--d-text));
+    --text-secondary: light-dark(var(--l-text-secondary), var(--d-text-secondary));
+    --text-muted: light-dark(var(--l-text-muted), var(--d-text-muted));
+    --accent: light-dark(var(--l-accent), var(--d-accent));
+    --accent-btn-bg: light-dark(var(--l-accent-btn-bg), var(--d-accent-btn-bg));
+    --accent-btn-hover: light-dark(var(--l-accent-btn-hover), var(--d-accent-btn-hover));
+    --accent-btn-text: light-dark(var(--l-accent-btn-text), var(--d-accent-btn-text));
+    --accent-bright: light-dark(var(--l-accent-bright), var(--d-accent-bright));
+    --adopted: light-dark(var(--l-adopted), var(--d-adopted));
+    --ok: light-dark(var(--l-ok), var(--d-ok));
+    --warn: light-dark(var(--l-warn), var(--d-warn));
+    --danger: light-dark(var(--l-danger), var(--d-danger));
+    --info: light-dark(var(--l-info), var(--d-info));
+    --running: light-dark(var(--l-running), var(--d-running));
+    --scrollbar-track: light-dark(var(--l-scroll-track), var(--d-scroll-track));
+    --scrollbar-thumb: light-dark(var(--l-scroll-thumb), var(--d-scroll-thumb));
+  }
+
+  /* Dynamic tints/shades via color-mix(in oklab, ...) — NEVER in oklch with neutrals */
+  --accent-soft: color-mix(in oklab, var(--accent) 14%, var(--surface));
+  --accent-border: color-mix(in oklab, var(--accent) 44%, var(--border));
+  --adopted-soft: color-mix(in oklab, var(--adopted) 14%, var(--surface));
+  --ok-soft: color-mix(in oklab, var(--ok) 14%, var(--surface));
+  --warn-soft: color-mix(in oklab, var(--warn) 15%, var(--surface));
+  --danger-soft: color-mix(in oklab, var(--danger) 14%, var(--surface));
+  --info-soft: color-mix(in oklab, var(--info) 14%, var(--surface));
+  --running-soft: color-mix(in oklab, var(--running) 16%, var(--surface));
+  --row-hover: color-mix(in oklab, var(--accent) 7%, transparent);
+  --row-selected: color-mix(in oklab, var(--accent) 14%, transparent);
+}

@@ -1,0 +1,82 @@
+/* Take Cards */
+.take-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 9px 10px;
+  margin-bottom: 8px;
+  background: var(--surface-2);
+  transition: border-color 0.12s ease;
+}
+
+.take-item.adopted {
+  border-color: var(--adopted);
+  background: color-mix(in oklab, var(--adopted) 6%, var(--surface-2));
+}
+
+.take-item.playing {
+  border-color: var(--accent);
+}
+
+/* Studio Audio Player (replaces raw white <audio controls>) */
+.studio-player {
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.studio-player-compact {
+  padding: 6px 8px;
+  gap: 4px;
+}
+
+.studio-player-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.studio-player-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.studio-player-speed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  font-size: 11px;
+}
+
+.speed-pills {
+  display: inline-flex;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+
+.speed-pill {
+  padding: 1px 6px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.speed-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 700;
+}
+
