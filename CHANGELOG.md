@@ -2,6 +2,11 @@
 
 All notable public releases of **GochamazeVox** will be documented in this file.
 
+## [0.7.1] - 2026-12-03
+
+### Fixed
+- Fixed Take filename generation when promoting a Quick Generation clip into a project (`Add to Project as Take`) so templates containing optional placeholders (`{Speaker Inversion}`, `{LoRA}`, `{variant}`, `{target_seconds}`) and `{text}` render cleanly instead of falling back to the generic filename format.
+
 ## [0.7.0] - 2026-12-03
 
 ### Added: Preset-Free Synthesis (Workspace & Quick Generation), Character Editing, and Responsive Topbar

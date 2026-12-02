@@ -12,6 +12,7 @@ from app.core.security import (
     build_safe_filename,
     ensure_sufficient_disk_space,
     format_local_yymmdd,
+    format_target_seconds_tag,
     resolve_unique_file_path,
     sanitize_filename_segment,
 )
@@ -199,6 +200,21 @@ def promote_quick_to_project(
         session_dir.mkdir(parents=True, exist_ok=True)
         ensure_projects_export_shortcut(session_dir, exports_projects_dir)
 
+    snap = dict(quick.get("snapshot") or {})
+    si_active = (
+        snap.get("speaker_mode") in {"ref_embed", "speaker_inversion"}
+        and bool(snap.get("ref_embed"))
+    )
+    lora_active = bool(snap.get("lora_adapter"))
+    optional_vars = {
+        "Speaker Inversion": "_SI" if si_active else "",
+        "LoRA": "_LoRA" if lora_active else "",
+        "target_seconds": format_target_seconds_tag(
+            snap.get("duration_mode") or snap.get("speed_mode"),
+            snap.get("seconds") if snap.get("seconds") is not None else snap.get("target_seconds"),
+        ),
+        "variant": "",
+    }
     char_tag = (
         SYSTEM_UNASSIGNED_FILENAME_TAG
         if char["slug"] == SYSTEM_UNASSIGNED_SLUG
@@ -219,11 +235,11 @@ def promote_quick_to_project(
             "text": strip_ruby_to_subtitle(str(quick["text"] or "")),
         },
         default_ext=".wav",
+        optional_variables=optional_vars,
     )
     dest_path = resolve_unique_file_path(session_dir, fname)
     shutil.copy2(src_path, dest_path)
 
-    snap = dict(quick.get("snapshot") or {})
     snap["dialogue_id"] = dlg["id"]
     snap["external_id"] = dlg["external_id"]
     snap["order_index"] = order_idx

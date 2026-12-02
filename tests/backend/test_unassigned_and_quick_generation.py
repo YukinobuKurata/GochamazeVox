@@ -181,7 +181,17 @@ def test_quick_synthesize_history_promotions_and_cache_safety(tmp_path: Path) ->
         assert cleanup.status_code == 200
         assert wav1.is_file()
 
-        # 2) Promote to project as Dialogue + Take 1
+        # 2) Promote to project as Dialogue + Take 1 using a template with optional placeholders & {text}
+        r_cfg = client.put(
+            "/api/v1/system/settings",
+            json={
+                "take_filename_template": (
+                    "{YYMMDD}_{project_id}_{order}_{take}_{character}"
+                    "{Speaker Inversion}{LoRA}_{text}{variant}{target_seconds}.wav"
+                )
+            },
+        )
+        assert r_cfg.status_code == 200
         p_res = client.post(
             f"/api/v1/quick/{rec2['id']}/promote-to-project",
             json={"project_id": proj["id"]},
@@ -189,8 +199,12 @@ def test_quick_synthesize_history_promotions_and_cache_safety(tmp_path: Path) ->
         assert p_res.status_code == 201
         p_body = p_res.json()
         assert p_body["take"]["take_number"] == 1
-        assert Path(p_body["take"]["file_path"]).is_file()
+        take_path = Path(p_body["take"]["file_path"])
+        assert take_path.is_file()
         assert p_body["take"]["file_path"] != rec2["file_path"]  # non-destructive copy
+        assert "感情テスト" in take_path.name
+        assert "_unassigned_" in take_path.name
+        assert "scene_cut" not in take_path.name
 
         # 3) Promote to reference + create new character
         ref_res = client.post(
