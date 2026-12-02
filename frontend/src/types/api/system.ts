@@ -11,6 +11,8 @@ export interface DiagnosticsResponse {
   version: string;
   user_data_dir: string;
   db_path: string;
+  previews_dir?: string;
+  quick_dir?: string;
   ffmpeg: { available: boolean; path: string | null; version: string | null };
   engine_status: Record<string, unknown>;
   engine_capabilities: Record<string, unknown> & { notes?: string[] };

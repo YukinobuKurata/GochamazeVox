@@ -2,7 +2,7 @@
 
 # Local REST API & SSE Specification
 
-This document specifies the local REST API and Server-Sent Events (SSE) interface for automating **GochamazeVox** (`v0.6.0`) from external video production pipelines, CLI scripts, or AI agents (Antigravity CLI, Claude Code, Codex, or future MCP servers).
+This document specifies the local REST API and Server-Sent Events (SSE) interface for automating **GochamazeVox** (`v0.7.0`) from external video production pipelines, CLI scripts, or AI agents (Antigravity CLI, Claude Code, Codex, or future MCP servers).
 
 ---
 
@@ -24,7 +24,16 @@ This document specifies the local REST API and Server-Sent Events (SSE) interfac
 
 ---
 
-## 2. Main Endpoints (133 Paths / 152 Operations)
+## 2. Main Endpoints (137 Paths / 156 Operations)
+
+### 2-0. Quick Generation (Preset-Free Standalone Synthesis & Promotion)
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/v1/quick/synthesize` | Synthesize a standalone WAV from `text` (+ optional `caption`) into `user-data/outputs/quick/` |
+| `GET` | `/api/v1/quick/history` | List recent quick generation records and `quick_dir` path |
+| `POST` | `/api/v1/quick/{quick_id}/promote-to-project` | Copy WAV into a project as a new Dialogue + Take 1 (non-destructive) |
+| `POST` | `/api/v1/quick/{quick_id}/promote-to-reference` | Copy WAV into managed reference assets and optionally create a new character or attach to a preset |
 
 ### 2-1. System, Diagnostics, Settings & Maintenance
 

@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from app.core.config import AppPaths
+from app.core.config import SYSTEM_UNASSIGNED_FILENAME_TAG, SYSTEM_UNASSIGNED_SLUG, AppPaths
 from app.core.i18n import bi
 from app.core.security import (
     build_safe_filename,
@@ -313,7 +313,11 @@ def _collect_export_plan(
                     "scene_id": str(dlg.get("scene_id") or "scene"),
                     "cut_id": str(dlg.get("cut_id") or "cut"),
                     "line_id": str(dlg.get("external_id") or dlg["id"][:8]),
-                    "character": str(a.get("character_slug") or "char"),
+                    "character": (
+                        SYSTEM_UNASSIGNED_FILENAME_TAG
+                        if str(a.get("character_slug") or "") == SYSTEM_UNASSIGNED_SLUG
+                        else str(a.get("character_slug") or "char")
+                    ),
                     "take": f"take{take_num_for_name:03d}",
                     "text": strip_ruby_to_subtitle(str(dlg.get("text") or "")),
                 },

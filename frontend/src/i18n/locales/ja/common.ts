@@ -57,6 +57,7 @@ export const jaCommon = {
   'common.dismiss': '閉じる',
   'common.closeModal': '閉じる',
   'common.moreActions': 'その他の操作',
+  'common.unassignedCharacter': 'キャラクター指定なし',
 
   // Theme toggle
   'theme.switchToLight': 'ライトテーマへ切替',

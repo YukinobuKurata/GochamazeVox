@@ -14,6 +14,7 @@ from app.api.routers import (
     maintenance,
     presets,
     projects,
+    quick,
     scripts,
     system,
     takes,
@@ -33,6 +34,7 @@ ALL_API_ROUTERS: tuple[APIRouter, ...] = (
     dictionaries.router,
     jobs.router,
     library.router,
+    quick.router,
 )
 
 __all__ = ["ALL_API_ROUTERS"]

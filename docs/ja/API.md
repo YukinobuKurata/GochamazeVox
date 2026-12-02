@@ -2,7 +2,7 @@
 
 # ローカル REST API ＆ SSE 仕様書
 
-本ドキュメントは、**外部の動画制作システム**および **AI エージェント（Antigravity CLI / Claude Code / Codex / 将来の CLI・MCP サーバー）** から GochamazeVox（`v0.6.0`）を安全に自動操作するためのローカル API 仕様書です。
+本ドキュメントは、**外部の動画制作システム**および **AI エージェント（Antigravity CLI / Claude Code / Codex / 将来の CLI・MCP サーバー）** から GochamazeVox（`v0.7.0`）を安全に自動操作するためのローカル API 仕様書です。
 
 ---
 
@@ -24,7 +24,16 @@
 
 ---
 
-## 2. 主要エンドポイント一覧（全 133 パス / 152 オペレーション）
+## 2. 主要エンドポイント一覧（全 137 パス / 156 オペレーション）
+
+### 2-0. クイック生成（プリセットなし単発生成・履歴・昇格）
+
+| Method | Path | 用途 |
+|---|---|---|
+| `POST` | `/api/v1/quick/synthesize` | `text`（＋任意 `caption`）のみで単発 WAV を `user-data/outputs/quick/` へ生成・履歴記録 |
+| `GET` | `/api/v1/quick/history` | 直近のクイック生成履歴一覧と保存先 `quick_dir` パスを取得 |
+| `POST` | `/api/v1/quick/{quick_id}/promote-to-project` | クイック生成音声をプロジェクトの新規セリフ＆Take 1 として非破壊コピー取込 |
+| `POST` | `/api/v1/quick/{quick_id}/promote-to-reference` | クイック生成音声を管理対象参照音声へ登録（任意で新キャラ作成 or 既存プリセット適用） |
 
 ### 2-1. システム・環境診断・設定・保守
 

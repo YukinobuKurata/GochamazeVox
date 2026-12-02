@@ -3,6 +3,7 @@ import { FileText, Plus } from 'lucide-react';
 import { api } from '../../api/client';
 import { useI18n } from '../../i18n';
 import type { Character } from '../../types/api';
+import { splitCharacters } from '../../utils/characters';
 import { parseBulkScript } from '../../utils/scriptParser';
 import { ModalDialog } from './ModalDialog';
 
@@ -24,15 +25,21 @@ export function BulkScriptAddModal({
   onNotify,
 }: BulkScriptAddModalProps) {
   const { t } = useI18n();
+  const { userCharacters, unassignedCharacter } = useMemo(
+    () => splitCharacters(characters),
+    [characters],
+  );
   const [rawScript, setRawScript] = useState('');
-  const [defaultCharId, setDefaultCharId] = useState<string>(characters[0]?.id ?? '');
+  const [defaultCharId, setDefaultCharId] = useState<string>(
+    userCharacters[0]?.id ?? unassignedCharacter?.id ?? '',
+  );
   const [category, setCategory] = useState('');
   const [busy, setBusy] = useState(false);
 
   const effectiveDefaultId =
     defaultCharId && characters.some((c) => c.id === defaultCharId)
       ? defaultCharId
-      : (characters[0]?.id ?? null);
+      : (userCharacters[0]?.id ?? unassignedCharacter?.id ?? null);
 
   const parsed = useMemo(
     () => parseBulkScript(rawScript, characters, effectiveDefaultId),
@@ -52,6 +59,7 @@ export function BulkScriptAddModal({
         category: category.trim(),
         original_speaker: row.speakerHint ?? '',
         character_ids: row.matchedCharacterId ? [row.matchedCharacterId] : [],
+        assign_unassigned_if_empty: !row.matchedCharacterId,
       }));
       const res = await api.createDialoguesBulk(projectId, items);
       setRawScript('');
@@ -100,11 +108,14 @@ export function BulkScriptAddModal({
             value={effectiveDefaultId ?? ''}
             onChange={(e) => setDefaultCharId(e.target.value)}
           >
-            {characters.map((c) => (
+            {userCharacters.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name} ({c.slug})
               </option>
             ))}
+            {unassignedCharacter && (
+              <option value={unassignedCharacter.id}>{t('common.unassignedCharacter')}</option>
+            )}
           </select>
           <span className="form-label" style={{ marginLeft: 8 }}>
             {t('modal.bulkScript.commonCategoryLabel')}

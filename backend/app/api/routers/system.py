@@ -71,10 +71,12 @@ def diagnostics(request: Request, probe_worker: bool = Query(default=False)) -> 
             worker_probe_error = str(exc)
 
     return {
-        "app_name": settings.get("app_name", APP_DISPLAY_NAME),
+        "app_name": APP_DISPLAY_NAME,
         "version": APP_VERSION,
         "user_data_dir": str(st.paths.user_data_dir),
         "db_path": str(st.paths.db_path),
+        "previews_dir": str(st.paths.previews_dir),
+        "quick_dir": str(st.paths.quick_dir),
         "ffmpeg": check_ffmpeg(),
         "engine_status": st.engine.status(),
         "engine_capabilities": st.engine.capabilities().__dict__,

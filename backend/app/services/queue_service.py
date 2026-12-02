@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from app.core.config import AppPaths
+from app.core.config import SYSTEM_UNASSIGNED_FILENAME_TAG, SYSTEM_UNASSIGNED_SLUG, AppPaths
 from app.core.security import (
     DiskSpaceError,
     build_safe_filename,
@@ -765,7 +765,11 @@ class GenerationQueueService:
                         "scene_id": str(snapshot.get("scene_id") or "scene"),
                         "cut_id": str(snapshot.get("cut_id") or "cut"),
                         "line_id": str(snapshot.get("external_id") or snapshot.get("dialogue_id", "line")[:8]),
-                        "character": str(snapshot.get("character_slug") or "char"),
+                        "character": (
+                            SYSTEM_UNASSIGNED_FILENAME_TAG
+                            if str(snapshot.get("character_slug") or "") == SYSTEM_UNASSIGNED_SLUG
+                            else str(snapshot.get("character_slug") or "char")
+                        ),
                         "take": f"take{t_num:03d}",
                         "text": strip_ruby_to_subtitle(
                             str(snapshot.get("text") or snapshot.get("resolved_tts_text") or "")

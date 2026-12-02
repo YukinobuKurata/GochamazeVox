@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.core.config import AppPaths, build_default_app_settings
+from app.core.config import APP_DISPLAY_NAME, AppPaths, build_default_app_settings
 from app.db.database import Database, dumps_json, loads_json, utc_now_iso
 
 
@@ -52,7 +52,10 @@ class SettingsRepositoryMixin:
         if row is None:
             return defaults
         stored = loads_json(row["value_json"], {})
-        return {**defaults, **stored}
+        merged = {**defaults, **stored}
+        # Always use the current application display name rather than stale DB values
+        merged["app_name"] = APP_DISPLAY_NAME
+        return merged
 
     def update_app_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
         current = self.get_app_settings()

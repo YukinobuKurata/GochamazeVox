@@ -6,6 +6,7 @@ import { importsApi } from './imports';
 import { jobsApi } from './jobs';
 import { libraryApi } from './library';
 import { projectsApi } from './projects';
+import { quickApi } from './quick';
 import { systemApi } from './system';
 import { takesApi } from './takes';
 
@@ -31,4 +32,5 @@ export const api = {
   ...jobsApi,
   ...libraryApi,
   ...backupsApi,
+  ...quickApi,
 };

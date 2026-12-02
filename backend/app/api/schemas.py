@@ -40,8 +40,8 @@ class CharacterCreate(BaseModel):
 
 
 class CharacterUpdate(BaseModel):
-    slug: str | None = None
-    name: str | None = None
+    slug: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
+    name: str | None = Field(default=None, min_length=1, max_length=120)
     thumbnail_path: str | None = None
     description: str | None = None
     tags: list[str] | None = None
@@ -111,6 +111,7 @@ class DialogueCreate(BaseModel):
     notes: str = ""
     tags: list[str] = Field(default_factory=list)
     character_ids: list[str] = Field(default_factory=list)
+    assign_unassigned_if_empty: bool = False
     initial_caption: str | None = None
     initial_speed: float | None = None
 
@@ -665,3 +666,30 @@ class CacheCleanupRequest(BaseModel):
     previews: bool = True
     waveforms: bool = True
     orphan_tmp: bool = True
+
+
+class QuickSynthesizeRequest(BaseModel):
+    text: str = Field(min_length=1)
+    caption: str | None = None
+    preset_id: str | None = None
+    base_model: str | None = None
+    model_precision: str | None = None
+    duration_mode: str | None = None
+    speed: float = 1.0
+    target_seconds: float | None = None
+    apply_dictionary: bool = True
+    seed: int | None = None
+
+
+class QuickPromoteProjectRequest(BaseModel):
+    project_id: str = Field(min_length=1)
+    character_id: str | None = None
+    category: str = ""
+
+
+class QuickPromoteReferenceRequest(BaseModel):
+    character_id: str | None = None
+    apply_to_preset_id: str | None = None
+    new_character_slug: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
+    new_character_name: str | None = Field(default=None, min_length=1, max_length=120)
+    notes: str = ""

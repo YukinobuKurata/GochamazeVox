@@ -6,6 +6,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+from app.core.config import SYSTEM_UNASSIGNED_NAME, SYSTEM_UNASSIGNED_SLUG
 from app.db.database import Database, dumps_json, new_id, utc_now_iso
 
 
@@ -456,12 +457,70 @@ def _migration_005_phase4_library_and_processing(conn: sqlite3.Connection) -> No
     )
 
 
+def _migration_006_unassigned_and_quick_generation(conn: sqlite3.Connection) -> None:
+    char_cols = {row[1] for row in conn.execute("PRAGMA table_info(characters)").fetchall()}
+    if "is_system" not in char_cols:
+        conn.execute("ALTER TABLE characters ADD COLUMN is_system INTEGER NOT NULL DEFAULT 0")
+
+    now = utc_now_iso()
+    existing = conn.execute(
+        "SELECT id FROM characters WHERE slug = ?",
+        (SYSTEM_UNASSIGNED_SLUG,),
+    ).fetchone()
+    if existing:
+        conn.execute(
+            "UPDATE characters SET is_system = 1, archived = 0, updated_at = ? WHERE id = ?",
+            (now, existing["id"]),
+        )
+    else:
+        conn.execute(
+            """
+            INSERT INTO characters (
+                id, slug, name, thumbnail_path, description, tags_json, notes,
+                sort_order, archived, is_system, created_at, updated_at
+            ) VALUES (?, ?, ?, NULL, ?, '[]', '', 999999, 0, 1, ?, ?)
+            """,
+            (
+                new_id(),
+                SYSTEM_UNASSIGNED_SLUG,
+                SYSTEM_UNASSIGNED_NAME,
+                "Built-in system slot for preset-free / unassigned TTS synthesis.",
+                now,
+                now,
+            ),
+        )
+
+    _exec_ddl(
+        conn,
+        """
+        CREATE TABLE IF NOT EXISTS quick_generations (
+            id TEXT PRIMARY KEY,
+            text TEXT NOT NULL,
+            resolved_tts_text TEXT NOT NULL,
+            caption TEXT,
+            base_model TEXT NOT NULL,
+            model_precision TEXT NOT NULL DEFAULT 'fp32',
+            file_path TEXT NOT NULL,
+            file_size INTEGER NOT NULL DEFAULT 0,
+            duration_ms INTEGER NOT NULL DEFAULT 0,
+            sample_rate INTEGER NOT NULL DEFAULT 48000,
+            channels INTEGER NOT NULL DEFAULT 1,
+            used_seed INTEGER,
+            snapshot_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_quick_generations_created ON quick_generations(created_at DESC);
+        """,
+    )
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (1, "001_initial_schema", _migration_001_initial_schema),
     (2, "002_preset_lora_enabled", _migration_002_preset_lora_enabled),
     (3, "003_character_sort_order", _migration_003_character_sort_order),
     (4, "004_phase3_variants_and_staleness", _migration_004_phase3_variants_and_staleness),
     (5, "005_phase4_library_and_processing", _migration_005_phase4_library_and_processing),
+    (6, "006_unassigned_and_quick_generation", _migration_006_unassigned_and_quick_generation),
 ]
 
 

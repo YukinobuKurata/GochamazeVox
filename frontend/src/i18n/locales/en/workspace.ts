@@ -38,6 +38,8 @@ export const enWorkspace: Record<keyof typeof jaWorkspace, string> = {
   'workspace.addModal.rubySyntaxExample': '|base《reading》',
   'workspace.addModal.rubyHintSuffix': ' -> only text inside 《》 is spoken',
   'workspace.addModal.charactersLabel': 'Target Characters',
+  'workspace.addModal.unassignedAutoNote':
+    'No character selected: will be added as "No Character (Free)" (no reference audio, default model).',
   'workspace.addModal.categoryPlaceholder': 'e.g. Greeting, Narration, Reaction (optional)',
   'workspace.addModal.captionPlaceholder': 'e.g. Bright and energetic (optional)',
   'workspace.addModal.speedPlaceholder': 'Leave blank for preset default (1.00)',
@@ -117,6 +119,8 @@ export const enWorkspace: Record<keyof typeof jaWorkspace, string> = {
 
   // InspectorSettingsTab
   'workspace.settings.scriptIdLabel': 'Script ID (Fixed)',
+  'workspace.settings.unassignedPresetNote':
+    'No preset (no reference audio, uses app/project default model, speaker not fixed)',
   'workspace.settings.currentOrder': 'Current order: #{order}',
   'workspace.settings.normalizeIdsTitle':
     'Zero-pad all numeric IDs under 4 digits in this project (e.g. 3, 12 -> 0003, 0012)',

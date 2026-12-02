@@ -1,10 +1,18 @@
 """Repository mixin for Characters, CharacterPresets, local asset bootstrap, and portable preset JSON."""
 from __future__ import annotations
 
+import re
+import sqlite3
 from pathlib import Path
 from typing import Any
 
-from app.core.config import AppPaths, load_local_defaults
+from app.core.config import (
+    SYSTEM_UNASSIGNED_NAME,
+    SYSTEM_UNASSIGNED_SLUG,
+    AppPaths,
+    load_local_defaults,
+)
+from app.core.i18n import bi
 from app.db.database import Database, dumps_json, new_id, utc_now_iso
 from app.services.repositories.common import (
     fetch_default_preset_id,
@@ -14,16 +22,68 @@ from app.services.repositories.common import (
 )
 from app.services.repositories.mappers import coerce_bool, row_to_character, row_to_preset
 
+_VALID_SLUG_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+
 
 class CharacterPresetRepositoryMixin:
     db: Database
     paths: AppPaths
 
-    def list_characters(self, include_archived: bool = False) -> list[dict[str, Any]]:
-        sql = "SELECT * FROM characters"
+    def ensure_system_unassigned_character(self) -> dict[str, Any]:
+        """Ensure the built-in preset-free system character exists and return it."""
+        with self.db.readonly() as conn:
+            row = conn.execute(
+                "SELECT id FROM characters WHERE slug = ?",
+                (SYSTEM_UNASSIGNED_SLUG,),
+            ).fetchone()
+        if row:
+            char = self.get_character(row["id"])
+            if char:
+                return char
+        now = utc_now_iso()
+        cid = new_id()
+        with self.db.transaction() as conn:
+            existing = conn.execute(
+                "SELECT id FROM characters WHERE slug = ?",
+                (SYSTEM_UNASSIGNED_SLUG,),
+            ).fetchone()
+            if existing:
+                cid = existing["id"]
+                conn.execute(
+                    "UPDATE characters SET is_system = 1, archived = 0, updated_at = ? WHERE id = ?",
+                    (now, cid),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO characters (
+                        id, slug, name, thumbnail_path, description, tags_json, notes,
+                        sort_order, archived, is_system, created_at, updated_at
+                    ) VALUES (?, ?, ?, NULL, ?, '[]', '', 999999, 0, 1, ?, ?)
+                    """,
+                    (
+                        cid,
+                        SYSTEM_UNASSIGNED_SLUG,
+                        SYSTEM_UNASSIGNED_NAME,
+                        "Built-in system slot for preset-free / unassigned TTS synthesis.",
+                        now,
+                        now,
+                    ),
+                )
+        return self.get_character(cid)  # type: ignore[return-value]
+
+    def list_characters(
+        self, include_archived: bool = False, include_system: bool = False
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
         if not include_archived:
-            sql += " WHERE archived = 0"
-        sql += " ORDER BY sort_order ASC, name ASC"
+            clauses.append("archived = 0")
+        if not include_system:
+            clauses.append("is_system = 0")
+        sql = "SELECT * FROM characters"
+        if clauses:
+            sql += " WHERE " + " AND ".join(clauses)
+        sql += " ORDER BY is_system ASC, sort_order ASC, name ASC"
         with self.db.readonly() as conn:
             chars = [row_to_character(r) for r in conn.execute(sql).fetchall()]
             presets = [
@@ -58,88 +118,155 @@ class CharacterPresetRepositoryMixin:
         cid = new_id()
         now = utc_now_iso()
         slug = data["slug"].strip()
-        with self.db.transaction() as conn:
-            row_max = conn.execute("SELECT COALESCE(MAX(sort_order), 0) AS m FROM characters").fetchone()
-            next_order = int(row_max["m"]) + 10
-            conn.execute(
-                """
-                INSERT INTO characters (id, slug, name, thumbnail_path, description, tags_json, notes, sort_order, archived, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
-                """,
-                (
-                    cid,
-                    slug,
-                    data["name"].strip(),
-                    data.get("thumbnail_path"),
-                    data.get("description", ""),
-                    dumps_json(data.get("tags", [])),
-                    data.get("notes", ""),
-                    next_order,
-                    now,
-                    now,
-                ),
+        if slug == SYSTEM_UNASSIGNED_SLUG:
+            raise ValueError(
+                bi(
+                    f"キャラクター ID「{SYSTEM_UNASSIGNED_SLUG}」はシステム予約済みのため使用できません。",
+                    f'Character ID "{SYSTEM_UNASSIGNED_SLUG}" is reserved for the system.',
+                )
             )
-            if data.get("create_default_preset", True):
-                settings = self.get_app_settings()  # type: ignore[attr-defined]
+        if not _VALID_SLUG_RE.match(slug):
+            raise ValueError(
+                bi(
+                    "キャラクター ID は半角英数字・ハイフン・アンダースコアのみ（1〜64文字）で入力してください。",
+                    "Character ID must be 1-64 characters using ASCII letters, digits, hyphens, or underscores.",
+                )
+            )
+        name = data["name"].strip()
+        if not name:
+            raise ValueError(bi("キャラクター名を入力してください。", "Character name is required."))
+        try:
+            with self.db.transaction() as conn:
+                row_max = conn.execute(
+                    "SELECT COALESCE(MAX(sort_order), 0) AS m FROM characters WHERE is_system = 0"
+                ).fetchone()
+                next_order = int(row_max["m"]) + 10
                 conn.execute(
                     """
-                    INSERT INTO character_presets (
-                        id, character_id, name, is_default, base_model, model_precision,
-                        speaker_mode, base_caption, duration_mode, default_speed, seed_mode,
-                        created_at, updated_at
-                    ) VALUES (?, ?, ?, 1, ?, ?, 'no_ref', '', 'auto', 1.0, 'random', ?, ?)
+                    INSERT INTO characters (id, slug, name, thumbnail_path, description, tags_json, notes, sort_order, archived, is_system, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)
                     """,
                     (
-                        new_id(),
                         cid,
-                        "標準プリセット",
-                        settings.get("default_base_model", "Aratako/Irodori-TTS-v4.1-Small"),
-                        settings.get("default_model_precision", "fp32"),
+                        slug,
+                        name,
+                        data.get("thumbnail_path"),
+                        data.get("description", ""),
+                        dumps_json(data.get("tags", [])),
+                        data.get("notes", ""),
+                        next_order,
                         now,
                         now,
                     ),
                 )
+                if data.get("create_default_preset", True):
+                    settings = self.get_app_settings()  # type: ignore[attr-defined]
+                    conn.execute(
+                        """
+                        INSERT INTO character_presets (
+                            id, character_id, name, is_default, base_model, model_precision,
+                            speaker_mode, base_caption, duration_mode, default_speed, seed_mode,
+                            created_at, updated_at
+                        ) VALUES (?, ?, ?, 1, ?, ?, 'no_ref', '', 'auto', 1.0, 'random', ?, ?)
+                        """,
+                        (
+                            new_id(),
+                            cid,
+                            "標準プリセット",
+                            settings.get("default_base_model", "Aratako/Irodori-TTS-v4.1-Small"),
+                            settings.get("default_model_precision", "fp32"),
+                            now,
+                            now,
+                        ),
+                    )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError(
+                bi(
+                    f"キャラクター ID「{slug}」はすでに使用されています。",
+                    f'Character ID "{slug}" is already in use.',
+                )
+            ) from exc
         return self.get_character(cid)  # type: ignore[return-value]
 
     def update_character(self, character_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
         existing = self.get_character(character_id)
         if not existing:
             return None
+        if existing.get("is_system"):
+            forbidden = {"slug", "name", "archived"} & set(patch.keys())
+            if forbidden:
+                raise ValueError(
+                    bi(
+                        "組み込みの「キャラクター指定なし」枠は ID・名前・アーカイブ状態を変更できません。",
+                        'The built-in "No Character" slot cannot change its ID, name, or archive state.',
+                    )
+                )
         merged = {**existing, **patch}
+        new_slug = str(merged["slug"]).strip()
+        new_name = str(merged["name"]).strip()
+        if not existing.get("is_system"):
+            if new_slug == SYSTEM_UNASSIGNED_SLUG:
+                raise ValueError(
+                    bi(
+                        f"キャラクター ID「{SYSTEM_UNASSIGNED_SLUG}」はシステム予約済みのため使用できません。",
+                        f'Character ID "{SYSTEM_UNASSIGNED_SLUG}" is reserved for the system.',
+                    )
+                )
+            if not _VALID_SLUG_RE.match(new_slug):
+                raise ValueError(
+                    bi(
+                        "キャラクター ID は半角英数字・ハイフン・アンダースコアのみ（1〜64文字）で入力してください。",
+                        "Character ID must be 1-64 characters using ASCII letters, digits, hyphens, or underscores.",
+                    )
+                )
+            if not new_name:
+                raise ValueError(
+                    bi("キャラクター名を入力してください。", "Character name is required.")
+                )
         now = utc_now_iso()
-        with self.db.transaction() as conn:
-            conn.execute(
-                """
-                UPDATE characters
-                SET slug = ?, name = ?, thumbnail_path = ?, description = ?,
-                    tags_json = ?, notes = ?, archived = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                (
-                    merged["slug"].strip(),
-                    merged["name"].strip(),
-                    merged["thumbnail_path"],
-                    merged["description"],
-                    dumps_json(merged["tags"]),
-                    merged["notes"],
-                    1 if merged["archived"] else 0,
-                    now,
-                    character_id,
-                ),
-            )
+        try:
+            with self.db.transaction() as conn:
+                conn.execute(
+                    """
+                    UPDATE characters
+                    SET slug = ?, name = ?, thumbnail_path = ?, description = ?,
+                        tags_json = ?, notes = ?, archived = ?, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        new_slug,
+                        new_name,
+                        merged["thumbnail_path"],
+                        merged["description"],
+                        dumps_json(merged["tags"]),
+                        merged["notes"],
+                        1 if merged["archived"] else 0,
+                        now,
+                        character_id,
+                    ),
+                )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError(
+                bi(
+                    f"キャラクター ID「{new_slug}」はすでに使用されています。",
+                    f'Character ID "{new_slug}" is already in use.',
+                )
+            ) from exc
         return self.get_character(character_id)
 
     def reorder_characters(self, character_ids: list[str]) -> list[dict[str, Any]]:
         now = utc_now_iso()
         with self.db.transaction() as conn:
-            rows = conn.execute("SELECT id FROM characters ORDER BY sort_order ASC, name ASC").fetchall()
+            rows = conn.execute(
+                "SELECT id FROM characters WHERE is_system = 0 ORDER BY sort_order ASC, name ASC"
+            ).fetchall()
             ordered = normalize_reorder_ids([r["id"] for r in rows], character_ids)
             for idx, cid in enumerate(ordered, start=1):
                 conn.execute(
                     "UPDATE characters SET sort_order = ?, updated_at = ? WHERE id = ?",
                     (idx * 10, now, cid),
                 )
-        return self.list_characters()
+        return self.list_characters(include_system=False)
 
     def get_preset(self, preset_id: str) -> dict[str, Any] | None:
         with self.db.readonly() as conn:

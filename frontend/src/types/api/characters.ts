@@ -48,6 +48,7 @@ export interface Character {
   description: string;
   tags: string[];
   notes: string;
+  is_system?: boolean;
   archived: boolean;
   presets: CharacterPreset[];
 }

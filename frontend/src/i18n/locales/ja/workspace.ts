@@ -36,6 +36,8 @@ export const jaWorkspace = {
   'workspace.addModal.rubySyntaxExample': '|親文字《よみ》',
   'workspace.addModal.rubyHintSuffix': ' → 音声は《》内だけ発話',
   'workspace.addModal.charactersLabel': '対象キャラクター',
+  'workspace.addModal.unassignedAutoNote':
+    '※ 未選択のため「キャラクター指定なし（参照なし・既定モデル）」で追加されます。',
   'workspace.addModal.categoryPlaceholder': '例：挨拶・解説・相づち（任意）',
   'workspace.addModal.captionPlaceholder': '例：明るく元気に（任意）',
   'workspace.addModal.speedPlaceholder': '空欄ならプリセット既定（1.00）',
@@ -112,6 +114,8 @@ export const jaWorkspace = {
 
   // InspectorSettingsTab
   'workspace.settings.scriptIdLabel': '台本ID（固定）',
+  'workspace.settings.unassignedPresetNote':
+    'プリセットなし（参照なし・アプリ／プロジェクト既定モデルを使用／話者固定なし）',
   'workspace.settings.currentOrder': '現在の順番: #{order}',
   'workspace.settings.normalizeIdsTitle':
     'このプロジェクト内の4桁未満の数値ID（例: 3, 12）をすべて4桁ゼロ埋め（0003, 0012）へ揃えます',

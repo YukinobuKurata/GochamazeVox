@@ -46,9 +46,31 @@ def row_to_character(row: sqlite3.Row) -> dict[str, Any]:
         "tags": loads_json(row["tags_json"], []),
         "notes": row["notes"],
         "sort_order": int(row["sort_order"]) if "sort_order" in keys else 0,
+        "is_system": bool(row["is_system"]) if "is_system" in keys else False,
         "archived": bool(row["archived"]),
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
+    }
+
+
+def row_to_quick_generation(row: sqlite3.Row) -> dict[str, Any]:
+    fp = Path(row["file_path"])
+    return {
+        "id": row["id"],
+        "text": row["text"],
+        "resolved_tts_text": row["resolved_tts_text"],
+        "caption": row["caption"],
+        "base_model": row["base_model"],
+        "model_precision": row["model_precision"],
+        "file_path": row["file_path"],
+        "file_exists": fp.is_file(),
+        "file_size": int(row["file_size"] or 0),
+        "duration_ms": int(row["duration_ms"] or 0),
+        "sample_rate": int(row["sample_rate"] or 48000),
+        "channels": int(row["channels"] or 1),
+        "used_seed": row["used_seed"],
+        "snapshot": loads_json(row["snapshot_json"], {}),
+        "created_at": row["created_at"],
     }
 
 

@@ -189,6 +189,9 @@ export const jaPresets = {
   'presets.audition.textPlaceholder': '試し読みするセリフを入力...（例：|赤い花《レッドフラワー》）',
   'presets.audition.running': '保存して生成中...',
   'presets.audition.runBtn': '設定を保存して試し読み生成',
+  'presets.audition.openFileTitle': '生成した試し読み音声ファイルをエクスプローラーで表示',
+  'presets.audition.openFolderTitle': '試し読み音声の保存先フォルダをエクスプローラーで開く',
+  'presets.audition.cacheNote': '※ キャッシュ領域に保存されます（「設定・診断」のキャッシュ整理で削除対象になります）。',
   'presets.audition.refCompareTitle': '参照音声の聴き比べ',
   'presets.audition.refEmpty':
     '参照音声が未設定です。中央の「参照...」から WAV ファイルを選択するとここで試聴できます。',
@@ -200,6 +203,11 @@ export const jaPresets = {
   'presets.modal.newChar.slugPlaceholder': '英数字（例: speaker_a）',
   'presets.modal.newChar.nameLabel': '表示名 *',
   'presets.modal.newChar.namePlaceholder': '例: キャラクターA',
+  'presets.toolbar.editCharTitle': 'キャラクターID・表示名を編集',
+  'presets.toast.charUpdated': 'キャラクター「{name}」（ID: {slug}）を更新しました。',
+  'presets.modal.editChar.title': 'キャラクター情報を編集',
+  'presets.modal.editChar.slugNote':
+    '※ ID（slug）や表示名を変更してもアプリ内のセリフ紐づけや生成済み Take は壊れません。ただし、既存の CSV／スプレッドシート側で旧 ID を使っている場合は再インポート時に手動紐づけが必要になります。',
   'presets.modal.newPreset.title': '新規プリセット作成（{name}）',
   'presets.modal.newPreset.nameLabel': 'プリセット名 *',
   'presets.modal.newPreset.namePlaceholder': '例: ナレーション用 / テンション高め',

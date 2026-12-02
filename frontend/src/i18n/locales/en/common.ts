@@ -59,6 +59,7 @@ export const enCommon: Record<keyof typeof jaCommon, string> = {
   'common.dismiss': 'Dismiss',
   'common.closeModal': 'Close',
   'common.moreActions': 'More actions',
+  'common.unassignedCharacter': 'No Character (Free)',
 
   // Theme toggle
   'theme.switchToLight': 'Switch to light theme',

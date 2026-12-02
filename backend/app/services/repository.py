@@ -47,6 +47,7 @@ from app.services.repositories.mappers import (
     row_to_variant as _row_to_variant,
 )
 from app.services.repositories.project_repo import ProjectRepositoryMixin
+from app.services.repositories.quick_repo import QuickGenerationRepositoryMixin
 from app.services.repositories.settings_repo import SettingsRepositoryMixin
 from app.services.repositories.take_variant_repo import TakeVariantRepositoryMixin
 
@@ -59,6 +60,7 @@ class StudioRepository(
     TakeVariantRepositoryMixin,
     DictionaryRepositoryMixin,
     ImportMetaRepositoryMixin,
+    QuickGenerationRepositoryMixin,
 ):
     """Unified SQLite repository facade preserving the v0.5.0 public contract."""
 

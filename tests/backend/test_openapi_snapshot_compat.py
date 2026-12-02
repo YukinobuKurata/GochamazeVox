@@ -9,10 +9,10 @@ from app.core.config import AppPaths
 from app.engines.mock_engine import MockTTSEngineAdapter
 from app.main import create_app
 
-EXPECTED_PATH_COUNT = 133
-EXPECTED_OP_COUNT = 152
-EXPECTED_OPS_SHA256 = "8bfab226181febce45b4a353f32ae851be7158bea7640e8282b2866d7c79c0da"
-EXPECTED_PATHS_SCHEMA_SHA256 = "3d27ae46cc9b5a662c87bbac19340bcf92e0f431f07515cbc8e514c2654ba31b"
+EXPECTED_PATH_COUNT = 137
+EXPECTED_OP_COUNT = 156
+EXPECTED_OPS_SHA256 = "d2d3e306bc2144e2e8495362b25818ef5c9e777324323b2a95b51d0244a005ad"
+EXPECTED_PATHS_SCHEMA_SHA256 = "87972a8da206a5f6f818f4de81813a44784836a3b0bbe4a4c5facc73aae20c97"
 
 
 def test_openapi_paths_and_operations_match_v050_snapshot(tmp_path: Path) -> None:

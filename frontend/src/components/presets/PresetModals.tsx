@@ -15,6 +15,13 @@ interface PresetModalsProps {
   onChangeNewName: (val: string) => void;
   onCloseNewCharModal: () => void;
   onCreateCharacter: () => Promise<void>;
+  showEditCharModal: boolean;
+  editCharSlug: string;
+  editCharName: string;
+  onChangeEditCharSlug: (val: string) => void;
+  onChangeEditCharName: (val: string) => void;
+  onCloseEditCharModal: () => void;
+  onUpdateCharacter: () => Promise<void>;
   showNewPresetModal: boolean;
   newPresetName: string;
   onChangeNewPresetName: (val: string) => void;
@@ -43,6 +50,13 @@ export function PresetModals({
   onChangeNewName,
   onCloseNewCharModal,
   onCreateCharacter,
+  showEditCharModal,
+  editCharSlug,
+  editCharName,
+  onChangeEditCharSlug,
+  onChangeEditCharName,
+  onCloseEditCharModal,
+  onUpdateCharacter,
   showNewPresetModal,
   newPresetName,
   onChangeNewPresetName,
@@ -95,6 +109,44 @@ export function PresetModals({
             value={newName}
             onChange={(e) => onChangeNewName(e.target.value)}
           />
+        </div>
+      </ModalDialog>
+
+      {/* Modal: Edit Character */}
+      <ModalDialog
+        open={showEditCharModal}
+        title={t('presets.modal.editChar.title')}
+        onClose={onCloseEditCharModal}
+        maxWidth={460}
+        footer={
+          <>
+            <button type="button" onClick={onCloseEditCharModal}>
+              {t('common.cancel')}
+            </button>
+            <button type="button" className="primary" onClick={() => void onUpdateCharacter()}>
+              {t('common.save')}
+            </button>
+          </>
+        }
+      >
+        <div className="form-grid">
+          <span className="form-label">{t('presets.modal.newChar.slugLabel')}</span>
+          <input
+            autoFocus
+            className="mono"
+            placeholder={t('presets.modal.newChar.slugPlaceholder')}
+            value={editCharSlug}
+            onChange={(e) => onChangeEditCharSlug(e.target.value)}
+          />
+          <span className="form-label">{t('presets.modal.newChar.nameLabel')}</span>
+          <input
+            placeholder={t('presets.modal.newChar.namePlaceholder')}
+            value={editCharName}
+            onChange={(e) => onChangeEditCharName(e.target.value)}
+          />
+        </div>
+        <div className="muted" style={{ fontSize: 11, marginTop: 10, lineHeight: 1.5 }}>
+          {t('presets.modal.editChar.slugNote')}
         </div>
       </ModalDialog>
 

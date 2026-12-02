@@ -2,6 +2,27 @@
 
 All notable public releases of **GochamazeVox** will be documented in this file.
 
+## [0.7.0] - 2026-12-03
+
+### Added: Preset-Free Synthesis (Workspace & Quick Generation), Character Editing, and Responsive Topbar
+
+- **Preset-Free / Unassigned Synthesis in Workspace**:
+  - Added SQLite schema migration `v6` (`006_unassigned_and_quick_generation`) with a built-in `"No Character (Free)"` system slot (`speaker_mode="no_ref"`, `base_caption=""`, protected from accidental editing/deletion and hidden from the regular character preset list).
+  - You can now register and batch-generate lines from `text` (+ optional `caption`) without creating any character presets first—via the bottom quick-add bar, the **Add Dialogue** modal (automatically assigns the unassigned slot when 0 characters are checked, and supports combining regular characters with the unassigned slot), bulk script paste, and first-launch onboarding.
+- **Standalone Quick Generation Modal (`Quick Gen`)**:
+  - Added a topbar **Quick Gen** button and modal accessible from any tab (even before creating a project or character) to synthesize standalone audio directly into `user-data/outputs/quick/` (kept safe from Cache Cleanup).
+  - Includes a persistent **Open Output Folder** button, recent generation history (`quick_generations`), one-click file reveal in Windows Explorer, seed/parameter reuse, and two non-destructive promotion flows:
+    1. **Add to Project as Take** (copies WAV into `outputs/takes/` as Take 1 with immutable generation snapshot).
+    2. **Register as Reference / New Character** (copies WAV into managed reference assets and optionally creates a new character preset or attaches to an existing preset).
+- **Presets View Enhancements**:
+  - Added an **Edit Character Info** modal to rename a character's display name and ID (`slug`) safely after creation, with format/duplicate validation and guidance for existing CSV/Sheets mappings.
+  - Added the preview output folder path (`user-data/cache/previews/`) and an **Open Folder** button to the **Audition Test Generation** card.
+- **Responsive Topbar & Narrow-Window Improvements**:
+  - Consolidated secondary project actions into a compact **`⋯` Project Actions** dropdown menu (keeping `+ New` directly accessible), auto-compacted narrow-width labels/VRAM metrics, and enabled safe wrapping below `1080px` so controls never clip off-screen.
+
+### Fixed
+- Ensured the top-left app display name and diagnostics API always report `GochamazeVox`, even when upgrading an existing database whose `app_settings` still contains an older name.
+
 ## [0.6.0] - 2026-12-02
 
 ### Added: Bilingual Web UI (English / Japanese) & `Accept-Language` Backend Support

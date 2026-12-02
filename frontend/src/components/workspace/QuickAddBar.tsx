@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { api } from '../../api/client';
 import type { Character, DiagnosticsResponse } from '../../types/api';
 import type { NotifyFn } from '../../hooks/useToast';
 import { useI18n } from '../../i18n';
+import { splitCharacters } from '../../utils/characters';
 import { insertRubyTemplate, insertTextAtCursor } from '../../utils/format';
 import { EmojiPalettePicker } from '../ui/EmojiPalettePicker';
+
+const UNASSIGNED_SENTINEL = '__unassigned__';
 
 interface QuickAddBarProps {
   selectedProjectId: string | null;
@@ -23,6 +26,11 @@ export function QuickAddBar({
   onNotify,
 }: QuickAddBarProps) {
   const { t } = useI18n();
+  const { userCharacters, unassignedCharacter } = useMemo(
+    () => splitCharacters(characters),
+    [characters],
+  );
+  const unassignedValue = unassignedCharacter?.id ?? UNASSIGNED_SENTINEL;
   const [quickCharId, setQuickCharId] = useState<string>('');
   const [quickText, setQuickText] = useState('');
   const [quickCaption, setQuickCaption] = useState('');
@@ -30,26 +38,29 @@ export function QuickAddBar({
   const quickTextRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (!quickCharId && characters.length > 0) {
-      setQuickCharId(characters[0].id);
+    if (!quickCharId) {
+      setQuickCharId(userCharacters[0]?.id ?? unassignedValue);
+    } else if (
+      quickCharId !== unassignedValue &&
+      !userCharacters.some((c) => c.id === quickCharId)
+    ) {
+      setQuickCharId(userCharacters[0]?.id ?? unassignedValue);
     }
-  }, [characters, quickCharId]);
+  }, [userCharacters, unassignedValue, quickCharId]);
 
   const handleQuickAdd = async () => {
     if (!selectedProjectId || !quickText.trim()) return;
-    const targetCharId =
-      quickCharId && characters.some((c) => c.id === quickCharId)
-        ? quickCharId
-        : characters[0]?.id;
-    if (!targetCharId) {
-      onNotify(t('workspace.noCharactersError'), true);
-      return;
-    }
+    const isUnassigned = !quickCharId || quickCharId === unassignedValue;
     setQuickAdding(true);
     try {
       const created = await api.createDialogue(selectedProjectId, {
         text: quickText.trim(),
-        character_ids: [targetCharId],
+        character_ids: isUnassigned
+          ? unassignedCharacter
+            ? [unassignedCharacter.id]
+            : []
+          : [quickCharId],
+        assign_unassigned_if_empty: isUnassigned,
         initial_caption: quickCaption.trim() || null,
       });
       setQuickText('');
@@ -66,15 +77,16 @@ export function QuickAddBar({
     <div className="quick-add-bar">
       <select
         aria-label={t('workspace.quickAdd.characterAria')}
-        value={quickCharId}
+        value={quickCharId || unassignedValue}
         onChange={(e) => setQuickCharId(e.target.value)}
-        style={{ maxWidth: 130 }}
+        style={{ maxWidth: 155 }}
       >
-        {characters.map((c) => (
+        {userCharacters.map((c) => (
           <option key={c.id} value={c.id}>
             {c.name}
           </option>
         ))}
+        <option value={unassignedValue}>{t('common.unassignedCharacter')}</option>
       </select>
       <input
         ref={quickTextRef}

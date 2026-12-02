@@ -51,7 +51,7 @@ When creating explainer videos, narration, or character voice libraries with Iro
 - Probes your local `Irodori-TTS` capabilities on startup and clearly disables unsupported options with reasons in the UI.
 
 ### 2. Two Modes & List / Character Matrix Views
-- Supports both **Video Script Mode** and **Voice Asset Library Mode** on a unified data model.
+- Supports both **Video Script Mode** and **Voice Asset Library Mode** on a unified data model, plus **preset-free synthesis** (built-in **"No Character (Free)"** workspace slot and topbar **Quick Gen** modal with Explorer folder access and one-click promotion to project Takes or new reference-audio characters).
 - Assign multiple characters (M:N) to each dialogue line and switch between **List View** and **Character Matrix View** (rows = lines, columns = characters with sticky headers, 1-click assignment, row/column bulk selection, and per-character counts).
 - Supports category filtering & bulk category rename/merge, drag-and-drop character ordering, and lightweight virtual scrolling for large scripts (500–1,000+ lines).
 

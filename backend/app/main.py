@@ -76,6 +76,7 @@ def create_app(
     db = Database(app_paths.db_path)
     run_migrations(db, backups_dir=app_paths.backups_dir)
     repo = StudioRepository(db, app_paths)
+    repo.ensure_system_unassigned_character()
     settings = repo.get_app_settings()
 
     if engine_override is not None:

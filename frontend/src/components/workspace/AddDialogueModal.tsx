@@ -1,12 +1,15 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { api } from '../../api/client';
 import type { NotifyFn } from '../../hooks/useToast';
 import { useI18n } from '../../i18n';
 import type { Character, DiagnosticsResponse } from '../../types/api';
+import { splitCharacters } from '../../utils/characters';
 import { insertRubyTemplate, insertTextAtCursor } from '../../utils/format';
 import { EmojiPalettePicker } from '../ui/EmojiPalettePicker';
 import { ModalDialog } from '../ui/ModalDialog';
+
+const UNASSIGNED_SENTINEL = '__unassigned__';
 
 interface AddDialogueModalProps {
   open: boolean;
@@ -28,15 +31,27 @@ export function AddDialogueModal({
   onNotify,
 }: AddDialogueModalProps) {
   const { t } = useI18n();
+  const { userCharacters, unassignedCharacter } = useMemo(
+    () => splitCharacters(characters),
+    [characters],
+  );
+  const unassignedValue = unassignedCharacter?.id ?? UNASSIGNED_SENTINEL;
   const [addText, setAddText] = useState('');
   const [addCategory, setAddCategory] = useState('');
   const [addCharIds, setAddCharIds] = useState<string[]>([]);
+  const [initializedForOpen, setInitializedForOpen] = useState(false);
   const [addCaption, setAddCaption] = useState('');
   const [addSpeed, setAddSpeed] = useState('');
   const addTextRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const effectiveAddCharIds =
-    addCharIds.length > 0 ? addCharIds : characters.length > 0 ? [characters[0].id] : [];
+  useEffect(() => {
+    if (open && !initializedForOpen) {
+      setAddCharIds(userCharacters.length > 0 ? [userCharacters[0].id] : []);
+      setInitializedForOpen(true);
+    } else if (!open && initializedForOpen) {
+      setInitializedForOpen(false);
+    }
+  }, [open, initializedForOpen, userCharacters]);
 
   const handleSubmit = async () => {
     if (!selectedProjectId) return;
@@ -44,15 +59,23 @@ export function AddDialogueModal({
       onNotify(t('workspace.addModal.textRequired'), true);
       return;
     }
-    if (effectiveAddCharIds.length === 0) {
-      onNotify(t('workspace.noCharactersError'), true);
-      return;
+    const resolvedCharIds: string[] = [];
+    for (const id of addCharIds) {
+      if (id === UNASSIGNED_SENTINEL) {
+        if (unassignedCharacter) resolvedCharIds.push(unassignedCharacter.id);
+      } else {
+        resolvedCharIds.push(id);
+      }
     }
+    const assignUnassigned =
+      resolvedCharIds.length === 0 || addCharIds.includes(UNASSIGNED_SENTINEL);
+    const uniqueCharIds = Array.from(new Set(resolvedCharIds));
     try {
       const created = await api.createDialogue(selectedProjectId, {
         text: addText.trim(),
         category: addCategory.trim(),
-        character_ids: effectiveAddCharIds,
+        character_ids: uniqueCharIds,
+        assign_unassigned_if_empty: assignUnassigned,
         initial_caption: addCaption.trim() || null,
         initial_speed: addSpeed ? Number(addSpeed) : null,
       });
@@ -121,33 +144,56 @@ export function AddDialogueModal({
         </div>
 
         <span className="form-label">{t('workspace.addModal.charactersLabel')}</span>
-        <div className="row-wrap">
-          {characters.map((c) => {
-            const picked = effectiveAddCharIds.includes(c.id);
-            return (
-              <label
-                key={c.id}
-                className={`badge ${picked ? 'badge-info' : 'badge-muted'}`}
-                style={{ cursor: 'pointer', padding: '4px 8px' }}
-              >
-                <input
-                  type="checkbox"
-                  checked={picked}
-                  onChange={(e) =>
-                    setAddCharIds((prev) => {
-                      const base =
-                        prev.length > 0 ? prev : characters.length > 0 ? [characters[0].id] : [];
-                      return e.target.checked
-                        ? Array.from(new Set([...base, c.id]))
-                        : base.filter((x) => x !== c.id);
-                    })
-                  }
-                  style={{ margin: 0 }}
-                />
-                {c.name}
-              </label>
-            );
-          })}
+        <div>
+          <div className="row-wrap">
+            {userCharacters.map((c) => {
+              const picked = addCharIds.includes(c.id);
+              return (
+                <label
+                  key={c.id}
+                  className={`badge ${picked ? 'badge-info' : 'badge-muted'}`}
+                  style={{ cursor: 'pointer', padding: '4px 8px' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={picked}
+                    onChange={(e) =>
+                      setAddCharIds((prev) =>
+                        e.target.checked
+                          ? Array.from(new Set([...prev, c.id]))
+                          : prev.filter((x) => x !== c.id),
+                      )
+                    }
+                    style={{ margin: 0 }}
+                  />
+                  {c.name}
+                </label>
+              );
+            })}
+            <label
+              className={`badge ${addCharIds.includes(unassignedValue) ? 'badge-info' : 'badge-muted'}`}
+              style={{ cursor: 'pointer', padding: '4px 8px' }}
+            >
+              <input
+                type="checkbox"
+                checked={addCharIds.includes(unassignedValue)}
+                onChange={(e) =>
+                  setAddCharIds((prev) =>
+                    e.target.checked
+                      ? Array.from(new Set([...prev, unassignedValue]))
+                      : prev.filter((x) => x !== unassignedValue),
+                  )
+                }
+                style={{ margin: 0 }}
+              />
+              {t('common.unassignedCharacter')}
+            </label>
+          </div>
+          {addCharIds.length === 0 && (
+            <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
+              {t('workspace.addModal.unassignedAutoNote')}
+            </div>
+          )}
         </div>
 
         <span className="form-label">{t('workspace.field.category')}</span>

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   Archive,
   BookOpen,
@@ -8,12 +9,14 @@ import {
   Library,
   ListOrdered,
   Mic2,
+  MoreHorizontal,
   Pencil,
   Plus,
   Settings,
   Trash2,
   Upload,
   Users,
+  Zap,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { DiagnosticsResponse, Project, QueueSummary } from '../../types/api';
@@ -39,6 +42,7 @@ interface AppTopbarProps {
   themePref: ThemePreference;
   resolvedTheme: ResolvedTheme;
   onQuickToggleTheme: () => void;
+  onOpenQuickGen: () => void;
   onOpenNewProject: () => void;
   onOpenEditProject: () => void;
   onOpenDuplicateProject: () => void;
@@ -65,6 +69,7 @@ export function AppTopbar({
   themePref,
   resolvedTheme,
   onQuickToggleTheme,
+  onOpenQuickGen,
   onOpenNewProject,
   onOpenEditProject,
   onOpenDuplicateProject,
@@ -76,6 +81,31 @@ export function AppTopbar({
 }: AppTopbarProps) {
   const { t } = useI18n();
   const vram = queueSummary?.engine?.vram;
+  const [projMenuOpen, setProjMenuOpen] = useState(false);
+  const projMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!projMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (projMenuRef.current && !projMenuRef.current.contains(e.target as Node)) {
+        setProjMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setProjMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [projMenuOpen]);
+
+  const runMenuAction = (fn: () => void) => {
+    setProjMenuOpen(false);
+    fn();
+  };
 
   return (
     <header className="topbar">
@@ -85,12 +115,10 @@ export function AppTopbar({
             <Mic2 size={13} />
           </span>
           <span>{diagnostics?.app_name ?? 'GochamazeVox'}</span>
-          {queueSummary?.engine?.is_mock && (
-            <span className="badge badge-warn">MOCK</span>
-          )}
+          {queueSummary?.engine?.is_mock && <span className="badge badge-warn">MOCK</span>}
         </div>
 
-        {/* Integrated Project Switcher + Rename / Export / Import in Topbar */}
+        {/* Integrated Project Switcher + Compact Actions Menu */}
         <div className="topbar-project">
           <select
             aria-label={t('topbar.projectSwitcherAria')}
@@ -119,75 +147,79 @@ export function AppTopbar({
           >
             <Plus size={13} />
           </button>
-          <button
-            type="button"
-            className="small icon-btn"
-            disabled={!selectedProject}
-            title={t('topbar.editProject')}
-            aria-label={t('topbar.editProject')}
-            onClick={onOpenEditProject}
-          >
-            <Pencil size={12} />
-          </button>
-          <button
-            type="button"
-            className="small icon-btn"
-            disabled={!selectedProject}
-            title={t('topbar.duplicateProjectTitle')}
-            aria-label={t('topbar.duplicateProjectAria')}
-            onClick={onOpenDuplicateProject}
-          >
-            <Copy size={12} />
-          </button>
-          <button
-            type="button"
-            className="small icon-btn"
-            disabled={!selectedProject}
-            title={t('topbar.openOutputFolderTitle')}
-            aria-label={t('topbar.openOutputFolderAria')}
-            onClick={onOpenOutputFolder}
-          >
-            <FolderOpen size={12} />
-          </button>
-          <button
-            type="button"
-            className="small icon-btn"
-            disabled={!selectedProject}
-            title={t('topbar.backupProjectTitle')}
-            aria-label={t('topbar.backupProjectAria')}
-            onClick={onOpenBackupProject}
-          >
-            <Archive size={12} />
-          </button>
-          <button
-            type="button"
-            className="small icon-btn"
-            disabled={!selectedProject}
-            title={t('topbar.exportProjectTitle')}
-            aria-label={t('topbar.exportProjectAria')}
-            onClick={onExportProject}
-          >
-            <Download size={12} />
-          </button>
-          <button
-            type="button"
-            className="small icon-btn"
-            title={t('topbar.importProjectTitle')}
-            aria-label={t('topbar.importProjectAria')}
-            onClick={onOpenImportProject}
-          >
-            <Upload size={12} />
-          </button>
-          <button
-            type="button"
-            className="small icon-btn"
-            disabled={!selectedProject}
-            title={t('topbar.deleteProjectTitle')}
-            aria-label={t('topbar.deleteProjectAria')}
-            onClick={onOpenDeleteProject}
-          >
-            <Trash2 size={12} />
-          </button>
+
+          <div className="popover-anchor" ref={projMenuRef}>
+            <button
+              type="button"
+              className="small icon-btn"
+              title={t('topbar.projectActionsMenuTitle')}
+              aria-label={t('topbar.projectActionsMenuAria')}
+              aria-expanded={projMenuOpen}
+              onClick={() => setProjMenuOpen((v) => !v)}
+            >
+              <MoreHorizontal size={13} />
+            </button>
+            {projMenuOpen && (
+              <div className="popover-menu" style={{ left: 0, right: 'auto', minWidth: 210 }}>
+                <button
+                  type="button"
+                  className="popover-item"
+                  disabled={!selectedProject}
+                  onClick={() => runMenuAction(onOpenEditProject)}
+                >
+                  <Pencil size={12} /> {t('topbar.editProject')}
+                </button>
+                <button
+                  type="button"
+                  className="popover-item"
+                  disabled={!selectedProject}
+                  onClick={() => runMenuAction(onOpenDuplicateProject)}
+                >
+                  <Copy size={12} /> {t('topbar.duplicateProjectAria')}
+                </button>
+                <button
+                  type="button"
+                  className="popover-item"
+                  disabled={!selectedProject}
+                  onClick={() => runMenuAction(onOpenOutputFolder)}
+                >
+                  <FolderOpen size={12} /> {t('topbar.openOutputFolderAria')}
+                </button>
+                <button
+                  type="button"
+                  className="popover-item"
+                  disabled={!selectedProject}
+                  onClick={() => runMenuAction(onOpenBackupProject)}
+                >
+                  <Archive size={12} /> {t('topbar.backupProjectAria')}
+                </button>
+                <button
+                  type="button"
+                  className="popover-item"
+                  disabled={!selectedProject}
+                  onClick={() => runMenuAction(onExportProject)}
+                >
+                  <Download size={12} /> {t('topbar.exportProjectAria')}
+                </button>
+                <button
+                  type="button"
+                  className="popover-item"
+                  onClick={() => runMenuAction(onOpenImportProject)}
+                >
+                  <Upload size={12} /> {t('topbar.importProjectAria')}
+                </button>
+                <div className="popover-sep" />
+                <button
+                  type="button"
+                  className="popover-item danger"
+                  disabled={!selectedProject}
+                  onClick={() => runMenuAction(onOpenDeleteProject)}
+                >
+                  <Trash2 size={12} /> {t('topbar.deleteProjectAria')}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -250,19 +282,29 @@ export function AppTopbar({
       </nav>
 
       <div className="status-strip">
+        <button
+          type="button"
+          className="small quick-gen-btn"
+          title={t('topbar.quickGenTitle')}
+          aria-label={t('topbar.quickGenLabel')}
+          onClick={onOpenQuickGen}
+        >
+          <Zap size={12} />
+          <span className="quick-gen-label">{t('topbar.quickGenLabel')}</span>
+        </button>
         <div className="telemetry-pill" title={t('topbar.telemetryTitle')}>
           <span
             className={`status-dot ${queueSummary?.engine?.worker_running ? 'online' : ''}`}
             aria-hidden="true"
           />
           <Cpu size={12} />
-          <span>
+          <span className="telemetry-model">
             {queueSummary?.engine?.loaded_model
               ? queueSummary.engine.loaded_model.split('/').pop()
               : t('topbar.engineIdle')}
           </span>
           {vram?.cuda_available && vram.allocated_mib != null && (
-            <span className="mono muted">
+            <span className="mono muted telemetry-vram">
               {Math.round(vram.allocated_mib)}/{Math.round(vram.total_mib ?? 0)}M
             </span>
           )}

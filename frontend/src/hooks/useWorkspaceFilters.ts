@@ -3,6 +3,7 @@ import type { MatrixVisibleDialogue } from '../components/ui/CharacterMatrixTabl
 import type { FlatRow, VisibleCols, WorkspaceSortBy } from '../components/workspace/types';
 import { useI18n } from '../i18n';
 import type { Character, Dialogue, DialogueAssignment, Project } from '../types/api';
+import { isSystemCharacter } from '../utils/characters';
 
 const VIEW_MODE_KEY_PREFIX = 'irodori:workspace-view-mode:';
 const LIST_COLS_KEY = 'irodori:list-columns-v1';
@@ -229,11 +230,17 @@ export function useWorkspaceFilters({
   ]);
 
   const matrixVisibleCharacters = useMemo(() => {
+    const usedCharIds = new Set<string>();
+    for (const d of dialogues) {
+      for (const a of d.assignments) {
+        usedCharIds.add(a.character_id);
+      }
+    }
     if (charFilter !== 'all') {
       return characters.filter((c) => c.id === charFilter);
     }
-    return characters;
-  }, [characters, charFilter]);
+    return characters.filter((c) => !isSystemCharacter(c) || usedCharIds.has(c.id));
+  }, [characters, charFilter, dialogues]);
 
   const matrixRows: MatrixVisibleDialogue[] = useMemo(() => {
     const q = search.trim().toLowerCase();

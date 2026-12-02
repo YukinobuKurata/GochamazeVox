@@ -71,9 +71,9 @@ def test_migration_004_to_005_forward_compatible(tmp_path: Path) -> None:
             (now,),
         )
 
-    # Now run full migrations -> should apply version 5 cleanly without data loss
+    # Now run full migrations -> should apply versions 5..6 cleanly without data loss
     newly_applied = run_migrations(db)
-    assert newly_applied == [5]
+    assert newly_applied == [5, 6]
     # Re-running is idempotent
     assert run_migrations(db) == []
 

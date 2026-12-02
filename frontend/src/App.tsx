@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { DictionaryView } from './components/DictionaryView';
 import { LibraryView } from './components/LibraryView';
 import { PresetsView } from './components/PresetsView';
@@ -8,15 +8,19 @@ import { WorkspaceView } from './components/WorkspaceView';
 import { AppTopbar, type TabKey } from './components/app/AppTopbar';
 import { ProjectModals } from './components/app/ProjectModals';
 import { ToastBanner } from './components/app/ToastBanner';
+import { QuickSynthesizeModal } from './components/ui/QuickSynthesizeModal';
 import { useProjectModals } from './hooks/useProjectModals';
 import { useStudioData } from './hooks/useStudioData';
 import { useStudioEvents } from './hooks/useStudioEvents';
 import { useThemePreference } from './hooks/useThemePreference';
 import { useToast } from './hooks/useToast';
 import { EnsureI18nProvider } from './i18n';
+import { splitCharacters } from './utils/characters';
 
 function AppShell() {
   const [tab, setTab] = useState<TabKey>('workspace');
+  const [showQuickModal, setShowQuickModal] = useState(false);
+  const [quickRevision, setQuickRevision] = useState(0);
   const { toast, notify, dismissToast } = useToast();
   const {
     themePref,
@@ -50,6 +54,8 @@ function AppShell() {
     notify,
   });
 
+  const { userCharacters } = useMemo(() => splitCharacters(characters), [characters]);
+
   return (
     <div className="app-shell">
       <AppTopbar
@@ -59,7 +65,7 @@ function AppShell() {
         selectedProjectId={selectedProjectId}
         selectedProject={selectedProject}
         onSelectProject={setSelectedProjectId}
-        characterCount={characters.length}
+        characterCount={userCharacters.length}
         diagnostics={diagnostics}
         queueSummary={queueSummary}
         activeJobs={activeJobs}
@@ -68,6 +74,7 @@ function AppShell() {
         themePref={themePref}
         resolvedTheme={resolvedTheme}
         onQuickToggleTheme={handleQuickToggleTheme}
+        onOpenQuickGen={() => setShowQuickModal(true)}
         onOpenNewProject={() => projectModals.setShowNewProjModal(true)}
         onOpenEditProject={projectModals.openEditProjectModal}
         onOpenDuplicateProject={projectModals.openDuplicateProjectModal}
@@ -93,7 +100,7 @@ function AppShell() {
             characters={characters}
             diagnostics={diagnostics}
             queueSummary={queueSummary}
-            queueRevision={queueRevision}
+            queueRevision={queueRevision + quickRevision}
             onNotify={notify}
           />
         )}
@@ -144,6 +151,23 @@ function AppShell() {
       </main>
 
       <ProjectModals selectedProject={selectedProject} modals={projectModals} />
+      <QuickSynthesizeModal
+        open={showQuickModal}
+        projects={projects}
+        selectedProjectId={selectedProjectId}
+        characters={characters}
+        diagnostics={diagnostics}
+        onClose={() => setShowQuickModal(false)}
+        onPromotedToProject={async (projectId) => {
+          await refreshProjects();
+          setSelectedProjectId(projectId);
+          setQuickRevision((n) => n + 1);
+        }}
+        onPromotedToReference={async () => {
+          await refreshCharacters();
+        }}
+        onNotify={notify}
+      />
     </div>
   );
 }

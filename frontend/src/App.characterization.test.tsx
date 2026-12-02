@@ -246,14 +246,16 @@ describe('App characterization tests', () => {
     });
     expect(view.container.textContent).toContain('プロジェクト「新規案件」を作成しました');
 
-    // Duplicate project
-    await clickEl(view.container.querySelector('button[aria-label="プロジェクトを複製"]'));
+    // Duplicate project (via compact project actions menu)
+    await clickEl(view.container.querySelector('button[aria-label="プロジェクト操作メニュー"]'));
+    await clickEl(findButtonByText(view.container, 'プロジェクトを複製'));
     const dupDialog = view.container.querySelector('dialog[open]')!;
     await clickEl(findButtonByText(dupDialog, '複製する'));
     expect(api.duplicateProject).toHaveBeenCalledWith('proj-2', expect.any(String));
 
     // Delete project (currently selected proj-3)
-    await clickEl(view.container.querySelector('button[aria-label="プロジェクトを削除"]'));
+    await clickEl(view.container.querySelector('button[aria-label="プロジェクト操作メニュー"]'));
+    await clickEl(findButtonByText(view.container, 'プロジェクトを削除'));
     const delDialog = view.container.querySelector('dialog[open]')!;
     await clickEl(findButtonByText(delDialog, 'このプロジェクトを削除'));
     expect(api.deleteProject).toHaveBeenCalledWith('proj-3');

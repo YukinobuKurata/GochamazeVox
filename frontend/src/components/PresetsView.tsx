@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
 import { Plus, Upload } from 'lucide-react';
 import { api } from '../api/client';
 import { usePresetSelection } from '../hooks/usePresetSelection';
@@ -11,6 +11,7 @@ import type {
   DiagnosticsResponse,
   DictionaryInfo,
 } from '../types/api';
+import { splitCharacters } from '../utils/characters';
 import {
   buildTimestampedExportFilename,
   downloadJsonFile,
@@ -37,6 +38,7 @@ export function PresetsView({
   onNotify,
 }: PresetsViewProps) {
   const { t } = useI18n();
+  const { userCharacters } = useMemo(() => splitCharacters(characters), [characters]);
   const {
     setSelectedCharId,
     selectedChar,
@@ -44,7 +46,7 @@ export function PresetsView({
     selectedPreset,
     selectPresetForChar,
     selectCharacter,
-  } = usePresetSelection(characters);
+  } = usePresetSelection(userCharacters);
 
   const bench = useResizableBench();
   const presetImportInputRef = useRef<HTMLInputElement | null>(null);
@@ -52,6 +54,9 @@ export function PresetsView({
   const [showNewCharModal, setShowNewCharModal] = useState(false);
   const [newSlug, setNewSlug] = useState('');
   const [newName, setNewName] = useState('');
+  const [showEditCharModal, setShowEditCharModal] = useState(false);
+  const [editCharSlug, setEditCharSlug] = useState('');
+  const [editCharName, setEditCharName] = useState('');
   const [showNewPresetModal, setShowNewPresetModal] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
   const [showDeletePresetModal, setShowDeletePresetModal] = useState(false);
@@ -114,6 +119,42 @@ export function PresetsView({
       setNewSlug('');
       setNewName('');
       onNotify(t('presets.toast.charCreated', { name: created.name }));
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : String(err), true);
+    }
+  };
+
+  const handleOpenEditCharacter = () => {
+    if (!selectedChar) return;
+    setEditCharSlug(selectedChar.slug);
+    setEditCharName(selectedChar.name);
+    setShowEditCharModal(true);
+  };
+
+  const handleUpdateCharacter = async () => {
+    if (!selectedChar) return;
+    if (!editCharSlug.trim() || !editCharName.trim()) {
+      onNotify(t('presets.toast.charRequired'), true);
+      return;
+    }
+    try {
+      const updated = await api.updateCharacter(selectedChar.id, {
+        slug: editCharSlug.trim(),
+        name: editCharName.trim(),
+      });
+      await onRefreshCharacters();
+      setShowEditCharModal(false);
+      onNotify(t('presets.toast.charUpdated', { name: updated.name, slug: updated.slug }));
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : String(err), true);
+    }
+  };
+
+  const handleOpenPreviewFolder = async () => {
+    const target = previewAudioPath || diagnostics?.previews_dir;
+    if (!target) return;
+    try {
+      await api.openFolder(target);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
@@ -427,7 +468,7 @@ export function PresetsView({
       />
 
       <CharacterSidebar
-        characters={characters}
+        characters={userCharacters}
         selectedChar={selectedChar}
         diagnostics={diagnostics}
         onSelectCharacter={selectCharacter}
@@ -460,6 +501,7 @@ export function PresetsView({
                 selectedChar={selectedChar}
                 selectedPreset={selectedPreset}
                 pickingField={pickingField}
+                onOpenEditCharacter={handleOpenEditCharacter}
                 onPickThumbnail={() => void handleNativePick('thumbnail')}
                 onSelectPreset={(presetId) => selectPresetForChar(selectedChar.id, presetId)}
                 onOpenNewPresetModal={() => {
@@ -549,6 +591,7 @@ export function PresetsView({
           previewAudioPath={previewAudioPath}
           previewMeta={previewMeta}
           onRunPreview={handleRunPreview}
+          onOpenPreviewFolder={handleOpenPreviewFolder}
         />
       </div>
 
@@ -562,6 +605,13 @@ export function PresetsView({
         onChangeNewName={setNewName}
         onCloseNewCharModal={() => setShowNewCharModal(false)}
         onCreateCharacter={handleCreateCharacter}
+        showEditCharModal={showEditCharModal}
+        editCharSlug={editCharSlug}
+        editCharName={editCharName}
+        onChangeEditCharSlug={setEditCharSlug}
+        onChangeEditCharName={setEditCharName}
+        onCloseEditCharModal={() => setShowEditCharModal(false)}
+        onUpdateCharacter={handleUpdateCharacter}
         showNewPresetModal={showNewPresetModal}
         newPresetName={newPresetName}
         onChangeNewPresetName={setNewPresetName}

@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { ChevronDown, ChevronUp, Mic } from 'lucide-react';
+import { ChevronDown, ChevronUp, FolderOpen, Mic } from 'lucide-react';
 import { mediaUrl } from '../../api/client';
 import { useI18n } from '../../i18n';
 import type { Character, CharacterPreset, DiagnosticsResponse } from '../../types/api';
@@ -20,6 +20,7 @@ interface PresetAuditionBenchProps {
   previewAudioPath: string | null;
   previewMeta: string;
   onRunPreview: () => Promise<void>;
+  onOpenPreviewFolder: () => Promise<void>;
 }
 
 export function PresetAuditionBench({
@@ -35,6 +36,7 @@ export function PresetAuditionBench({
   previewAudioPath,
   previewMeta,
   onRunPreview,
+  onOpenPreviewFolder,
 }: PresetAuditionBenchProps) {
   const { t } = useI18n();
   const previewTextRef = useRef<HTMLTextAreaElement | null>(null);
@@ -116,6 +118,47 @@ export function PresetAuditionBench({
                     />
                   </div>
                 )}
+                <div
+                  className="row"
+                  style={{
+                    marginTop: 8,
+                    paddingTop: 8,
+                    borderTop: '1px solid var(--border)',
+                    justifyContent: 'space-between',
+                    gap: 6,
+                  }}
+                >
+                  <span
+                    className="mono muted"
+                    style={{
+                      fontSize: 10.5,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      flex: 1,
+                    }}
+                    title={previewAudioPath || diagnostics?.previews_dir || ''}
+                  >
+                    {diagnostics?.previews_dir ?? 'user-data/cache/previews'}
+                  </span>
+                  <button
+                    type="button"
+                    className="small"
+                    style={{ flexShrink: 0 }}
+                    disabled={!previewAudioPath && !diagnostics?.previews_dir}
+                    title={
+                      previewAudioPath
+                        ? t('presets.audition.openFileTitle')
+                        : t('presets.audition.openFolderTitle')
+                    }
+                    onClick={() => void onOpenPreviewFolder()}
+                  >
+                    <FolderOpen size={12} /> {t('common.openFolder')}
+                  </button>
+                </div>
+                <div className="muted" style={{ fontSize: 10.5, marginTop: 4 }}>
+                  {t('presets.audition.cacheNote')}
+                </div>
               </div>
 
               <div className="card">

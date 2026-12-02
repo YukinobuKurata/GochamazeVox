@@ -5,7 +5,7 @@
 ## 1. Design Principles
 - **Local-First & Maintainable**: Binds exclusively to `127.0.0.1` with zero unnecessary cloud dependencies, cleanly separating source code from user data (`../user-data/`).
 - **Non-Destructive Reuse of Irodori-TTS**: Runs its own Python 3.12 (`uv`) backend separated by a process boundary from your existing `Irodori-TTS` environment (Python 3.10 + PyTorch CUDA), never modifying existing code, `.venv`, or models.
-- **UI / Logic Separation**: Exposes all core operations through local REST APIs (`/api/v1/*`, 133 paths / 152 operations) and SSE (`/api/v1/events`) for automation via external video tools, CLI scripts, or AI agents.
+- **UI / Logic Separation**: Exposes all core operations through local REST APIs (`/api/v1/*`, 137 paths / 156 operations) and SSE (`/api/v1/events`) for automation via external video tools, CLI scripts, or AI agents.
 
 ---
 
@@ -34,9 +34,9 @@ flowchart TB
 - Organized by domain across `i18n/`, `types/api/`, `api/`, `hooks/`, `components/{app,workspace,presets,ui,ui/scriptImport}/`, and `styles/components/`.
 
 ### 2-2. Backend API & Services (`backend/app/`)
-- `api/`: `deps.py`, 13 domain `APIRouter` modules under `routers/`, `schemas.py`, and compatibility facade `routes.py`.
+- `api/`: `deps.py`, 14 domain `APIRouter` modules under `routers/`, `schemas.py`, and compatibility facade `routes.py`.
 - `core/`: `config.py` (paths, model presets, 45 official style emojis, filename placeholders, defaults), `i18n.py` (request-scoped `ContextVar` `RequestLanguageMiddleware` parsing `Accept-Language`, defaulting to `ja` for backward compatibility), and `security.py` (Host/Origin guard, allowed-root path checks, Windows reserved-name sanitization, log redaction, Zip Slip/ZIP bomb checks, CSV formula escaping, disk-space guard).
-- `db/`: `database.py` (WAL, `foreign_keys=ON`, SQLite Online Backup API) and `migrations.py` (forward-compatible `001–005` with automatic pre-migration backups).
+- `db/`: `database.py` (WAL, `foreign_keys=ON`, SQLite Online Backup API) and `migrations.py` (forward-compatible `001–006` with automatic pre-migration backups).
 - `domain/`: `config_resolver.py` (6-stage inheritance, 5 Caption modes, validation, normalized hash) and `lora_compat.py` (Safetensors header inspection for LoRA/SI compatibility).
 - `services/`: `repositories/`, `tabular/`, dictionary/impact/staleness/queue/audio/waveform/library/export/backup/maintenance/native-dialog services.
 

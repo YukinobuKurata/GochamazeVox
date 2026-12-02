@@ -8,9 +8,14 @@ from pathlib import Path
 from typing import Any
 
 APP_DISPLAY_NAME = os.environ.get("GOCHAMAZEVOX_APP_NAME") or os.environ.get("IRODORI_STUDIO_APP_NAME", "GochamazeVox")
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.7.0"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
+
+# Built-in system character used for preset-free / unassigned synthesis
+SYSTEM_UNASSIGNED_SLUG = "_unassigned"
+SYSTEM_UNASSIGNED_NAME = "キャラクター指定なし"
+SYSTEM_UNASSIGNED_FILENAME_TAG = "unassigned"
 
 # Curated local/HF model presets verified on Windows + RTX 4090
 KNOWN_MODEL_PRESETS: list[dict[str, Any]] = [
@@ -269,6 +274,10 @@ class AppPaths:
         return self.user_data_dir / "outputs" / "variants"
 
     @property
+    def quick_dir(self) -> Path:
+        return self.user_data_dir / "outputs" / "quick"
+
+    @property
     def cache_dir(self) -> Path:
         return self.user_data_dir / "cache"
 
@@ -317,6 +326,7 @@ class AppPaths:
             self.assets_dir / "dictionaries",
             self.takes_dir,
             self.variants_dir,
+            self.quick_dir,
             self.previews_dir,
             self.exports_dir,
             self.backups_dir,

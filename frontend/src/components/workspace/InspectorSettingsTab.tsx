@@ -10,6 +10,7 @@ import type {
   EffectiveConfig,
   ReadingOverrideRecord,
 } from '../../types/api';
+import { isSystemCharacter } from '../../utils/characters';
 import { insertRubyTemplate, insertTextAtCursor, speedToDurationScale } from '../../utils/format';
 import { EmojiPalettePicker } from '../ui/EmojiPalettePicker';
 import { EffectivePreviewPanel } from './EffectivePreviewPanel';
@@ -217,19 +218,25 @@ export function InspectorSettingsTab({
           </div>
 
           <span className="form-label">{t('workspace.settings.presetLabel')}</span>
-          <select
-            value={inspector.editPresetId}
-            onChange={(e) => {
-              inspector.setEditPresetId(e.target.value);
-              inspector.markDirty();
-            }}
-          >
-            {(activeChar?.presets ?? []).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.base_model.split('/').pop()})
-              </option>
-            ))}
-          </select>
+          {isSystemCharacter(activeChar) ? (
+            <div className="muted" style={{ fontSize: 11.5 }}>
+              {t('workspace.settings.unassignedPresetNote')}
+            </div>
+          ) : (
+            <select
+              value={inspector.editPresetId}
+              onChange={(e) => {
+                inspector.setEditPresetId(e.target.value);
+                inspector.markDirty();
+              }}
+            >
+              {(activeChar?.presets ?? []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.base_model.split('/').pop()})
+                </option>
+              ))}
+            </select>
+          )}
 
           <span className="form-label">{t('workspace.settings.subtitleTextLabel')}</span>
           <div>

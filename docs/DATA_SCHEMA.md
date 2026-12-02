@@ -4,7 +4,7 @@
 
 GochamazeVox persists state in SQLite 3 (WAL mode, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 10000`) at `../user-data/database/irodori_studio.db`. All internal primary keys are immutable UUID strings separated from external CSV IDs, display names, and filenames.
 
-Current schema version: **`v5`** (migrations `001`–`005`). Before applying any new migration, a snapshot is automatically written to `user-data/backups/pre-migrate_*.db` via the SQLite Online Backup API.
+Current schema version: **`v6`** (migrations `001`–`006`). Before applying any new migration, a snapshot is automatically written to `user-data/backups/pre-migrate_*.db` via the SQLite Online Backup API.
 
 ---
 
@@ -17,6 +17,7 @@ Current schema version: **`v5`** (migrations `001`–`005`). Before applying any
 | 3 | `003_character_sort_order` | `characters.sort_order` (persistent character ordering synced to Matrix columns) |
 | 4 | `004_phase3_variants_and_staleness` | `audio_variants.variant_number`, `issue_tags_json`, `dialogue_characters.staleness_ack_json` |
 | 5 | `005_phase4_library_and_processing` | Extended `audio_assets`, `audio_reuse_links`, `generation_jobs.queue_order`, search & diff indexes |
+| 6 | `006_unassigned_and_quick_generation` | `characters.is_system` (built-in preset-free unassigned slot), `quick_generations` (standalone quick synthesis history) |
 
 ---
 

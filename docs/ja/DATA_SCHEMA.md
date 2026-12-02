@@ -4,7 +4,7 @@
 
 SQLite 3（WAL モード、`PRAGMA foreign_keys = ON`、`PRAGMA busy_timeout = 10000`）で `../user-data/database/irodori_studio.db` へ永続化しています。すべての内部 ID は編集・並べ替え・名称変更で変化しない UUID 文字列とし、外部 CSV ID（先頭ゼロ付き等）や表示名・ファイル名と分離しています。
 
-現行スキーマ版数：**`v5`**（マイグレーション `001`〜`005` 適用済み）。新規マイグレーション適用直前には `user-data/backups/pre-migrate_*.db` へ SQLite Online Backup API で自動退避されます。
+現行スキーマ版数：**`v6`**（マイグレーション `001`〜`006` 適用済み）。新規マイグレーション適用直前には `user-data/backups/pre-migrate_*.db` へ SQLite Online Backup API で自動退避されます。
 
 ---
 
@@ -17,6 +17,7 @@ SQLite 3（WAL モード、`PRAGMA foreign_keys = ON`、`PRAGMA busy_timeout = 1
 | 3 | `003_character_sort_order` | `characters.sort_order`（キャラクター並び替え永続化＆マトリックス列順連動） |
 | 4 | `004_phase3_variants_and_staleness` | `audio_variants.variant_number`, `issue_tags_json`、`dialogue_characters.staleness_ack_json` |
 | 5 | `005_phase4_library_and_processing` | `audio_assets` 拡張カラム、`audio_reuse_links`、`generation_jobs.queue_order`、検索・差分スキャン高速化インデックス |
+| 6 | `006_unassigned_and_quick_generation` | `characters.is_system`（組み込み「キャラクター指定なし」枠）、`quick_generations`（単発クイック生成履歴） |
 
 ---
 

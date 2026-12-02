@@ -25,11 +25,11 @@ This guide covers all features of **GochamazeVox** — from character presets an
 
 ## 2. Characters & Voice Presets ("Presets" Tab)
 
-1. **Register Characters**: Click **`+ Add`** in the top-left sidebar to register a Character ID (e.g., `speaker_a`) and Display Name (e.g., `Character A`). If a machine-local `local_defaults.json` is configured, you can also use the **Bootstrap Local Defaults** button.
+1. **Register & Edit Characters**: Click **`+ Add`** in the top-left sidebar to register a Character ID (e.g., `speaker_a`) and Display Name (e.g., `Character A`). You can also rename the ID (`slug`) or display name later via the pencil icon in the preset toolbar without breaking internal dialogue links or existing Takes. If a machine-local `local_defaults.json` is configured, you can also use the **Bootstrap Local Defaults** button.
 2. **Reorder Characters**: Drag and drop or click `↑` / `↓` in the left sidebar to reorder characters; the order automatically syncs to the Matrix view columns and dropdown menus.
 3. **Speaker Mode (Mutually Exclusive)**: Choose exactly one of Reference Audio (single/multi), Speaker Inversion (`.speaker.safetensors`), Reference Latent, or No Reference (Caption only).
 4. **Independent LoRA Toggle & Compatibility Check**: Toggle LoRA ON/OFF without losing the saved adapter path. Model/LoRA/Speaker Inversion size mismatches are automatically detected before generation with a 1-click fix banner.
-5. **Audition & Reference Comparison Bench**: Compare reference audio against instant test generations in the right pane; speed multiplier and target duration (`seconds`) can be saved to presets.
+5. **Audition & Reference Comparison Bench**: Compare reference audio against instant test generations in the right pane; speed multiplier and target duration (`seconds`) can be saved to presets. You can also open the preview cache folder (`user-data/cache/previews/`) directly in Windows Explorer from the test generation card.
 6. **Preset-Scoped Dictionaries**: Assign character-specific dialect or pronunciation dictionaries directly to a preset.
 
 ---
@@ -37,7 +37,8 @@ This guide covers all features of **GochamazeVox** — from character presets an
 ## 3. Dialogue Scripts, List / Matrix Views & Batch Generation ("Dialogues" Tab)
 
 ### 3-1. Four Ways to Add Scripts
-1. **Inline Quick Add / `+ Add Dialogue`**: Rapidly add lines from the bottom bar by pressing `Enter`. Supports inline ruby (`|赤い花《レッドフラワー》`) and all 45 official style emojis.
+1. **Inline Quick Add / `+ Add Dialogue` (Preset-Free Supported)**: Rapidly add lines from the bottom bar by pressing `Enter`. You can select **"No Character (Free)"** (or leave 0 characters checked in **Add Dialogue**) to synthesize from `text` (+ optional `caption`) without creating any character presets first. Supports inline ruby (`|赤い花《レッドフラワー》`) and all 45 official style emojis.
+   - **Standalone `Quick Gen` (Topbar)**: Click **Quick Gen** in the top-right bar from any tab to synthesize standalone audio into `user-data/outputs/quick/` (safe from Cache Cleanup), open the output folder in Explorer, and promote great takes into a project as Take 1 or register them as reference audio / a new character.
 2. **Bulk Paste**: Paste multi-line scripts (e.g., `speaker_a: Hello!`) to auto-assign characters.
 3. **Unified Script Import Wizard (CSV / TSV Copy-Paste / Read-Only Google Sheets)**:
    - Supports both Wide (standard A–P compatible + dynamic `<slug>_caption`) and Long formats.

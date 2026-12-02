@@ -148,6 +148,10 @@ class DialogueRepositoryMixin:
     def create_dialogue(self, project_id: str, data: dict[str, Any]) -> dict[str, Any]:
         did = new_id()
         now = utc_now_iso()
+        char_ids = list(data.get("character_ids") or [])
+        if not char_ids and data.get("assign_unassigned_if_empty"):
+            unassigned = self.ensure_system_unassigned_character()  # type: ignore[attr-defined]
+            char_ids = [unassigned["id"]]
         with self.db.transaction() as conn:
             max_order = conn.execute(
                 "SELECT COALESCE(MAX(sort_order), 0) AS m FROM dialogues WHERE project_id = ?",
@@ -195,7 +199,7 @@ class DialogueRepositoryMixin:
                     now,
                 ),
             )
-            for cid in list(data.get("character_ids") or []):
+            for cid in char_ids:
                 preset_id = fetch_default_preset_id(conn, cid)
                 conn.execute(
                     """
@@ -512,13 +516,16 @@ class DialogueRepositoryMixin:
         assert dlg is not None
         project = self.get_project(dlg["project_id"])  # type: ignore[attr-defined]
         assert project is not None
-        preset = (
-            self.get_preset(dc["preset_id"])  # type: ignore[attr-defined]
-            if dc["preset_id"]
-            else self.get_default_preset_for_character(dc["character_id"])  # type: ignore[attr-defined]
-        )
         character = self.get_character(dc["character_id"])  # type: ignore[attr-defined]
         assert character is not None
+        if character.get("is_system"):
+            preset = None
+        else:
+            preset = (
+                self.get_preset(dc["preset_id"])  # type: ignore[attr-defined]
+                if dc["preset_id"]
+                else self.get_default_preset_for_character(dc["character_id"])  # type: ignore[attr-defined]
+            )
         app_settings = self.get_app_settings()  # type: ignore[attr-defined]
         rules, excluded = self.load_effective_dictionary_rules(  # type: ignore[attr-defined]
             project_id=project["id"],

@@ -39,8 +39,13 @@ _PRESET_GEN_AFFECTING_FIELDS = {
 
 
 @router.get("/characters")
-def list_characters(request: Request, include_archived: bool = False) -> list[dict[str, Any]]:
-    return studio_ctx(request).repo.list_characters(include_archived=include_archived)
+def list_characters(
+    request: Request, include_archived: bool = False, include_system: bool = False
+) -> list[dict[str, Any]]:
+    return studio_ctx(request).repo.list_characters(
+        include_archived=include_archived,
+        include_system=include_system,
+    )
 
 
 @router.post("/characters", status_code=201)
@@ -58,7 +63,12 @@ def reorder_characters(request: Request, body: CharacterReorderRequest) -> list[
 
 @router.patch("/characters/{character_id}")
 def update_character(request: Request, character_id: str, body: CharacterUpdate) -> dict[str, Any]:
-    updated = studio_ctx(request).repo.update_character(character_id, body.model_dump(exclude_unset=True))
+    try:
+        updated = studio_ctx(request).repo.update_character(
+            character_id, body.model_dump(exclude_unset=True)
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not updated:
         raise HTTPException(status_code=404, detail=bi("キャラクターが見つかりません。", "Character not found."))
     return updated
@@ -66,8 +76,17 @@ def update_character(request: Request, character_id: str, body: CharacterUpdate)
 
 @router.post("/characters/{character_id}/presets", status_code=201)
 def create_preset(request: Request, character_id: str, body: PresetCreate) -> dict[str, Any]:
-    if not studio_ctx(request).repo.get_character(character_id):
+    char = studio_ctx(request).repo.get_character(character_id)
+    if not char:
         raise HTTPException(status_code=404, detail=bi("キャラクターが見つかりません。", "Character not found."))
+    if char.get("is_system"):
+        raise HTTPException(
+            status_code=400,
+            detail=bi(
+                "組み込みの「キャラクター指定なし」枠にはプリセットを作成できません。",
+                'Cannot create presets on the built-in "No Character" slot.',
+            ),
+        )
     return studio_ctx(request).repo.create_preset(character_id, body.model_dump())
 
 

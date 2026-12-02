@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Copy, Download, FolderOpen, Plus, Save, Trash2, Upload } from 'lucide-react';
+import { ChevronDown, Copy, Download, FolderOpen, Pencil, Plus, Save, Trash2, Upload } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { Character, CharacterPreset } from '../../types/api';
 
@@ -7,6 +7,7 @@ interface PresetToolbarProps {
   selectedChar: Character;
   selectedPreset: CharacterPreset | null;
   pickingField: string | null;
+  onOpenEditCharacter: () => void;
   onPickThumbnail: () => void;
   onSelectPreset: (presetId: string) => void;
   onOpenNewPresetModal: () => void;
@@ -22,6 +23,7 @@ export function PresetToolbar({
   selectedChar,
   selectedPreset,
   pickingField,
+  onOpenEditCharacter,
   onPickThumbnail,
   onSelectPreset,
   onOpenNewPresetModal,
@@ -57,6 +59,18 @@ export function PresetToolbar({
   return (
     <div className="toolbar">
       <strong>{selectedChar.name}</strong>
+      <span className="mono muted" style={{ fontSize: 11 }}>
+        ({selectedChar.slug})
+      </span>
+      <button
+        type="button"
+        className="small icon-btn"
+        title={t('presets.toolbar.editCharTitle')}
+        aria-label={t('presets.toolbar.editCharTitle')}
+        onClick={onOpenEditCharacter}
+      >
+        <Pencil size={12} />
+      </button>
       <button
         type="button"
         className="small"

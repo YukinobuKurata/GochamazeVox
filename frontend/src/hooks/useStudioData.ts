@@ -48,7 +48,7 @@ export function useStudioData(notify: NotifyFn) {
   }, []);
 
   const refreshCharacters = useCallback(async () => {
-    setCharacters(await api.listCharacters());
+    setCharacters(await api.listCharacters({ includeSystem: true }));
   }, []);
 
   const refreshDiagnostics = useCallback(async (probe = false) => {

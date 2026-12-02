@@ -279,8 +279,8 @@ def test_pre_migration_auto_backup_created_when_upgrading_older_db(tmp_path: Pat
         )
 
     applied = run_migrations(db, backups_dir=backups_dir)
-    assert applied == [2, 3, 4, 5]
-    pre_migs = list(backups_dir.glob("pre-migrate_v1_to_v5_*.db"))
+    assert applied == [2, 3, 4, 5, 6]
+    pre_migs = list(backups_dir.glob("pre-migrate_v1_to_v6_*.db"))
     assert len(pre_migs) == 1
     # Verify the pre-migration backup itself is a valid SQLite DB at version 1
     conn = sqlite3.connect(str(pre_migs[0]))

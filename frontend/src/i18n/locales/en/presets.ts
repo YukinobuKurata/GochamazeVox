@@ -196,6 +196,9 @@ export const enPresets: Record<keyof typeof jaPresets, string> = {
     'Enter a test line to audition... (supports inline ruby syntax)',
   'presets.audition.running': 'Saving & Generating...',
   'presets.audition.runBtn': 'Save Settings & Generate Preview',
+  'presets.audition.openFileTitle': 'Reveal generated preview audio file in Explorer',
+  'presets.audition.openFolderTitle': 'Open preview audio folder in Explorer',
+  'presets.audition.cacheNote': 'Note: Saved in cache directory (cleared by Cache Cleanup in Settings).',
   'presets.audition.refCompareTitle': 'Compare Reference Audio',
   'presets.audition.refEmpty':
     'No reference audio set. Click "Browse..." in the center panel to select a WAV file and audition it here.',
@@ -207,6 +210,11 @@ export const enPresets: Record<keyof typeof jaPresets, string> = {
   'presets.modal.newChar.slugPlaceholder': 'Alphanumeric (e.g. speaker_a)',
   'presets.modal.newChar.nameLabel': 'Display Name *',
   'presets.modal.newChar.namePlaceholder': 'e.g. Character A',
+  'presets.toolbar.editCharTitle': 'Edit character ID and display name',
+  'presets.toast.charUpdated': 'Updated character "{name}" (ID: {slug}).',
+  'presets.modal.editChar.title': 'Edit Character Info',
+  'presets.modal.editChar.slugNote':
+    'Note: Changing ID (slug) or display name will not break dialogue assignments or existing Takes. However, existing CSV/Sheets files referencing the old ID will require manual mapping on re-import.',
   'presets.modal.newPreset.title': 'Create New Preset ({name})',
   'presets.modal.newPreset.nameLabel': 'Preset Name *',
   'presets.modal.newPreset.namePlaceholder': 'e.g. Narration / Upbeat',

@@ -2,7 +2,13 @@ import type { Character, CharacterPreset } from '../types/api';
 import { requestJson } from './http';
 
 export const charactersApi = {
-  listCharacters: () => requestJson<Character[]>('/api/v1/characters'),
+  listCharacters: (opts?: { includeArchived?: boolean; includeSystem?: boolean }) => {
+    const params = new URLSearchParams();
+    if (opts?.includeArchived) params.set('include_archived', 'true');
+    if (opts?.includeSystem) params.set('include_system', 'true');
+    const qs = params.toString();
+    return requestJson<Character[]>(`/api/v1/characters${qs ? `?${qs}` : ''}`);
+  },
   createCharacter: (body: { slug: string; name: string; thumbnail_path?: string | null; description?: string }) =>
     requestJson<Character>('/api/v1/characters', { method: 'POST', body: JSON.stringify(body) }),
   updateCharacter: (id: string, patch: Record<string, unknown>) =>

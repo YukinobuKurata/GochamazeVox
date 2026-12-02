@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Check, FolderPlus, Sparkles, Users } from 'lucide-react';
 import { api } from '../../api/client';
 import { useI18n } from '../../i18n';
 import type { Character, DiagnosticsResponse } from '../../types/api';
+import { splitCharacters } from '../../utils/characters';
 
 interface StudioOnboardingCardProps {
   characters: Character[];
@@ -30,7 +31,11 @@ export function StudioOnboardingCard({
   const [includeSample, setIncludeSample] = useState(true);
   const [busy, setBusy] = useState(false);
 
-  const hasChars = characters.length > 0;
+  const { userCharacters, unassignedCharacter } = useMemo(
+    () => splitCharacters(characters),
+    [characters],
+  );
+  const hasChars = userCharacters.length > 0;
 
   const handleBootstrap = async () => {
     setBusy(true);
@@ -57,24 +62,27 @@ export function StudioOnboardingCard({
         name: projName.trim(),
         project_type: 'video_script',
       });
-      if (includeSample && characters.length > 0) {
-        const c0 = characters[0].id;
-        const c1 = characters[1]?.id ?? c0;
+      if (includeSample) {
+        const c0 = userCharacters[0]?.id ?? unassignedCharacter?.id ?? null;
+        const c1 = userCharacters[1]?.id ?? c0;
         await api.createDialoguesBulk(created.id, [
           {
             text: t('onboarding.sample1Text'),
             category: t('onboarding.sample1Category'),
-            character_ids: [c0],
+            character_ids: c0 ? [c0] : [],
+            assign_unassigned_if_empty: !c0,
           },
           {
             text: t('onboarding.sample2Text'),
             category: t('onboarding.sample2Category'),
-            character_ids: [c1],
+            character_ids: c1 ? [c1] : [],
+            assign_unassigned_if_empty: !c1,
           },
           {
             text: t('onboarding.sample3Text'),
             category: t('onboarding.sample3Category'),
-            character_ids: [c0],
+            character_ids: c0 ? [c0] : [],
+            assign_unassigned_if_empty: !c0,
           },
         ]);
       }
@@ -111,7 +119,7 @@ export function StudioOnboardingCard({
               {t('onboarding.step1Title')}
               {hasChars && (
                 <span className="badge badge-ok" style={{ marginLeft: 8 }}>
-                  {t('onboarding.step1Registered', { count: characters.length })}
+                  {t('onboarding.step1Registered', { count: userCharacters.length })}
                 </span>
               )}
             </div>

@@ -5,7 +5,7 @@
 ## 1. 設計方針
 - **個人運用・高保守性**：ローカル完結（`127.0.0.1` のみ）で動作し、不要なクラウド依存や過剰なマイクロサービス化を避け、ソースコードとユーザーデータ（`../user-data/`）を完全に分離しています。
 - **既存 Irodori-TTS 環境の完全保護**：アプリ本体の Python 3.12（`uv`）環境と既存の `Irodori-TTS` 環境（Python 3.10 + PyTorch CUDA）をプロセス境界で分離し、既存コード・`.venv`・学習済みモデルを一切改変しません。
-- **UI と業務ロジックの分離**：すべての主要操作をローカル REST API（`/api/v1/*`・全 133 パス / 152 オペレーション）＋ SSE（`/api/v1/events`）として提供し、外部動画制作システムや AI エージェント（将来の CLI / MCP サーバー）から直接操作できるようにしています。
+- **UI と業務ロジックの分離**：すべての主要操作をローカル REST API（`/api/v1/*`・全 137 パス / 156 オペレーション）＋ SSE（`/api/v1/events`）として提供し、外部動画制作システムや AI エージェント（将来の CLI / MCP サーバー）から直接操作できるようにしています。
 
 ---
 
@@ -40,9 +40,9 @@ flowchart TB
   - `styles/`：`tokens.css` / `base.css` / `layout.css` および `components.css`（`styles/components/` 配下の 6 ドメイン別 CSS を順序保証 `@import`）
 
 ### 2-2. Backend API & Services（`backend/app/`）
-- `api/`：`deps.py`、`routers/`（ドメイン別 13 ルーターを `/api/v1` 配下に統合登録）、`schemas.py`、`routes.py`（互換ファサード）
+- `api/`：`deps.py`、`routers/`（ドメイン別 14 ルーターを `/api/v1` 配下に統合登録）、`schemas.py`、`routes.py`（互換ファサード）
 - `core/`：`config.py`（パス・モデル一覧・45 種公式絵文字・プレースホルダー・既定設定）、`i18n.py`（`Accept-Language` をリクエスト単位 `ContextVar` へバインドする `RequestLanguageMiddleware`、ヘッダ未指定時は後方互換のため `ja` 既定）、`security.py`（Host/Origin ミドルウェア、パス許可ルート検証、Windows 予約名サニタイズ、ログ秘密情報マスク、ZIP セキュリティ検証、CSV 数式安全エスケープ、ディスク空き容量ガード）
-- `db/`：`database.py`（WAL + `foreign_keys=ON`・トランザクション・SQLite Online Backup API）、`migrations.py`（前方互換マイグレーション `001〜005`・マイグレーション前自動バックアップ）
+- `db/`：`database.py`（WAL + `foreign_keys=ON`・トランザクション・SQLite Online Backup API）、`migrations.py`（前方互換マイグレーション `001〜006`・マイグレーション前自動バックアップ）
 - `domain/`：`config_resolver.py`（6 段階設定継承・Caption 5 モード・排他バリデーション・正規化ハッシュ）、`lora_compat.py`（Safetensors ヘッダー解析による LoRA/SI モデル互換性チェック）
 - `services/`：`repositories/`（集約別 SQLite 永続化）、`tabular/`（CSV/TSV/Google Sheets 共通入出力・差分）、辞書・影響範囲・差分管理・永続キュー・FFmpeg 音声加工・波形キャッシュ・素材ライブラリ・採用書き出し・バックアップ・保守診断・Windows ネイティブダイアログ連携
 
