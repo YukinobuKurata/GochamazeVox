@@ -3,6 +3,7 @@ import { Plus, Upload } from 'lucide-react';
 import { api } from '../api/client';
 import { usePresetSelection } from '../hooks/usePresetSelection';
 import { useResizableBench } from '../hooks/useResizableBench';
+import { useI18n } from '../i18n';
 import type {
   AudioAsset,
   Character,
@@ -35,6 +36,7 @@ export function PresetsView({
   onRefreshCharacters,
   onNotify,
 }: PresetsViewProps) {
+  const { t } = useI18n();
   const {
     setSelectedCharId,
     selectedChar,
@@ -62,9 +64,7 @@ export function PresetsView({
   const [loadingRefAssets, setLoadingRefAssets] = useState(false);
   const [fallbackPicker, setFallbackPicker] = useState<FallbackPickerState | null>(null);
 
-  const [previewText, setPreviewText] = useState(
-    'こんにちは。今日は|能舞台《のうぶたい》の構造について解説するよ。',
-  );
+  const [previewText, setPreviewText] = useState(() => t('presets.audition.defaultSampleText'));
   const [previewAudioPath, setPreviewAudioPath] = useState<string | null>(null);
   const [previewRunning, setPreviewRunning] = useState(false);
   const [previewMeta, setPreviewMeta] = useState<string>('');
@@ -91,7 +91,10 @@ export function PresetsView({
       const res = await api.bootstrapLocalDefaults();
       await onRefreshCharacters();
       onNotify(
-        `ローカル既存資産を初期登録しました（新規: ${res.created.join(', ') || 'なし'} / 既存スキップ: ${res.skipped.join(', ') || 'なし'}）。`,
+        t('presets.toast.bootstrapLocal', {
+          created: res.created.join(', ') || t('common.none'),
+          skipped: res.skipped.join(', ') || t('common.none'),
+        }),
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -100,7 +103,7 @@ export function PresetsView({
 
   const handleCreateCharacter = async () => {
     if (!newSlug.trim() || !newName.trim()) {
-      onNotify('キャラクターID（英数字）と表示名を入力してください。', true);
+      onNotify(t('presets.toast.charRequired'), true);
       return;
     }
     try {
@@ -110,7 +113,7 @@ export function PresetsView({
       setShowNewCharModal(false);
       setNewSlug('');
       setNewName('');
-      onNotify(`キャラクター「${created.name}」を登録しました。`);
+      onNotify(t('presets.toast.charCreated', { name: created.name }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
@@ -118,7 +121,7 @@ export function PresetsView({
 
   const handleCreatePreset = async () => {
     if (!selectedChar || !newPresetName.trim()) {
-      onNotify('プリセット名を入力してください。', true);
+      onNotify(t('presets.toast.presetNameRequired'), true);
       return;
     }
     try {
@@ -130,7 +133,7 @@ export function PresetsView({
       selectPresetForChar(selectedChar.id, created.id);
       setNewPresetName('');
       setShowNewPresetModal(false);
-      onNotify(`プリセット「${created.name}」を作成しました。`);
+      onNotify(t('presets.toast.presetCreated', { name: created.name }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
@@ -148,7 +151,7 @@ export function PresetsView({
         setSelectedPresetId(null);
       }
       await onRefreshCharacters();
-      onNotify(`プリセット「${deletedName}」を削除しました。`);
+      onNotify(t('presets.toast.presetDeleted', { name: deletedName }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
@@ -169,7 +172,7 @@ export function PresetsView({
         false,
         res.saved_path
           ? {
-              label: 'フォルダを開く',
+              label: t('common.openFolder'),
               onClick: () => {
                 void api.openFolder(res.saved_path!).catch((err) => {
                   onNotify(err instanceof Error ? err.message : String(err), true);
@@ -196,9 +199,16 @@ export function PresetsView({
       await saveOrDownloadJson(
         fname,
         data,
-        'プリセット JSON を保存',
-        (savedPath) => `プリセット「${selectedPreset.name}」を保存しました（${savedPath}）。`,
-        `プリセット「${selectedPreset.name}」をエクスポートしました（${fname}）。`,
+        t('presets.dialog.saveSingleJson'),
+        (savedPath) =>
+          t('presets.toast.exportSingleSaved', {
+            name: selectedPreset.name,
+            path: savedPath ?? '',
+          }),
+        t('presets.toast.exportSingleDownloaded', {
+          name: selectedPreset.name,
+          filename: fname,
+        }),
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -217,10 +227,18 @@ export function PresetsView({
       await saveOrDownloadJson(
         fname,
         data,
-        '全プリセット JSON を保存',
+        t('presets.dialog.saveAllJson'),
         (savedPath) =>
-          `${selectedChar.name} の全プリセット（${selectedChar.presets.length}件）を保存しました（${savedPath}）。`,
-        `${selectedChar.name} の全プリセット（${selectedChar.presets.length}件）をエクスポートしました（${fname}）。`,
+          t('presets.toast.exportAllSaved', {
+            charName: selectedChar.name,
+            count: selectedChar.presets.length,
+            path: savedPath ?? '',
+          }),
+        t('presets.toast.exportAllDownloaded', {
+          charName: selectedChar.name,
+          count: selectedChar.presets.length,
+          filename: fname,
+        }),
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -235,14 +253,18 @@ export function PresetsView({
       selectPresetForChar(selectedChar.id, res.imported[0].id);
     }
     onNotify(
-      `${selectedChar.name} へ ${res.count} 件のプリセットをインポートしました（${res.imported.map((p) => p.name).join(', ')}）。`,
+      t('presets.toast.imported', {
+        charName: selectedChar.name,
+        count: res.count,
+        names: res.imported.map((p) => p.name).join(', '),
+      }),
     );
   };
 
   const handleOpenImportPresetDialog = async () => {
     if (!selectedChar) return;
     try {
-      const res = await api.openJsonDialog('presets', 'インポートするプリセット JSON を選択');
+      const res = await api.openJsonDialog('presets', t('presets.dialog.openImportJson'));
       if (res.cancelled || !res.payload) return;
       await applyImportedPresetsPayload(res.payload);
     } catch {
@@ -260,7 +282,9 @@ export function PresetsView({
       await applyImportedPresetsPayload(parsed);
     } catch (err) {
       onNotify(
-        `プリセットインポートエラー: ${err instanceof Error ? err.message : String(err)}`,
+        t('presets.toast.importError', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
         true,
       );
     }
@@ -279,19 +303,21 @@ export function PresetsView({
         kind = form.speaker_mode === 'ref_wavs' ? 'audio_multi' : 'audio';
         initialDir = (form.ref_audio_paths ?? [])[0] ?? null;
         title =
-          kind === 'audio_multi' ? '参照音声ファイル（複数可）を選択' : '参照音声ファイルを選択';
+          kind === 'audio_multi'
+            ? t('presets.dialog.pickRefAudioMulti')
+            : t('presets.dialog.pickRefAudio');
       } else if (field === 'speaker_inversion') {
         kind = 'speaker_inversion';
         initialDir = form.speaker_inversion_path ?? null;
-        title = 'Speaker Inversion (.speaker.safetensors) を選択';
+        title = t('presets.dialog.pickSpeakerInversion');
       } else if (field === 'lora') {
         kind = 'lora';
         initialDir = form.lora_adapter_path ?? null;
-        title = 'PEFT LoRA アダプターフォルダを選択';
+        title = t('presets.dialog.pickLoraFolder');
       } else {
         kind = 'image';
         initialDir = selectedChar?.thumbnail_path ?? null;
-        title = 'キャラクターサムネイル画像を選択';
+        title = t('presets.dialog.pickThumbnail');
       }
 
       const res = await api.nativePick(kind, initialDir, title);
@@ -306,11 +332,13 @@ export function PresetsView({
       } else if (field === 'thumbnail' && selectedChar) {
         await api.updateCharacter(selectedChar.id, { thumbnail_path: res.paths[0] });
         await onRefreshCharacters();
-        onNotify('キャラクターサムネイルを更新しました。');
+        onNotify(t('presets.toast.thumbnailUpdated'));
       }
     } catch (err) {
       onNotify(
-        `エクスプローラー起動エラー: ${err instanceof Error ? err.message : String(err)}（右のアプリ内ブラウザも利用できます）`,
+        t('presets.toast.explorerError', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
         true,
       );
     } finally {
@@ -345,7 +373,7 @@ export function PresetsView({
         notes: form.notes ?? '',
       });
       await onRefreshCharacters();
-      onNotify('プリセット設定を保存しました（過去Takeの生成条件には影響しません）。');
+      onNotify(t('presets.toast.saved'));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
@@ -363,9 +391,14 @@ export function PresetsView({
       });
       setPreviewAudioPath(res.file_path);
       setPreviewMeta(
-        `${(res.duration_ms / 1000).toFixed(2)}秒 / seed=${res.used_seed} / 処理 ${res.elapsed_sec}s${res.is_mock ? ' [MOCK]' : ''}`,
+        t('presets.audition.meta', {
+          seconds: (res.duration_ms / 1000).toFixed(2),
+          seed: res.used_seed,
+          elapsed: res.elapsed_sec,
+          mock: res.is_mock ? ' [MOCK]' : '',
+        }),
       );
-      onNotify('試し読み音声を生成しました。');
+      onNotify(t('presets.toast.previewGenerated'));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -418,7 +451,7 @@ export function PresetsView({
           {!selectedChar ? (
             <div className="scroll-area">
               <div className="card-subtle muted" style={{ padding: 24, textAlign: 'center' }}>
-                キャラクターを選択するか、左上の「追加」または「ローカル既定資産を初期登録」を実行してください。
+                {t('presets.empty.noCharacter')}
               </div>
             </div>
           ) : (
@@ -438,7 +471,7 @@ export function PresetsView({
                   const dup = await api.duplicatePreset(selectedPreset.id);
                   await onRefreshCharacters();
                   selectPresetForChar(selectedChar.id, dup.id);
-                  onNotify(`プリセットを複製しました: ${dup.name}`);
+                  onNotify(t('presets.toast.presetDuplicated', { name: dup.name }));
                 }}
                 onOpenDeletePresetModal={() => setShowDeletePresetModal(true)}
                 onExportSinglePreset={handleExportSinglePreset}
@@ -451,24 +484,24 @@ export function PresetsView({
                 <div className="scroll-area">
                   <div className="card-subtle" style={{ padding: 24, textAlign: 'center' }}>
                     <div className="muted" style={{ marginBottom: 12 }}>
-                      「{selectedChar.name}」にはまだプリセットがありません。
+                      {t('presets.empty.noPreset', { name: selectedChar.name })}
                     </div>
                     <div className="row" style={{ justifyContent: 'center' }}>
                       <button
                         type="button"
                         className="primary"
                         onClick={() => {
-                          setNewPresetName('標準プリセット');
+                          setNewPresetName(t('presets.defaultNewPresetName'));
                           setShowNewPresetModal(true);
                         }}
                       >
-                        <Plus size={13} /> 新しいプリセットを作成
+                        <Plus size={13} /> {t('presets.empty.createPresetBtn')}
                       </button>
                       <button
                         type="button"
                         onClick={() => presetImportInputRef.current?.click()}
                       >
-                        <Upload size={13} /> JSON からインポート
+                        <Upload size={13} /> {t('presets.empty.importJsonBtn')}
                       </button>
                     </div>
                   </div>
@@ -494,11 +527,11 @@ export function PresetsView({
           className={`${bench.isStackedLayout ? 'split-resizer-row' : 'split-resizer'} ${bench.resizingPreview ? 'dragging' : ''}`}
           role="separator"
           aria-orientation={bench.isStackedLayout ? 'horizontal' : 'vertical'}
-          aria-label="試し読み＆参照比較ベンチのサイズを調整"
+          aria-label={t('presets.resizer.aria')}
           title={
             bench.isStackedLayout
-              ? '上下にドラッグして試し読みベンチの高さを調整'
-              : '左右にドラッグして試し読みベンチの幅を調整'
+              ? t('presets.resizer.titleVertical')
+              : t('presets.resizer.titleHorizontal')
           }
           onPointerDown={bench.startPreviewResize}
         />
@@ -553,7 +586,7 @@ export function PresetsView({
             return { ...f, ref_audio_paths: next };
           });
           setShowRefAssetPicker(false);
-          onNotify(`参照音声に「${a.filename}」をセットしました（「保存」で確定）。`);
+          onNotify(t('presets.toast.refAssetSelected', { filename: a.filename }));
         }}
         fallbackPicker={fallbackPicker}
         onCloseFallbackPicker={() => setFallbackPicker(null)}
@@ -568,7 +601,7 @@ export function PresetsView({
           } else if (fallbackPicker.field === 'thumbnail' && selectedChar) {
             await api.updateCharacter(selectedChar.id, { thumbnail_path: pickedPath });
             await onRefreshCharacters();
-            onNotify('キャラクターサムネイルを更新しました。');
+            onNotify(t('presets.toast.thumbnailUpdated'));
           }
           setFallbackPicker(null);
         }}

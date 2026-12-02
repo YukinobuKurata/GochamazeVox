@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Download, FileSpreadsheet, Upload } from 'lucide-react';
 import { api } from '../../api/client';
+import { useI18n } from '../../i18n';
 import type {
   DictionaryInfo,
   DictionaryTabularPreviewResponse,
@@ -19,7 +20,7 @@ interface DictionaryImportModalProps {
 
 type SourceTab = 'csv' | 'tsv' | 'sheets' | 'json';
 
-function fileToBase64(file: File): Promise<string> {
+function fileToBase64(file: File, readFailedMessage: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -27,7 +28,7 @@ function fileToBase64(file: File): Promise<string> {
       const idx = s.indexOf(',');
       resolve(idx >= 0 ? s.slice(idx + 1) : s);
     };
-    reader.onerror = () => reject(reader.error ?? new Error('ファイル読込失敗'));
+    reader.onerror = () => reject(reader.error ?? new Error(readFailedMessage));
     reader.readAsDataURL(file);
   });
 }
@@ -40,6 +41,7 @@ export function DictionaryImportModal({
   onImported,
   onNotify,
 }: DictionaryImportModalProps) {
+  const { t, td } = useI18n();
   const [sourceTab, setSourceTab] = useState<SourceTab>('csv');
   const [step, setStep] = useState<1 | 2>(1);
   const [busy, setBusy] = useState(false);
@@ -113,14 +115,14 @@ export function DictionaryImportModal({
         column_mappings: overrideMappings ?? (colMappings.length > 0 ? colMappings : null),
       };
       if (sourceTab === 'csv') {
-        if (!csvBase64) throw new Error('CSV / TSV ファイルを選択してください。');
+        if (!csvBase64) throw new Error(t('dict.import.error.selectCsv'));
         payload.file_content_base64 = csvBase64;
       } else if (sourceTab === 'tsv') {
-        if (!rawPaste.trim()) throw new Error('貼り付けデータを入力してください。');
+        if (!rawPaste.trim()) throw new Error(t('dict.import.error.pasteEmpty'));
         payload.raw_text = rawPaste;
       } else if (sourceTab === 'sheets') {
         if (!sheetRows || sheetRows.length === 0) {
-          throw new Error('先に Google スプレッドシートのデータを読み込んでください。');
+          throw new Error(t('dict.import.error.fetchSheetFirst'));
         }
         payload.rows = sheetRows;
       }
@@ -183,12 +185,12 @@ export function DictionaryImportModal({
     try {
       const parsed = JSON.parse(await file.text()) as Record<string, unknown>;
       if (parsed.export_type !== 'irodori_dictionary' || !Array.isArray(parsed.dictionaries)) {
-        throw new Error('Irodori 辞書形式の JSON ファイルではありません。');
+        throw new Error(t('dict.import.error.invalidJson'));
       }
       const rawDicts = parsed.dictionaries as Array<Record<string, unknown>>;
       setJsonPayload(parsed);
       setJsonSummary({
-        dictNames: rawDicts.map((d) => String(d.name ?? '辞書')),
+        dictNames: rawDicts.map((d) => String(d.name ?? t('dict.import.defaultDictFallback'))),
         entryCount: rawDicts.reduce(
           (sum, d) => sum + (Array.isArray(d.entries) ? d.entries.length : 0),
           0,
@@ -201,16 +203,16 @@ export function DictionaryImportModal({
 
   const handleOpenNativeJson = async () => {
     try {
-      const res = await api.openJsonDialog('dictionaries', 'インポートする辞書 JSON を選択');
+      const res = await api.openJsonDialog('dictionaries', t('dict.import.dialog.openJson'));
       if (res.cancelled || !res.payload) return;
       const parsed = res.payload;
       if (parsed.export_type !== 'irodori_dictionary' || !Array.isArray(parsed.dictionaries)) {
-        throw new Error('Irodori 辞書形式の JSON ファイルではありません。');
+        throw new Error(t('dict.import.error.invalidJson'));
       }
       const rawDicts = parsed.dictionaries as Array<Record<string, unknown>>;
       setJsonPayload(parsed);
       setJsonSummary({
-        dictNames: rawDicts.map((d) => String(d.name ?? '辞書')),
+        dictNames: rawDicts.map((d) => String(d.name ?? t('dict.import.defaultDictFallback'))),
         entryCount: rawDicts.reduce(
           (sum, d) => sum + (Array.isArray(d.entries) ? d.entries.length : 0),
           0,
@@ -230,7 +232,11 @@ export function DictionaryImportModal({
         const scan = await api.scanDictionaryImpact({ sync_flags: true, include_acknowledged: false });
         await onImported(res.imported_dictionary_ids[0] ?? targetDictId, scan.affected_count);
         onNotify(
-          `辞書 JSON をインポートしました（追加 ${res.added_entries} / 更新 ${res.updated_entries} / スキップ ${res.skipped_entries}）。`,
+          t('dict.import.toast.jsonImported', {
+            added: res.added_entries,
+            updated: res.updated_entries,
+            skipped: res.skipped_entries,
+          }),
         );
         onClose();
         return;
@@ -241,7 +247,10 @@ export function DictionaryImportModal({
         header_row_index: hasHeader ? 0 : null,
         column_mappings: colMappings,
         target_dictionary_id: mode === 'create_new' ? null : targetDictId || null,
-        new_dictionary_name: newDictName.trim() || csvFilename.replace(/\.(csv|tsv|txt)$/i, '') || 'インポート辞書',
+        new_dictionary_name:
+          newDictName.trim() ||
+          csvFilename.replace(/\.(csv|tsv|txt)$/i, '') ||
+          t('dict.import.defaultNewName'),
         new_dictionary_scope: newDictScope,
         mode,
       };
@@ -252,7 +261,11 @@ export function DictionaryImportModal({
       const res = await api.commitDictionaryTabularImport(payload);
       await onImported(res.dictionary_id, res.impact_summary?.affected_count ?? 0);
       onNotify(
-        `辞書をインポートしました（追加 ${res.added_entries}件 / 更新 ${res.updated_entries}件 / スキップ ${res.skipped_entries}件）。`,
+        t('dict.import.toast.tabularImported', {
+          added: res.added_entries,
+          updated: res.updated_entries,
+          skipped: res.skipped_entries,
+        }),
       );
       onClose();
     } catch (err) {
@@ -265,17 +278,17 @@ export function DictionaryImportModal({
   return (
     <ModalDialog
       open={open}
-      title="読み上げ辞書インポート（CSV / TSV / Google Sheets / JSON）"
+      title={t('dict.import.title')}
       onClose={onClose}
       maxWidth={820}
       footer={
         <>
           <button type="button" disabled={busy} onClick={onClose}>
-            キャンセル
+            {t('common.cancel')}
           </button>
           {step === 2 && sourceTab !== 'json' && (
             <button type="button" disabled={busy} onClick={() => setStep(1)}>
-              ← 入力へ戻る
+              {t('dict.import.backToInput')}
             </button>
           )}
           {sourceTab === 'json' ? (
@@ -285,7 +298,7 @@ export function DictionaryImportModal({
               disabled={busy || !jsonPayload}
               onClick={() => void handleCommit()}
             >
-              <Upload size={12} /> {busy ? 'インポート中...' : 'JSON をインポート'}
+              <Upload size={12} /> {busy ? t('dict.import.importing') : t('dict.import.commitJson')}
             </button>
           ) : step === 1 ? (
             <button
@@ -298,7 +311,7 @@ export function DictionaryImportModal({
                   : void runTabularPreview()
               }
             >
-              次へ：列マッピング＆プレビュー →
+              {t('dict.import.nextPreview')}
             </button>
           ) : (
             <button
@@ -309,8 +322,11 @@ export function DictionaryImportModal({
             >
               <Upload size={12} />{' '}
               {busy
-                ? 'インポート中...'
-                : `確定（追加 ${preview?.new_count ?? 0} / 更新 ${preview?.update_count ?? 0}）`}
+                ? t('dict.import.importing')
+                : t('dict.import.commitTabular', {
+                    added: preview?.new_count ?? 0,
+                    updated: preview?.update_count ?? 0,
+                  })}
             </button>
           )}
         </>
@@ -327,7 +343,7 @@ export function DictionaryImportModal({
             e.target.value = '';
             if (!f) return;
             setCsvFilename(f.name);
-            setCsvBase64(await fileToBase64(f));
+            setCsvBase64(await fileToBase64(f, t('dict.import.error.fileReadFailed')));
           }}
         />
         <input
@@ -343,10 +359,10 @@ export function DictionaryImportModal({
           <div className="segmented-toggle">
             {(
               [
-                ['csv', 'CSV / TSV ファイル'],
-                ['tsv', 'コピペ (TSV / CSV)'],
-                ['sheets', 'Google Sheets (読取専用)'],
-                ['json', 'Irodori 辞書 JSON'],
+                ['csv', t('dict.import.tab.csv')],
+                ['tsv', t('dict.import.tab.tsv')],
+                ['sheets', t('dict.import.tab.sheets')],
+                ['json', t('dict.import.tab.json')],
               ] as const
             ).map(([key, label]) => (
               <button
@@ -374,14 +390,14 @@ export function DictionaryImportModal({
               textDecoration: 'none',
             }}
           >
-            <Download size={12} /> テンプレート CSV
+            <Download size={12} /> {t('dict.import.templateCsv')}
           </a>
         </div>
 
         {/* Target dictionary & merge policy */}
         <div className="card-subtle" style={{ padding: '8px 10px' }}>
           <div className="form-grid">
-            <span className="form-label">取り込み方式</span>
+            <span className="form-label">{t('dict.import.modeLabel')}</span>
             <select
               value={mode}
               onChange={(e) => {
@@ -392,14 +408,14 @@ export function DictionaryImportModal({
                 }
               }}
             >
-              <option value="merge_skip">既存辞書へ追加（重複はスキップ・推奨）</option>
-              <option value="merge_overwrite">既存辞書へ追加（同一表記は読みを上書き更新）</option>
-              <option value="create_new">新しい辞書として作成</option>
+              <option value="merge_skip">{t('dict.import.modeMergeSkip')}</option>
+              <option value="merge_overwrite">{t('dict.import.modeMergeOverwrite')}</option>
+              <option value="create_new">{t('dict.import.modeCreateNew')}</option>
             </select>
 
             {mode !== 'create_new' ? (
               <>
-                <span className="form-label">取り込み先辞書</span>
+                <span className="form-label">{t('dict.import.targetDictLabel')}</span>
                 <select
                   value={targetDictId}
                   onChange={(e) => {
@@ -411,7 +427,11 @@ export function DictionaryImportModal({
                 >
                   {dictionaries.map((d) => (
                     <option key={d.id} value={d.id}>
-                      {d.name} ({d.scope} / {d.entry_count}項目)
+                      {t('dict.import.targetDictOption', {
+                        name: d.name,
+                        scope: d.scope,
+                        count: d.entry_count,
+                      })}
                     </option>
                   ))}
                 </select>
@@ -419,12 +439,12 @@ export function DictionaryImportModal({
             ) : (
               sourceTab !== 'json' && (
                 <>
-                  <span className="form-label">新規辞書名・種別</span>
+                  <span className="form-label">{t('dict.import.newDictLabel')}</span>
                   <div className="row" style={{ gap: 6 }}>
                     <input
                       type="text"
                       style={{ flex: 1 }}
-                      placeholder="例：能楽辞書・歴史人物辞書"
+                      placeholder={t('dict.import.newDictPlaceholder')}
                       value={newDictName}
                       onChange={(e) => setNewDictName(e.target.value)}
                     />
@@ -436,10 +456,10 @@ export function DictionaryImportModal({
                         )
                       }
                     >
-                      <option value="domain">分野別 (domain)</option>
-                      <option value="project">プロジェクト専用 (project)</option>
-                      <option value="character">キャラ専用 (character)</option>
-                      <option value="global">共通辞書 (global)</option>
+                      <option value="domain">{t('dict.import.scope.domain')}</option>
+                      <option value="project">{t('dict.import.scope.project')}</option>
+                      <option value="character">{t('dict.import.scope.character')}</option>
+                      <option value="global">{t('dict.import.scope.global')}</option>
                     </select>
                   </div>
                 </>
@@ -453,15 +473,18 @@ export function DictionaryImportModal({
           <div className="card-subtle" style={{ padding: 14, display: 'grid', gap: 10 }}>
             <div className="row" style={{ gap: 8 }}>
               <button type="button" className="primary small" onClick={() => void handleOpenNativeJson()}>
-                <Upload size={12} /> 辞書 JSON ファイルを選択...
+                <Upload size={12} /> {t('dict.import.json.pickFile')}
               </button>
               <span className="muted" style={{ fontSize: 11.5 }}>
-                既定フォルダ: user-data/exports/dictionaries/
+                {t('dict.import.json.defaultDir')}
               </span>
             </div>
             {jsonSummary && (
               <div className="badge badge-ok" style={{ padding: 8 }}>
-                読込済み：{jsonSummary.dictNames.join(' / ')}（合計 {jsonSummary.entryCount} 項目）
+                {t('dict.import.json.loadedSummary', {
+                  names: jsonSummary.dictNames.join(' / '),
+                  count: jsonSummary.entryCount,
+                })}
               </div>
             )}
           </div>
@@ -475,10 +498,10 @@ export function DictionaryImportModal({
                     className="primary small"
                     onClick={() => csvFileRef.current?.click()}
                   >
-                    <FileSpreadsheet size={12} /> CSV / TSV ファイルを選択
+                    <FileSpreadsheet size={12} /> {t('dict.import.csv.pickFile')}
                   </button>
                   <span className="mono" style={{ fontSize: 12 }}>
-                    {csvFilename || '未選択'}
+                    {csvFilename || t('dict.import.csv.noFile')}
                   </span>
                   <select
                     value={encoding}
@@ -486,8 +509,8 @@ export function DictionaryImportModal({
                       setEncoding(e.target.value as 'auto' | 'utf-8' | 'utf-8-sig' | 'cp932')
                     }
                   >
-                    <option value="auto">文字コード自動判定 (UTF-8 / BOM / CP932)</option>
-                    <option value="utf-8-sig">UTF-8 (BOM付き)</option>
+                    <option value="auto">{t('dict.import.encoding.auto')}</option>
+                    <option value="utf-8-sig">{t('dict.import.encoding.utf8sig')}</option>
                     <option value="utf-8">UTF-8</option>
                     <option value="cp932">Shift_JIS / CP932</option>
                   </select>
@@ -499,7 +522,7 @@ export function DictionaryImportModal({
               <textarea
                 rows={7}
                 style={{ width: '100%', fontFamily: 'var(--font-mono)', fontSize: 12 }}
-                placeholder={`Excel / Google スプレッドシートからコピーした表をそのまま貼り付け...\n例:\nsurface\treading\tcategory\tnotes\n役小角\tえんのおづぬ\t歴史\t修験道`}
+                placeholder={t('dict.import.tsv.placeholder')}
                 value={rawPaste}
                 onChange={(e) => setRawPaste(e.target.value)}
               />
@@ -511,7 +534,7 @@ export function DictionaryImportModal({
                   <input
                     type="text"
                     style={{ flex: 1 }}
-                    placeholder="Google スプレッドシートの URL または ID"
+                    placeholder={t('dict.import.sheets.urlPlaceholder')}
                     value={sheetUrl}
                     onChange={(e) => setSheetUrl(e.target.value)}
                   />
@@ -521,7 +544,7 @@ export function DictionaryImportModal({
                     disabled={busy || !sheetUrl.trim()}
                     onClick={() => void handleInspectSheet()}
                   >
-                    シート一覧を取得
+                    {t('dict.import.sheets.fetchList')}
                   </button>
                 </div>
                 {sheetInspect && (
@@ -542,7 +565,7 @@ export function DictionaryImportModal({
                     <input
                       type="text"
                       style={{ width: 130 }}
-                      placeholder="範囲 (任意: A1:J500)"
+                      placeholder={t('dict.import.sheets.rangePlaceholder')}
                       value={sheetRange}
                       onChange={(e) => setSheetRange(e.target.value)}
                     />
@@ -557,7 +580,7 @@ export function DictionaryImportModal({
                 checked={hasHeader}
                 onChange={(e) => setHasHeader(e.target.checked)}
               />
-              1行目をヘッダー行として扱う
+              {t('dict.import.hasHeader')}
             </label>
           </div>
         ) : (
@@ -565,13 +588,24 @@ export function DictionaryImportModal({
             <div style={{ display: 'grid', gap: 10 }}>
               <div className="row-wrap" style={{ gap: 6 }}>
                 <span className="badge badge-muted">
-                  判定: {preview.detected_encoding} / {preview.detected_delimiter.toUpperCase()}
+                  {t('dict.import.preview.detected', {
+                    encoding: preview.detected_encoding,
+                    delimiter: preview.detected_delimiter.toUpperCase(),
+                  })}
                 </span>
-                <span className="badge badge-ok">新規追加 {preview.new_count}件</span>
-                <span className="badge badge-info">上書き更新 {preview.update_count}件</span>
-                <span className="badge badge-muted">スキップ {preview.skip_count}件</span>
+                <span className="badge badge-ok">
+                  {t('dict.import.preview.newCount', { count: preview.new_count })}
+                </span>
+                <span className="badge badge-info">
+                  {t('dict.import.preview.updateCount', { count: preview.update_count })}
+                </span>
+                <span className="badge badge-muted">
+                  {t('dict.import.preview.skipCount', { count: preview.skip_count })}
+                </span>
                 {preview.error_count > 0 && (
-                  <span className="badge badge-danger">エラー {preview.error_count}件</span>
+                  <span className="badge badge-danger">
+                    {t('dict.import.preview.errorCount', { count: preview.error_count })}
+                  </span>
                 )}
               </div>
 
@@ -583,7 +617,10 @@ export function DictionaryImportModal({
                     className="card-subtle"
                     style={{ padding: '4px 8px', fontSize: 11 }}
                   >
-                    <div className="muted">{cm.header || `列${cm.column_index + 1}`}</div>
+                    <div className="muted">
+                      {cm.header ||
+                        t('dict.import.preview.columnFallback', { index: cm.column_index + 1 })}
+                    </div>
                     <select
                       value={cm.target}
                       onChange={(e) => {
@@ -594,10 +631,10 @@ export function DictionaryImportModal({
                         void runTabularPreview(next);
                       }}
                     >
-                      <option value="ignore">（無視）</option>
+                      <option value="ignore">{t('dict.import.preview.ignoreColumn')}</option>
                       {Object.entries(preview.field_labels).map(([k, lbl]) => (
                         <option key={k} value={k}>
-                          {lbl}
+                          {td(`dict.import.field.${k}`, lbl)}
                         </option>
                       ))}
                     </select>
@@ -610,13 +647,13 @@ export function DictionaryImportModal({
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th style={{ width: 45 }}>行</th>
-                      <th style={{ width: 72 }}>処理</th>
-                      <th>表記</th>
-                      <th>読み上げ用表記</th>
-                      <th>カテゴリー</th>
-                      <th>一致方式</th>
-                      <th>備考 / エラー</th>
+                      <th style={{ width: 45 }}>{t('dict.import.col.row')}</th>
+                      <th style={{ width: 72 }}>{t('dict.import.col.action')}</th>
+                      <th>{t('dict.col.surface')}</th>
+                      <th>{t('dict.col.reading')}</th>
+                      <th>{t('dict.field.category')}</th>
+                      <th>{t('dict.col.matchType')}</th>
+                      <th>{t('dict.import.col.notesErrors')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -636,12 +673,12 @@ export function DictionaryImportModal({
                             }`}
                           >
                             {it.action === 'create'
-                              ? '新規'
+                              ? t('dict.import.action.create')
                               : it.action === 'update'
-                                ? '更新'
+                                ? t('dict.import.action.update')
                                 : it.action === 'error'
-                                  ? 'エラー'
-                                  : 'スキップ'}
+                                  ? t('dict.import.action.error')
+                                  : t('dict.import.action.skip')}
                           </span>
                         </td>
                         <td>

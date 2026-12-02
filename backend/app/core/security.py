@@ -15,6 +15,8 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from app.core.i18n import bi
+
 WINDOWS_RESERVED_NAMES = frozenset(
     {
         "CON",
@@ -279,8 +281,12 @@ def ensure_sufficient_disk_space(
         free_mb = usage.free / (1024 * 1024)
         req_mb = req / (1024 * 1024)
         raise DiskSpaceError(
-            f"ディスクの空き容量が不足しています（空き: {free_mb:.1f} MB / 必要目安: {req_mb:.1f} MB）。"
-            "不要なファイルやキャッシュを整理してから再実行してください。",
+            bi(
+                f"ディスクの空き容量が不足しています（空き: {free_mb:.1f} MB / 必要目安: {req_mb:.1f} MB）。"
+                "不要なファイルやキャッシュを整理してから再実行してください。",
+                f"Insufficient free disk space (Free: {free_mb:.1f} MB / Required: {req_mb:.1f} MB). "
+                "Please free up disk space or clear caches before retrying.",
+            ),
             free_bytes=int(usage.free),
             required_bytes=req,
         )
@@ -294,16 +300,33 @@ def ensure_sufficient_disk_space(
 
 def _normalize_safe_zip_member_path(member_name: str) -> PurePosixPath:
     if not member_name or "\x00" in member_name:
-        raise ZipSecurityError("ZIP 内に不正なエントリ名が含まれています。")
+        raise ZipSecurityError(
+            bi("ZIP 内に不正なエントリ名が含まれています。", "ZIP archive contains an invalid entry name.")
+        )
     normalized = member_name.replace("\\", "/")
     if normalized.startswith("/") or normalized.startswith("//"):
-        raise ZipSecurityError(f"ZIP 内に絶対パスが含まれています: {member_name}")
+        raise ZipSecurityError(
+            bi(
+                f"ZIP 内に絶対パスが含まれています: {member_name}",
+                f"ZIP archive contains an absolute path: {member_name}",
+            )
+        )
     if len(normalized) >= 2 and normalized[1] == ":" and normalized[0].isalpha():
-        raise ZipSecurityError(f"ZIP 内にドライブ指定パスが含まれています: {member_name}")
+        raise ZipSecurityError(
+            bi(
+                f"ZIP 内にドライブ指定パスが含まれています: {member_name}",
+                f"ZIP archive contains a drive-qualified path: {member_name}",
+            )
+        )
     posix = PurePosixPath(normalized)
     for part in posix.parts:
         if part in ("..", ""):
-            raise ZipSecurityError(f"ZIP 内にパストラバーサル（..）が含まれています: {member_name}")
+            raise ZipSecurityError(
+                bi(
+                    f"ZIP 内にパストラバーサル（..）が含まれています: {member_name}",
+                    f"ZIP archive contains path traversal (..): {member_name}",
+                )
+            )
     return posix
 
 
@@ -318,15 +341,22 @@ def validate_zip_archive(
     """Inspect a ZIP archive and block Zip Slip, symlinks, and decompression bombs."""
     src = Path(zip_path).expanduser().resolve()
     if not src.is_file():
-        raise FileNotFoundError(f"ZIP ファイルが見つかりません: {src}")
+        raise FileNotFoundError(
+            bi(f"ZIP ファイルが見つかりません: {src}", f"ZIP file not found: {src}")
+        )
     if not zipfile.is_zipfile(src):
-        raise ZipSecurityError("有効な ZIP アーカイブではありません。")
+        raise ZipSecurityError(
+            bi("有効な ZIP アーカイブではありません。", "Not a valid ZIP archive.")
+        )
 
     with zipfile.ZipFile(src, "r") as zf:
         infos = zf.infolist()
         if len(infos) > max_files:
             raise ZipSecurityError(
-                f"ZIP 内のファイル数が上限（{max_files} 件）を超えています（{len(infos)} 件）。"
+                bi(
+                    f"ZIP 内のファイル数が上限（{max_files} 件）を超えています（{len(infos)} 件）。",
+                    f"ZIP archive exceeds the maximum file limit ({max_files}; found {len(infos)}).",
+                )
             )
         total_uncompressed = 0
         for info in infos:
@@ -334,26 +364,38 @@ def validate_zip_archive(
             unix_mode = (info.external_attr >> 16) & 0o170000
             if unix_mode == 0o120000:
                 raise ZipSecurityError(
-                    f"ZIP 内にシンボリックリンクが含まれているため拒否しました: {info.filename}"
+                    bi(
+                        f"ZIP 内にシンボリックリンクが含まれているため拒否しました: {info.filename}",
+                        f"Rejected ZIP archive containing a symlink: {info.filename}",
+                    )
                 )
             _normalize_safe_zip_member_path(info.filename)
             if info.is_dir():
                 continue
             if info.file_size < 0 or info.file_size > max_single_file_bytes:
                 raise ZipSecurityError(
-                    f"ZIP 内の単一ファイルサイズが上限を超えています: {info.filename}"
+                    bi(
+                        f"ZIP 内の単一ファイルサイズが上限を超えています: {info.filename}",
+                        f"Single file size inside ZIP exceeds safety limit: {info.filename}",
+                    )
                 )
             total_uncompressed += info.file_size
             if total_uncompressed > max_total_bytes:
                 raise ZipSecurityError(
-                    "ZIP 展開後の合計サイズが安全上限を超えています（ZIP 爆弾対策）。"
+                    bi(
+                        "ZIP 展開後の合計サイズが安全上限を超えています（ZIP 爆弾対策）。",
+                        "Total uncompressed ZIP size exceeds safety limit (ZIP bomb protection).",
+                    )
                 )
             if info.file_size > 1024 * 1024:
                 compressed = max(1, info.compress_size)
                 ratio = info.file_size / float(compressed)
                 if ratio > max_compression_ratio:
                     raise ZipSecurityError(
-                        f"異常に高い圧縮率（{ratio:.1f}x）が検出されたため展開を拒否しました: {info.filename}"
+                        bi(
+                            f"異常に高い圧縮率（{ratio:.1f}x）が検出されたため展開を拒否しました: {info.filename}",
+                            f"Rejected ZIP entry with abnormally high compression ratio ({ratio:.1f}x): {info.filename}",
+                        )
                     )
     return infos
 
@@ -370,7 +412,12 @@ def safe_extract_zip_member(
     root_resolved = dest_root.expanduser().resolve()
     target = (root_resolved / Path(*rel_posix.parts)).resolve()
     if root_resolved != target and root_resolved not in target.parents:
-        raise ZipSecurityError(f"展開先が許可ディレクトリ外を指しています: {info.filename}")
+        raise ZipSecurityError(
+            bi(
+                f"展開先が許可ディレクトリ外を指しています: {info.filename}",
+                f"Extraction target escapes allowed directory: {info.filename}",
+            )
+        )
     target.parent.mkdir(parents=True, exist_ok=True)
     with zf.open(info, "r") as src_stream, open(target, "wb") as dst_stream:
         shutil.copyfileobj(src_stream, dst_stream, length=1024 * 1024)

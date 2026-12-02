@@ -29,6 +29,7 @@ from app.api.schemas import (
     DictionaryTabularImportPreviewRequest,
     DictionaryUpdate,
 )
+from app.core.i18n import bi
 from app.core.security import sanitize_filename_segment
 from app.services.dictionary_impact_service import scan_dictionary_impact
 from app.services.dictionary_service import (
@@ -208,7 +209,7 @@ def update_dictionary(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not updated:
-        raise HTTPException(status_code=404, detail="辞書が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("辞書が見つかりません。", "Dictionary not found."))
     impact = scan_dictionary_impact(repo, sync_flags=True, include_acknowledged=False)
     return {**updated, "impact_summary": {"affected_count": impact["affected_count"]}}
 
@@ -223,7 +224,7 @@ def duplicate_dictionary(
         dictionary_id, new_name=body.name if body else None
     )
     if not dup:
-        raise HTTPException(status_code=404, detail="辞書が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("辞書が見つかりません。", "Dictionary not found."))
     return dup
 
 
@@ -234,7 +235,7 @@ def delete_dictionary(request: Request, dictionary_id: str) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not deleted:
-        raise HTTPException(status_code=404, detail="辞書が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("辞書が見つかりません。", "Dictionary not found."))
     return {"deleted": True}
 
 
@@ -242,7 +243,7 @@ def delete_dictionary(request: Request, dictionary_id: str) -> dict[str, Any]:
 def export_dictionary(request: Request, dictionary_id: str) -> dict[str, Any]:
     exported = studio_ctx(request).repo.export_dictionary(dictionary_id)
     if not exported:
-        raise HTTPException(status_code=404, detail="辞書が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("辞書が見つかりません。", "Dictionary not found."))
     return exported
 
 
@@ -284,7 +285,7 @@ def export_dictionary_tabular_route(
         try:
             res = call_open_native_picker(
                 kind="save_csv",
-                title="読み上げ辞書を保存",
+                title=bi("読み上げ辞書を保存", "Save Reading Dictionary"),
                 initial_dir=str(default_dir),
                 initial_file=safe_name,
             )
@@ -344,7 +345,7 @@ def bulk_update_dictionary_entries(
 def duplicate_dictionary_entry(request: Request, entry_id: str) -> dict[str, Any]:
     dup = studio_ctx(request).repo.duplicate_dictionary_entry(entry_id)
     if not dup:
-        raise HTTPException(status_code=404, detail="辞書項目が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("辞書項目が見つかりません。", "Dictionary entry not found."))
     return dup
 
 
@@ -354,15 +355,21 @@ def update_dictionary_entry(
 ) -> dict[str, Any]:
     repo = studio_ctx(request).repo
     patch = body.model_dump(exclude_unset=True)
-    for field_name, label in (("surface", "表記"), ("reading", "読み上げ用表記")):
+    for field_name, label in (
+        ("surface", bi("表記", "Surface text")),
+        ("reading", bi("読み上げ用表記", "Reading text")),
+    ):
         if field_name in patch:
             val = str(patch[field_name] or "").strip()
             if not val:
-                raise HTTPException(status_code=400, detail=f"{label}を入力してください。")
+                raise HTTPException(
+                    status_code=400,
+                    detail=bi(f"{label}を入力してください。", f"Please enter {label}."),
+                )
             patch[field_name] = val
     updated = repo.update_dictionary_entry(entry_id, patch)
     if not updated:
-        raise HTTPException(status_code=404, detail="辞書項目が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("辞書項目が見つかりません。", "Dictionary entry not found."))
     impact = scan_dictionary_impact(repo, sync_flags=True, include_acknowledged=False)
     return {**updated, "impact_summary": {"affected_count": impact["affected_count"]}}
 
@@ -371,7 +378,7 @@ def update_dictionary_entry(
 def delete_dictionary_entry(request: Request, entry_id: str) -> dict[str, Any]:
     repo = studio_ctx(request).repo
     if not repo.delete_dictionary_entry(entry_id):
-        raise HTTPException(status_code=404, detail="辞書項目が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("辞書項目が見つかりません。", "Dictionary entry not found."))
     impact = scan_dictionary_impact(repo, sync_flags=True, include_acknowledged=False)
     return {"deleted": True, "impact_summary": {"affected_count": impact["affected_count"]}}
 
@@ -400,7 +407,7 @@ def update_project_dictionaries(
 def list_preset_dictionaries(request: Request, preset_id: str) -> list[dict[str, Any]]:
     repo = studio_ctx(request).repo
     if not repo.get_preset(preset_id):
-        raise HTTPException(status_code=404, detail="プリセットが見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("プリセットが見つかりません。", "Preset not found."))
     return repo.list_dictionary_assignments("preset", preset_id)
 
 
@@ -410,7 +417,7 @@ def update_preset_dictionaries(
 ) -> list[dict[str, Any]]:
     repo = studio_ctx(request).repo
     if not repo.get_preset(preset_id):
-        raise HTTPException(status_code=404, detail="プリセットが見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("プリセットが見つかりません。", "Preset not found."))
     updated = repo.set_dictionary_assignments(
         "preset", preset_id, [a.model_dump() for a in body.assignments]
     )

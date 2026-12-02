@@ -1,3 +1,4 @@
+import { useI18n } from '../../../i18n';
 import type { TabularImportPreviewResponse } from '../../../types/api';
 import type { PreviewActionFilter } from './types';
 
@@ -18,21 +19,36 @@ export function ImportStepPreview({
   onChangePreviewActionFilter,
   onChangePreviewSearch,
 }: ImportStepPreviewProps) {
+  const { t } = useI18n();
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       {/* Summary Badges */}
       <div className="row-wrap" style={{ gap: 8 }}>
-        <span className="badge badge-ok">新規セリフ: {preview.summary.create_count} 件</span>
-        <span className="badge badge-info">既存更新: {preview.summary.update_count} 件</span>
-        <span className="badge badge-muted">スキップ: {preview.summary.skip_count} 件</span>
+        <span className="badge badge-ok">
+          {t('modal.scriptImport.preview.summaryCreate', { count: preview.summary.create_count })}
+        </span>
+        <span className="badge badge-info">
+          {t('modal.scriptImport.preview.summaryUpdate', { count: preview.summary.update_count })}
+        </span>
         <span className="badge badge-muted">
-          キャラ割当: {preview.summary.assignment_count} 件
+          {t('modal.scriptImport.preview.summarySkip', { count: preview.summary.skip_count })}
+        </span>
+        <span className="badge badge-muted">
+          {t('modal.scriptImport.preview.summaryAssignments', {
+            count: preview.summary.assignment_count,
+          })}
         </span>
         {preview.summary.error_count > 0 && (
-          <span className="badge badge-danger">エラー: {preview.summary.error_count} 件</span>
+          <span className="badge badge-danger">
+            {t('modal.scriptImport.preview.summaryErrors', { count: preview.summary.error_count })}
+          </span>
         )}
         {preview.summary.warning_count > 0 && (
-          <span className="badge badge-warn">警告・通知: {preview.summary.warning_count} 件</span>
+          <span className="badge badge-warn">
+            {t('modal.scriptImport.preview.summaryWarnings', {
+              count: preview.summary.warning_count,
+            })}
+          </span>
         )}
       </div>
 
@@ -46,50 +62,68 @@ export function ImportStepPreview({
           preview.summary.diff_counts.missing_in_source > 0) && (
           <div className="card-subtle" style={{ padding: '8px 10px', display: 'grid', gap: 6, fontSize: 11.5 }}>
             <div className="row-wrap" style={{ gap: 6, alignItems: 'center' }}>
-              <strong>再インポート差分内訳:</strong>
-              <span className="badge badge-ok">新規 {preview.summary.diff_counts.added}</span>
+              <strong>{t('modal.scriptImport.preview.diffTitle')}</strong>
+              <span className="badge badge-ok">
+                {t('modal.scriptImport.preview.diffAdded', {
+                  count: preview.summary.diff_counts.added,
+                })}
+              </span>
               {preview.summary.diff_counts.text_changed > 0 && (
                 <span className="badge badge-warn">
-                  本文変更 {preview.summary.diff_counts.text_changed}
+                  {t('modal.scriptImport.preview.diffTextChanged', {
+                    count: preview.summary.diff_counts.text_changed,
+                  })}
                 </span>
               )}
               {preview.summary.diff_counts.settings_changed > 0 && (
                 <span className="badge badge-warn">
-                  設定/Caption変更 {preview.summary.diff_counts.settings_changed}
+                  {t('modal.scriptImport.preview.diffSettingsChanged', {
+                    count: preview.summary.diff_counts.settings_changed,
+                  })}
                 </span>
               )}
               {preview.summary.diff_counts.character_added > 0 && (
                 <span className="badge badge-info">
-                  キャラ追加 {preview.summary.diff_counts.character_added}
+                  {t('modal.scriptImport.preview.diffCharAdded', {
+                    count: preview.summary.diff_counts.character_added,
+                  })}
                 </span>
               )}
               {preview.summary.diff_counts.metadata_only > 0 && (
                 <span className="badge badge-muted">
-                  メタデータのみ {preview.summary.diff_counts.metadata_only}
+                  {t('modal.scriptImport.preview.diffMetaOnly', {
+                    count: preview.summary.diff_counts.metadata_only,
+                  })}
                 </span>
               )}
               {preview.summary.diff_counts.unchanged > 0 && (
                 <span className="badge badge-muted">
-                  変更なし {preview.summary.diff_counts.unchanged}
+                  {t('modal.scriptImport.preview.diffUnchanged', {
+                    count: preview.summary.diff_counts.unchanged,
+                  })}
                 </span>
               )}
               {preview.summary.diff_counts.missing_in_source > 0 && (
                 <span className="badge badge-danger">
-                  元データから削除 {preview.summary.diff_counts.missing_in_source}（自動削除せず保持）
+                  {t('modal.scriptImport.preview.diffMissing', {
+                    count: preview.summary.diff_counts.missing_in_source,
+                  })}
                 </span>
               )}
             </div>
             {preview.missing_in_source && preview.missing_in_source.length > 0 && (
               <details>
                 <summary style={{ cursor: 'pointer', color: 'var(--warn)' }}>
-                  元データに含まれない既存セリフ（{preview.missing_in_source.length}件・保持されます）を確認
+                  {t('modal.scriptImport.preview.missingDetailsSummary', {
+                    count: preview.missing_in_source.length,
+                  })}
                 </summary>
                 <div style={{ maxHeight: 110, overflow: 'auto', marginTop: 4, display: 'grid', gap: 3 }}>
                   {preview.missing_in_source.map((m) => (
                     <div key={m.dialogue_id} className="muted">
                       <span className="mono">{m.external_id || `#${m.order_index}`}</span>:{' '}
                       {m.text.slice(0, 60)}
-                      {m.has_takes ? '（生成済みTakeあり）' : ''}
+                      {m.has_takes ? t('modal.scriptImport.preview.hasTakesSuffix') : ''}
                     </div>
                   ))}
                 </div>
@@ -101,7 +135,7 @@ export function ImportStepPreview({
       {/* Errors */}
       {preview.errors.length > 0 && (
         <div className="callout-danger" style={{ padding: 10, display: 'grid', gap: 4, fontSize: 12 }}>
-          <strong>修正が必要なエラーがあります（エラーを解消するまで実行できません）</strong>
+          <strong>{t('modal.scriptImport.preview.errorsTitle')}</strong>
           {preview.errors.slice(0, 15).map((e, idx) => (
             <div key={idx}>• {e.message}</div>
           ))}
@@ -111,7 +145,7 @@ export function ImportStepPreview({
       {/* Warnings */}
       {preview.warnings.length > 0 && (
         <div className="card-subtle" style={{ padding: 10, display: 'grid', gap: 4, fontSize: 12 }}>
-          <strong>警告・確認事項</strong>
+          <strong>{t('modal.scriptImport.preview.warningsTitle')}</strong>
           {preview.warnings.slice(0, 15).map((w, idx) => (
             <div key={idx} className="muted">
               • {w.message}
@@ -124,10 +158,10 @@ export function ImportStepPreview({
       <div className="row-wrap" style={{ gap: 6, alignItems: 'center' }}>
         {(
           [
-            ['all', `すべて (${preview.preview_rows.length})`],
-            ['create', `新規 (${preview.summary.create_count})`],
-            ['update', `更新 (${preview.summary.update_count})`],
-            ['skip', `スキップ (${preview.summary.skip_count})`],
+            ['all', t('modal.scriptImport.preview.filterAll', { count: preview.preview_rows.length })],
+            ['create', t('modal.scriptImport.preview.filterCreate', { count: preview.summary.create_count })],
+            ['update', t('modal.scriptImport.preview.filterUpdate', { count: preview.summary.update_count })],
+            ['skip', t('modal.scriptImport.preview.filterSkip', { count: preview.summary.skip_count })],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -141,13 +175,16 @@ export function ImportStepPreview({
         ))}
         <input
           style={{ width: 200, marginLeft: 'auto' }}
-          placeholder="ID・本文・キャラで絞り込み..."
+          placeholder={t('modal.scriptImport.preview.searchPlaceholder')}
           value={previewSearch}
           onChange={(e) => onChangePreviewSearch(e.target.value)}
         />
         <span className="muted mono" style={{ fontSize: 11.5 }}>
-          {filteredPreviewRows.length} / {preview.total_preview_rows ?? preview.preview_rows.length} 件表示
-          {preview.preview_truncated ? '（上限超過分省略）' : ''}
+          {t('modal.scriptImport.preview.shownCount', {
+            shown: filteredPreviewRows.length,
+            total: preview.total_preview_rows ?? preview.preview_rows.length,
+          })}
+          {preview.preview_truncated ? t('modal.scriptImport.preview.truncatedSuffix') : ''}
         </span>
       </div>
 
@@ -156,12 +193,12 @@ export function ImportStepPreview({
         <table className="data-table">
           <thead>
             <tr>
-              <th style={{ width: 64 }}>処理</th>
-              <th style={{ width: 80 }}>ID</th>
-              <th style={{ width: 90 }}>カテゴリ</th>
-              <th>セリフ本文</th>
-              <th style={{ width: 220 }}>割当キャラ / Caption</th>
-              <th style={{ width: 110 }}>保持列</th>
+              <th style={{ width: 64 }}>{t('modal.scriptImport.preview.colAction')}</th>
+              <th style={{ width: 80 }}>{t('modal.scriptImport.preview.colId')}</th>
+              <th style={{ width: 90 }}>{t('modal.scriptImport.preview.colCategory')}</th>
+              <th>{t('modal.scriptImport.preview.colText')}</th>
+              <th style={{ width: 220 }}>{t('modal.scriptImport.preview.colAssignments')}</th>
+              <th style={{ width: 110 }}>{t('modal.scriptImport.preview.colKeptCols')}</th>
             </tr>
           </thead>
           <tbody>
@@ -179,10 +216,10 @@ export function ImportStepPreview({
                       }`}
                     >
                       {r.action === 'create'
-                        ? '新規'
+                        ? t('modal.scriptImport.preview.badgeCreate')
                         : r.action === 'update'
-                          ? '更新'
-                          : 'Skip'}
+                          ? t('modal.scriptImport.preview.badgeUpdate')
+                          : t('modal.scriptImport.preview.badgeSkip')}
                     </span>
                     {r.diff_status && r.diff_status !== 'added' && (
                       <span
@@ -196,36 +233,36 @@ export function ImportStepPreview({
                         style={{ fontSize: 10 }}
                       >
                         {r.diff_status === 'text_changed'
-                          ? '本文変更'
+                          ? t('modal.scriptImport.preview.badgeDiffText')
                           : r.diff_status === 'settings_changed'
-                            ? '設定変更'
+                            ? t('modal.scriptImport.preview.badgeDiffSettings')
                             : r.diff_status === 'character_added'
-                              ? 'キャラ追加'
+                              ? t('modal.scriptImport.preview.badgeDiffChar')
                               : r.diff_status === 'metadata_only'
-                                ? 'メタのみ'
-                                : '変更なし'}
+                                ? t('modal.scriptImport.preview.badgeDiffMeta')
+                                : t('modal.scriptImport.preview.badgeDiffUnchanged')}
                       </span>
                     )}
                     {r.source_mismatch && (
                       <span className="badge badge-danger" style={{ fontSize: 9.5 }}>
-                        別ソースID
+                        {t('modal.scriptImport.preview.badgeSourceMismatch')}
                       </span>
                     )}
                   </div>
                 </td>
-                <td className="mono">{r.external_id || '（自動）'}</td>
+                <td className="mono">{r.external_id || t('modal.scriptImport.preview.autoId')}</td>
                 <td className="muted">{r.category || '−'}</td>
                 <td style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{r.text}</td>
                 <td style={{ fontSize: 11.5 }}>
                   {r.assignments.length === 0 ? (
-                    <span className="muted">（割当なし）</span>
+                    <span className="muted">{t('modal.scriptImport.preview.noAssignment')}</span>
                   ) : (
                     r.assignments.map((a, aIdx) => (
                       <div key={aIdx}>
                         <strong>{a.character_name}</strong>
                         {a.resolution === 'create_new' && (
                           <span className="badge badge-info" style={{ marginLeft: 4 }}>
-                            新規
+                            {t('modal.scriptImport.preview.badgeCreate')}
                           </span>
                         )}
                         {a.caption && (
@@ -238,10 +275,12 @@ export function ImportStepPreview({
                           (cc) => cc.character_slug === a.character_slug,
                         ) && (
                           <span className="badge badge-warn" style={{ marginLeft: 4, fontSize: 9.5 }}>
-                            変更:{' '}
-                            {r.changed_characters
-                              .find((cc) => cc.character_slug === a.character_slug)
-                              ?.changed_fields.join(',')}
+                            {t('modal.scriptImport.preview.changedFields', {
+                              fields:
+                                r.changed_characters
+                                  .find((cc) => cc.character_slug === a.character_slug)
+                                  ?.changed_fields.join(',') ?? '',
+                            })}
                           </span>
                         )}
                       </div>
@@ -250,7 +289,9 @@ export function ImportStepPreview({
                 </td>
                 <td className="muted" style={{ fontSize: 11 }}>
                   {r.extra_metadata_keys.length > 0
-                    ? `${r.extra_metadata_keys.length}列保持`
+                    ? t('modal.scriptImport.preview.keptColsCount', {
+                        count: r.extra_metadata_keys.length,
+                      })
                     : '−'}
                 </td>
               </tr>
@@ -260,7 +301,7 @@ export function ImportStepPreview({
       </div>
 
       <div className="muted" style={{ fontSize: 11.5 }}>
-        ※ インポートを実行しても音声生成は自動開始されません。取り込み後に一覧を確認してから生成を実行できます。
+        {t('modal.scriptImport.preview.noAutoGenNote')}
       </div>
     </div>
   );

@@ -145,6 +145,35 @@
   background: var(--ok);
 }
 
+.lang-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  min-height: 26px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border);
+  background: var(--inset);
+  color: var(--text-secondary);
+}
+
+.lang-toggle-btn .lang-active {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.lang-toggle-btn .lang-muted {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.lang-toggle-btn .lang-sep {
+  color: var(--border-strong);
+  font-weight: 400;
+}
+
 /* Notification Toast Floating Overlay (Zero layout shift!) */
 .banner-toast {
   position: fixed;

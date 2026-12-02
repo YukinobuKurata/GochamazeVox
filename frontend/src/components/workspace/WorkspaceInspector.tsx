@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { Check, Save } from 'lucide-react';
 import type { NotifyFn } from '../../hooks/useToast';
 import type { useWorkspaceInspector } from '../../hooks/useWorkspaceInspector';
+import { useI18n } from '../../i18n';
 import type {
   AudioTake,
   Character,
@@ -82,20 +83,21 @@ export function WorkspaceInspector({
   loadDialogues,
   onNotify,
 }: WorkspaceInspectorProps) {
+  const { t } = useI18n();
+
   return (
     <div className="pane pane-right">
       {!activeRow ? (
         <div className="scroll-area">
           <div className="card-subtle muted" style={{ padding: 20, textAlign: 'center' }}>
-            <div style={{ marginBottom: 8 }}>
-              左の一覧からセリフを選択すると、Take試聴・リテイク・詳細設定が表示されます。
-            </div>
+            <div style={{ marginBottom: 8 }}>{t('workspace.inspector.emptyPrompt')}</div>
             <div style={{ fontSize: 11.5 }}>
-              ショートカット: <kbd className="studio-kbd">Space</kbd> 再生/停止 ・{' '}
+              {t('workspace.inspector.shortcutsLabel')}{' '}
+              <kbd className="studio-kbd">Space</kbd> {t('workspace.inspector.shortcutPlayPause')} ·{' '}
               <kbd className="studio-kbd">↑</kbd>
-              <kbd className="studio-kbd">↓</kbd> 行移動 ・{' '}
-              <kbd className="studio-kbd">A</kbd> 採用 ・{' '}
-              <kbd className="studio-kbd">R</kbd> リテイク
+              <kbd className="studio-kbd">↓</kbd> {t('workspace.inspector.shortcutMoveRow')} ·{' '}
+              <kbd className="studio-kbd">A</kbd> {t('workspace.take.adoptButton')} ·{' '}
+              <kbd className="studio-kbd">R</kbd> {t('workspace.inspector.shortcutRetake')}
             </div>
           </div>
         </div>
@@ -108,15 +110,21 @@ export function WorkspaceInspector({
                 #{dialogueOrderMap.get(activeRow.dialogue.id) ?? 1}
               </strong>
               <span style={{ fontWeight: 600 }}>{activeRow.assignment.character_name}</span>
-              <span className="mono muted" style={{ fontSize: 11 }} title="固定の台本ID（external_id）">
+              <span
+                className="mono muted"
+                style={{ fontSize: 11 }}
+                title={t('workspace.inspector.fixedScriptIdTitle')}
+              >
                 ID:{activeRow.dialogue.external_id || '-'}
               </span>
             </div>
             <div className="row">
-              {inspector.saveState === 'saving' && <span className="save-pill saving">保存中...</span>}
+              {inspector.saveState === 'saving' && (
+                <span className="save-pill saving">{t('common.saving')}</span>
+              )}
               {inspector.saveState === 'saved' && (
                 <span className="save-pill saved">
-                  <Check size={11} /> 自動保存済
+                  <Check size={11} /> {t('workspace.inspector.autoSaved')}
                 </span>
               )}
               {inspector.saveState === 'dirty' && (
@@ -129,7 +137,7 @@ export function WorkspaceInspector({
                     }
                   }}
                 >
-                  <Save size={11} /> 今すぐ保存
+                  <Save size={11} /> {t('workspace.inspector.saveNow')}
                 </button>
               )}
             </div>
@@ -139,11 +147,11 @@ export function WorkspaceInspector({
           <div
             className="inspector-tabs"
             role="tablist"
-            aria-label="インスペクター表示切替"
+            aria-label={t('workspace.inspector.tabsAria')}
             onKeyDown={(e) => {
               if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
                 e.preventDefault();
-                inspector.setInspectorTab((t) => (t === 'takes' ? 'settings' : 'takes'));
+                inspector.setInspectorTab((tab) => (tab === 'takes' ? 'settings' : 'takes'));
               }
             }}
           >
@@ -154,7 +162,7 @@ export function WorkspaceInspector({
               aria-selected={inspector.inspectorTab === 'takes'}
               onClick={() => inspector.setInspectorTab('takes')}
             >
-              Take・試聴 ({inspector.takes.length})
+              {t('workspace.inspector.tabTakes', { count: inspector.takes.length })}
             </button>
             <button
               type="button"
@@ -163,10 +171,12 @@ export function WorkspaceInspector({
               aria-selected={inspector.inspectorTab === 'settings'}
               onClick={() => inspector.setInspectorTab('settings')}
             >
-              詳細設定・辞書
+              {t('workspace.inspector.tabSettings')}
               {inspector.effective && inspector.effective.dictionary_result.applied.length > 0 && (
                 <span className="badge badge-info" style={{ marginLeft: 5 }}>
-                  辞書 {inspector.effective.dictionary_result.applied.length}
+                  {t('workspace.inspector.dictBadge', {
+                    count: inspector.effective.dictionary_result.applied.length,
+                  })}
                 </span>
               )}
             </button>

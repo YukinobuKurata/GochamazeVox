@@ -1,11 +1,12 @@
 import { AlertTriangle, BookPlus, ChevronRight } from 'lucide-react';
 import { api } from '../../api/client';
 import type { NotifyFn } from '../../hooks/useToast';
+import { useI18n } from '../../i18n';
 import type { EffectiveConfig, ReadingOverrideRecord } from '../../types/api';
 import {
-  SPEAKER_MODE_LABELS,
-  STALENESS_FLAG_META,
   buildDictionarySegments,
+  getSpeakerModeLabel,
+  getStalenessFlagMeta,
   loraFolderName,
 } from '../../utils/format';
 import type { FlatRow } from './types';
@@ -39,11 +40,13 @@ export function EffectivePreviewPanel({
   loadInspector,
   onNotify,
 }: EffectivePreviewPanelProps) {
+  const { locale, t } = useI18n();
+
   return (
     <details className="studio-details subtle" open>
       <summary>
         <span>
-          Irodori-TTS 送信前プレビュー（辞書適用 {effective.dictionary_result.applied.length} 件）
+          {t('workspace.preview.summary', { count: effective.dictionary_result.applied.length })}
         </span>
         <span className="details-chevron" aria-hidden="true">
           <ChevronRight size={14} />
@@ -64,7 +67,7 @@ export function EffectivePreviewPanel({
                     })
                   }
                 >
-                  LoRA なしでこの回だけ生成
+                  {t('workspace.generateWithoutLoraOnce')}
                 </button>
               </div>
             )}
@@ -112,21 +115,21 @@ export function EffectivePreviewPanel({
             <div className="row-wrap" style={{ gap: 4, alignItems: 'center' }}>
               <AlertTriangle size={13} style={{ color: 'var(--warn)' }} />
               {activeRow.assignment.staleness_flags.map((flag) => {
-                const fMeta = STALENESS_FLAG_META[flag];
+                const fMeta = getStalenessFlagMeta(flag, locale);
                 return (
                   <span
                     key={flag}
-                    className={`badge ${fMeta?.badgeClass ?? 'badge-warn'}`}
-                    title={fMeta?.description ?? flag}
+                    className={`badge ${fMeta.badgeClass}`}
+                    title={fMeta.description || flag}
                   >
-                    {fMeta?.label ?? flag}
+                    {fMeta.label}
                   </span>
                 );
               })}
             </div>
             <div className="row" style={{ gap: 4 }}>
               <button type="button" className="small" onClick={onOpenStalenessModal}>
-                差分確認
+                {t('workspace.staleness.checkDiff')}
               </button>
               <button
                 type="button"
@@ -134,10 +137,10 @@ export function EffectivePreviewPanel({
                 onClick={async () => {
                   await api.acknowledgeStaleness(activeRow.assignment.id, 'all');
                   await loadDialogues(selectedProjectId);
-                  onNotify('差分警告を確認済みにし、既存の採用音声を維持しました。');
+                  onNotify(t('workspace.preview.acknowledgedToast'));
                 }}
               >
-                確認済みにする
+                {t('workspace.preview.acknowledgeButton')}
               </button>
             </div>
           </div>
@@ -145,7 +148,7 @@ export function EffectivePreviewPanel({
         {effective.dictionary_result.applied.filter((a) => a.tier >= 3).length > 0 && (
           <div style={{ marginBottom: 8 }}>
             <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>
-              適用中の辞書項目（× でこのセリフ×キャラのみ除外）：
+              {t('workspace.preview.appliedDictEntries')}
             </div>
             <div className="row-wrap" style={{ gap: 4 }}>
               {Array.from(
@@ -165,7 +168,7 @@ export function EffectivePreviewPanel({
                   <button
                     type="button"
                     className="char-count-chip-clear"
-                    title={`「${a.surface}」の辞書項目をこのセリフ×キャラでは適用しない`}
+                    title={t('workspace.preview.excludeDictEntryTitle', { surface: a.surface })}
                     onClick={async () => {
                       await api.createReadingOverride(activeRow.assignment.id, {
                         override_type: 'exclude_entry',
@@ -173,7 +176,7 @@ export function EffectivePreviewPanel({
                         excluded_entry_id: a.entry_id,
                       });
                       await loadInspector(activeRow.assignment.id);
-                      onNotify(`「${a.surface}」の辞書適用をこのセリフから除外しました。`);
+                      onNotify(t('workspace.preview.excludedDictEntryToast', { surface: a.surface }));
                     }}
                   >
                     ×
@@ -186,27 +189,31 @@ export function EffectivePreviewPanel({
         {readingOverrides.length > 0 && (
           <div style={{ marginBottom: 8 }}>
             <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>
-              個別読み上書き・除外ルール（{readingOverrides.length}件）：
+              {t('workspace.preview.overridesHeading', { count: readingOverrides.length })}
             </div>
             <div className="row-wrap" style={{ gap: 4 }}>
               {readingOverrides.map((ov) => (
                 <span key={ov.id} className="char-count-chip">
                   <span>
                     {ov.override_type === 'exclude_entry'
-                      ? `除外: ${ov.surface}`
+                      ? t('workspace.preview.overrideExcludeLabel', { surface: ov.surface })
                       : `${ov.surface}→${ov.reading}`}
                   </span>
                   <span className="muted" style={{ fontSize: 10 }}>
-                    [{ov.target_type === 'dialogue' ? 'セリフ共通' : 'キャラ固有'}]
+                    [
+                    {ov.target_type === 'dialogue'
+                      ? t('workspace.preview.scopeDialogue')
+                      : t('workspace.preview.scopeCharacter')}
+                    ]
                   </span>
                   <button
                     type="button"
                     className="char-count-chip-clear"
-                    title="この個別ルールを削除"
+                    title={t('workspace.preview.deleteOverrideTitle')}
                     onClick={async () => {
                       await api.deleteReadingOverride(ov.id);
                       await loadInspector(activeRow.assignment.id);
-                      onNotify('個別読み方ルールを解除しました。');
+                      onNotify(t('workspace.preview.deletedOverrideToast'));
                     }}
                   >
                     ×
@@ -219,43 +226,53 @@ export function EffectivePreviewPanel({
         <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
           <span className="muted" style={{ fontSize: 11.5 }}>
             {activeRowRubyPairsCount > 0
-              ? `このセリフ内のルビ（${activeRowRubyPairsCount}件）を辞書へ登録できます:`
-              : '誤読を見つけた場合はこちらから1クリック登録:'}
+              ? t('workspace.preview.rubyHint', { count: activeRowRubyPairsCount })
+              : t('workspace.preview.misreadingHint')}
           </span>
           <button type="button" className="small" onClick={onOpenReadingModal}>
             <BookPlus size={12} />{' '}
             {activeRowRubyPairsCount > 0
-              ? `ルビを辞書登録 (${activeRowRubyPairsCount}件)`
-              : '読み修正＆リテイク'}
+              ? t('workspace.registerRubyToDict', { count: activeRowRubyPairsCount })
+              : t('workspace.fixReadingAndRetake')}
           </button>
         </div>
         <div className="muted" style={{ fontSize: 11.5, display: 'grid', gap: 2 }}>
           <div>
-            最終Caption: <strong>{effective.caption ?? '（なし）'}</strong>{' '}
+            {t('workspace.preview.finalCaptionLabel')}{' '}
+            <strong>{effective.caption ?? t('workspace.preview.noneParens')}</strong>{' '}
             <span className="mono">[{effective.provenance.caption}]</span>
           </div>
           <div>
-            モデル: <span className="mono">{effective.base_model.split('/').pop()}</span> / 話者:{' '}
-            <span className="mono">
-              {SPEAKER_MODE_LABELS[effective.speaker_mode] ?? effective.speaker_mode}
-            </span>
+            {t('workspace.preview.modelLabel')}{' '}
+            <span className="mono">{effective.base_model.split('/').pop()}</span> /{' '}
+            {t('workspace.preview.speakerLabel')}{' '}
+            <span className="mono">{getSpeakerModeLabel(effective.speaker_mode, locale)}</span>
           </div>
           <div>
             LoRA:{' '}
             <strong>
               {effective.lora_enabled && effective.lora_adapter
-                ? `使用中（${loraFolderName(effective.lora_adapter)}）`
+                ? t('workspace.preview.loraActive', {
+                    folder: loraFolderName(effective.lora_adapter),
+                  })
                 : effective.lora_adapter_configured
                   ? skipLoraOnce
-                    ? 'オフ（今回のみ）'
-                    : 'オフ（パス保持）'
-                  : 'なし'}
+                    ? t('workspace.preview.loraOffOnce')
+                    : t('workspace.preview.loraOffKeepPath')
+                  : t('common.none')}
             </strong>
           </div>
           <div>
-            長さ: <span className="mono">{effective.duration_mode}</span>（
-            {effective.speed.toFixed(2)}x / scale={effective.duration_scale}
-            {effective.seconds != null ? ` / ${effective.seconds}s固定` : ''}）
+            {t('workspace.preview.durationLabel')}{' '}
+            <span className="mono">{effective.duration_mode}</span>
+            {t('workspace.preview.durationDetail', {
+              speed: effective.speed.toFixed(2),
+              scale: effective.duration_scale,
+              fixed:
+                effective.seconds != null
+                  ? t('workspace.preview.fixedSecondsSuffix', { seconds: effective.seconds })
+                  : '',
+            })}
           </div>
         </div>
       </div>

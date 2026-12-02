@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Check, Mic, RefreshCw } from 'lucide-react';
 import { api } from '../../api/client';
+import { useI18n } from '../../i18n';
 import type { ProjectStalenessReport } from '../../types/api';
-import { STALENESS_FLAG_META } from '../../utils/format';
+import { STALENESS_FLAG_META, getStalenessFlagMeta } from '../../utils/format';
 import { ModalDialog } from './ModalDialog';
 
 interface StalenessReportModalProps {
@@ -20,6 +21,7 @@ export function StalenessReportModal({
   onChanged,
   onNotify,
 }: StalenessReportModalProps) {
+  const { locale, t } = useI18n();
   const [report, setReport] = useState<ProjectStalenessReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -79,7 +81,10 @@ export function StalenessReportModal({
       const res = await api.enqueueJobs(ids, 1, true);
       if (onChanged) await onChanged();
       onNotify(
-        `変更差分のある ${res.enqueued.length} 件を再生成キューへ登録しました（スキップ ${res.skipped.length} 件）。`,
+        t('modal.staleness.enqueuedNotify', {
+          enqueued: res.enqueued.length,
+          skipped: res.skipped.length,
+        }),
       );
       onClose();
     } catch (err) {
@@ -99,7 +104,7 @@ export function StalenessReportModal({
       }
       await loadScan();
       if (onChanged) await onChanged();
-      onNotify(`${ids.length} 件の差分警告を確認済みにし、現在の採用音声を維持しました。`);
+      onNotify(t('modal.staleness.acknowledgedNotify', { count: ids.length }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -110,21 +115,21 @@ export function StalenessReportModal({
   return (
     <ModalDialog
       open={open}
-      title="台本・設定・辞書・参照素材の差分レポート（正規化ハッシュ検出）"
+      title={t('modal.staleness.title')}
       onClose={onClose}
       maxWidth={920}
       footer={
         <>
           <button type="button" onClick={onClose} disabled={busy}>
-            閉じる
+            {t('common.close')}
           </button>
           <button
             type="button"
             disabled={busy || selectedIds.size === 0}
-            title="既存音声のまま採用を維持し、再生成推奨マークを外します"
+            title={t('modal.staleness.ackBtnTitle')}
             onClick={() => void handleAcknowledgeSelected()}
           >
-            <Check size={12} /> 選択を「確認済み・現採用維持」({selectedIds.size}件)
+            <Check size={12} /> {t('modal.staleness.ackBtn', { count: selectedIds.size })}
           </button>
           <button
             type="button"
@@ -132,7 +137,7 @@ export function StalenessReportModal({
             disabled={busy || selectedIds.size === 0}
             onClick={() => void handleEnqueueSelected()}
           >
-            <Mic size={12} /> 選択した音声を再生成 ({selectedIds.size}件)
+            <Mic size={12} /> {t('modal.staleness.regenBtn', { count: selectedIds.size })}
           </button>
         </>
       }
@@ -141,21 +146,24 @@ export function StalenessReportModal({
         <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
           <div className="row-wrap" style={{ gap: 6 }}>
             <span className="badge badge-info">
-              スキャン対象: {report?.scanned_count ?? 0} 件（生成済み）
+              {t('modal.staleness.scannedBadge', { count: report?.scanned_count ?? 0 })}
             </span>
             <span
               className={`badge ${(report?.regen_recommended_count ?? 0) > 0 ? 'badge-warn' : 'badge-ok'}`}
             >
-              <AlertTriangle size={11} /> 再生成推奨: {report?.regen_recommended_count ?? 0} 件
+              <AlertTriangle size={11} />{' '}
+              {t('modal.staleness.regenBadge', { count: report?.regen_recommended_count ?? 0 })}
             </span>
             {(report?.reprocess_recommended_count ?? 0) > 0 && (
               <span className="badge badge-info">
-                再加工推奨: {report?.reprocess_recommended_count ?? 0} 件
+                {t('modal.staleness.reprocessBadge', {
+                  count: report?.reprocess_recommended_count ?? 0,
+                })}
               </span>
             )}
             {(report?.acknowledged_count ?? 0) > 0 && (
               <span className="badge badge-muted">
-                確認済み維持: {report?.acknowledged_count ?? 0} 件
+                {t('modal.staleness.ackedBadge', { count: report?.acknowledged_count ?? 0 })}
               </span>
             )}
           </div>
@@ -166,7 +174,7 @@ export function StalenessReportModal({
                 checked={showAcknowledged}
                 onChange={(e) => setShowAcknowledged(e.target.checked)}
               />
-              確認済みも表示
+              {t('modal.staleness.showAcknowledged')}
             </label>
             <button
               type="button"
@@ -174,7 +182,7 @@ export function StalenessReportModal({
               disabled={loading}
               onClick={() => void loadScan()}
             >
-              <RefreshCw size={11} /> 再スキャン
+              <RefreshCw size={11} /> {t('modal.staleness.rescanBtn')}
             </button>
           </div>
         </div>
@@ -186,9 +194,10 @@ export function StalenessReportModal({
             className={`small ${flagFilter === 'all' ? 'primary' : ''}`}
             onClick={() => setFlagFilter('all')}
           >
-            すべて ({report?.stale_count ?? 0})
+            {t('modal.staleness.filterAll', { count: report?.stale_count ?? 0 })}
           </button>
-          {Object.entries(STALENESS_FLAG_META).map(([key, meta]) => {
+          {Object.keys(STALENESS_FLAG_META).map((key) => {
+            const meta = getStalenessFlagMeta(key, locale);
             const cnt = report?.counts_by_flag?.[key] ?? 0;
             return (
               <button
@@ -204,16 +213,16 @@ export function StalenessReportModal({
         </div>
 
         <div className="muted" style={{ fontSize: 11.5 }}>
-          ※ 実際の生成条件（読み上げ文・Caption・話速/目標秒数・モデル・参照素材・LoRA）の正規化ハッシュ差分のみを検出します。字幕のみ修正（手動読み指定時）・メモ・並び順・サムネイル・別キャラ変更では誤検知しません。
+          {t('modal.staleness.hashNote')}
         </div>
 
         {loading ? (
           <div className="muted" style={{ padding: 24, textAlign: 'center' }}>
-            生成済み音声との差分をスキャン中...
+            {t('modal.staleness.scanning')}
           </div>
         ) : visibleItems.length === 0 ? (
           <div className="card-subtle muted" style={{ padding: 20, textAlign: 'center' }}>
-            該当する設定・台本・辞書・素材の不整合はありません。
+            {t('modal.staleness.empty')}
           </div>
         ) : (
           <div
@@ -230,7 +239,7 @@ export function StalenessReportModal({
                   <th style={{ width: 30 }}>
                     <input
                       type="checkbox"
-                      aria-label="表示中をすべて選択"
+                      aria-label={t('modal.staleness.selectAllVisibleAria')}
                       checked={
                         visibleItems.length > 0 &&
                         visibleItems.every((i) => selectedIds.has(i.dialogue_character_id))
@@ -244,10 +253,10 @@ export function StalenessReportModal({
                       }}
                     />
                   </th>
-                  <th style={{ width: 130 }}>セリフ / キャラ</th>
-                  <th style={{ width: 135 }}>検出された変更種別</th>
-                  <th>変更前（基準 Take） → 現在設定</th>
-                  <th style={{ width: 85 }}>状態</th>
+                  <th style={{ width: 130 }}>{t('modal.staleness.colDialogueChar')}</th>
+                  <th style={{ width: 135 }}>{t('modal.staleness.colFlags')}</th>
+                  <th>{t('modal.staleness.colDiff')}</th>
+                  <th style={{ width: 85 }}>{t('modal.staleness.colStatus')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -283,14 +292,14 @@ export function StalenessReportModal({
                       <td>
                         <div className="row-wrap" style={{ gap: 3 }}>
                           {shownFlags.map((f) => {
-                            const meta = STALENESS_FLAG_META[f];
+                            const meta = getStalenessFlagMeta(f, locale);
                             return (
                               <span
                                 key={f}
-                                className={`badge ${meta?.badgeClass ?? 'badge-warn'}`}
+                                className={`badge ${meta.badgeClass}`}
                                 style={{ fontSize: 10.5 }}
                               >
-                                {meta?.shortLabel ?? f}
+                                {meta.shortLabel}
                               </span>
                             );
                           })}
@@ -316,16 +325,16 @@ export function StalenessReportModal({
                       <td>
                         <div style={{ display: 'grid', gap: 3 }}>
                           <span className="mono muted" style={{ fontSize: 10.5 }}>
-                            基準 Take {it.baseline_take_number}
+                            {t('modal.staleness.baselineTake', { num: it.baseline_take_number })}
                           </span>
                           {it.has_adopted && (
                             <span className="badge badge-adopted" style={{ fontSize: 10 }}>
-                              ★ 採用あり
+                              {t('modal.staleness.hasAdopted')}
                             </span>
                           )}
                           {it.acknowledged && (
                             <span className="badge badge-muted" style={{ fontSize: 10 }}>
-                              確認済
+                              {t('modal.staleness.acknowledgedTag')}
                             </span>
                           )}
                         </div>

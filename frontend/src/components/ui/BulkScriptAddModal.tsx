@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { FileText, Plus } from 'lucide-react';
 import { api } from '../../api/client';
+import { useI18n } from '../../i18n';
 import type { Character } from '../../types/api';
 import { parseBulkScript } from '../../utils/scriptParser';
 import { ModalDialog } from './ModalDialog';
@@ -22,6 +23,7 @@ export function BulkScriptAddModal({
   onCreated,
   onNotify,
 }: BulkScriptAddModalProps) {
+  const { t } = useI18n();
   const [rawScript, setRawScript] = useState('');
   const [defaultCharId, setDefaultCharId] = useState<string>(characters[0]?.id ?? '');
   const [category, setCategory] = useState('');
@@ -40,7 +42,7 @@ export function BulkScriptAddModal({
   const handleImport = async () => {
     if (!projectId) return;
     if (parsed.length === 0) {
-      onNotify('取り込むセリフを1行以上入力してください。', true);
+      onNotify(t('modal.bulkScript.emptyError'), true);
       return;
     }
     setBusy(true);
@@ -56,7 +58,7 @@ export function BulkScriptAddModal({
       onClose();
       const firstDc = res.created[0]?.assignments[0]?.id;
       await onCreated(res.count, firstDc);
-      onNotify(`${res.count} 件のセリフを一括追加しました。`);
+      onNotify(t('modal.bulkScript.addedNotify', { count: res.count }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -67,16 +69,18 @@ export function BulkScriptAddModal({
   return (
     <ModalDialog
       open={open}
-      title="台本テキストを一括追加（複数行ペースト）"
+      title={t('modal.bulkScript.title')}
       onClose={onClose}
       maxWidth={680}
       footer={
         <>
           <span className="muted" style={{ marginRight: 'auto', fontSize: 11.5 }}>
-            認識されたセリフ: <strong>{parsed.length}</strong> 行
+            {t('modal.bulkScript.detectedPrefix')}
+            <strong>{parsed.length}</strong>
+            {t('modal.bulkScript.detectedSuffix')}
           </span>
           <button type="button" onClick={onClose} disabled={busy}>
-            キャンセル
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -84,14 +88,14 @@ export function BulkScriptAddModal({
             disabled={busy || parsed.length === 0}
             onClick={() => void handleImport()}
           >
-            <Plus size={13} /> {parsed.length} 件を一括追加
+            <Plus size={13} /> {t('modal.bulkScript.addBtn', { count: parsed.length })}
           </button>
         </>
       }
     >
       <div style={{ display: 'grid', gap: 10 }}>
         <div className="row-wrap">
-          <span className="form-label">話者未指定行の既定キャラ:</span>
+          <span className="form-label">{t('modal.bulkScript.defaultCharLabel')}</span>
           <select
             value={effectiveDefaultId ?? ''}
             onChange={(e) => setDefaultCharId(e.target.value)}
@@ -103,11 +107,11 @@ export function BulkScriptAddModal({
             ))}
           </select>
           <span className="form-label" style={{ marginLeft: 8 }}>
-            共通カテゴリー:
+            {t('modal.bulkScript.commonCategoryLabel')}
           </span>
           <input
             type="text"
-            placeholder="任意（例: 導入）"
+            placeholder={t('modal.bulkScript.categoryPlaceholder')}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             style={{ width: 150 }}
@@ -116,18 +120,18 @@ export function BulkScriptAddModal({
 
         <div>
           <div className="muted" style={{ fontSize: 11.5, marginBottom: 4 }}>
-            <FileText size={12} style={{ verticalAlign: -2 }} /> 1行＝1セリフ。先頭に{' '}
-            <code className="mono">speaker_a: こんにちは</code> /{' '}
-            <code className="mono">キャラクターA：こんにちは</code> /{' '}
-            <code className="mono">【キャラクターB】よろしく</code> と書くとキャラクターを自動割当します。
+            <FileText size={12} style={{ verticalAlign: -2 }} />{' '}
+            {t('modal.bulkScript.formatHintPrefix')}
+            <code className="mono">{t('modal.bulkScript.formatExample1')}</code> /{' '}
+            <code className="mono">{t('modal.bulkScript.formatExample2')}</code> /{' '}
+            <code className="mono">{t('modal.bulkScript.formatExample3')}</code>
+            {t('modal.bulkScript.formatHintSuffix')}
           </div>
           <textarea
             autoFocus
             rows={7}
             style={{ width: '100%', fontFamily: 'var(--font-sans)' }}
-            placeholder={
-              'speaker_a: こんにちは！今日は音声生成の使い方を解説します。\nspeaker_b: よろしくね。どんな機能があるの？\nspeaker_a: いい質問だね！順を追って見ていこう。'
-            }
+            placeholder={t('modal.bulkScript.textareaPlaceholder')}
             value={rawScript}
             onChange={(e) => setRawScript(e.target.value)}
           />
@@ -147,8 +151,8 @@ export function BulkScriptAddModal({
               <thead>
                 <tr>
                   <th style={{ width: 42 }}>#</th>
-                  <th style={{ width: 130 }}>割当キャラ</th>
-                  <th>セリフ本文</th>
+                  <th style={{ width: 130 }}>{t('modal.bulkScript.colAssignedChar')}</th>
+                  <th>{t('modal.bulkScript.colText')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -157,7 +161,7 @@ export function BulkScriptAddModal({
                     <td className="mono muted">{idx + 1}</td>
                     <td>
                       <span className="badge badge-info">
-                        {row.matchedCharacterName ?? '未割当'}
+                        {row.matchedCharacterName ?? t('modal.bulkScript.unassigned')}
                       </span>
                     </td>
                     <td>{row.text}</td>

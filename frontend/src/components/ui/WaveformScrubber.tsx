@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useI18n } from '../../i18n';
 import type { WaveformData } from '../../types/api';
 import { getSystemTheme, readStoredPreference, resolveTheme } from '../../utils/theme';
 
@@ -25,6 +26,7 @@ export function WaveformScrubber({
   disabled = false,
   onSeek,
 }: WaveformScrubberProps) {
+  const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const draggingRef = useRef(false);
   const [peaks, setPeaks] = useState<number[] | null>(() =>
@@ -148,7 +150,7 @@ export function WaveformScrubber({
       ref={canvasRef}
       role="slider"
       tabIndex={disabled ? -1 : 0}
-      aria-label="波形シークバー"
+      aria-label={t('audio.waveformAria')}
       aria-valuemin={0}
       aria-valuemax={Math.round(duration * 10) / 10}
       aria-valuenow={Math.round(currentTime * 10) / 10}

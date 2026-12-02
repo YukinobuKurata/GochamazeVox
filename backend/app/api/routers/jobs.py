@@ -15,6 +15,7 @@ from app.api.schemas import (
     JobUpdateRequest,
     RetakeRequest,
 )
+from app.core.i18n import bi
 
 router = APIRouter()
 
@@ -93,7 +94,7 @@ def cancel_job(request: Request, job_id: str) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not res:
-        raise HTTPException(status_code=404, detail="ジョブが見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("ジョブが見つかりません。", "Job not found."))
     return res
 
 
@@ -104,7 +105,7 @@ def retry_job(request: Request, job_id: str) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not res:
-        raise HTTPException(status_code=404, detail="ジョブが見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("ジョブが見つかりません。", "Job not found."))
     return res
 
 
@@ -117,7 +118,7 @@ def update_job_priority_route(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not res:
-        raise HTTPException(status_code=404, detail="ジョブが見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("ジョブが見つかりません。", "Job not found."))
     return res
 
 

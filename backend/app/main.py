@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.routers import ALL_API_ROUTERS
 from app.core.config import APP_DISPLAY_NAME, APP_VERSION, AppPaths
+from app.core.i18n import RequestLanguageMiddleware
 from app.core.security import LocalSecurityMiddleware, redact_secrets
 from app.db.database import Database
 from app.db.migrations import run_migrations
@@ -131,6 +132,7 @@ def create_app(
     app.state.studio = studio_state
 
     app.add_middleware(LocalSecurityMiddleware)
+    app.add_middleware(RequestLanguageMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[

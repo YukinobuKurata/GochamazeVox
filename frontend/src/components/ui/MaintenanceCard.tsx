@@ -9,6 +9,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { api } from '../../api/client';
+import { useI18n } from '../../i18n';
 import type { SystemIntegrityResponse, SystemLogsResponse } from '../../types/api';
 
 function formatBytes(bytes: number): string {
@@ -19,23 +20,12 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-const STORAGE_LABELS: Record<string, string> = {
-  database: 'SQLite DB',
-  outputs_takes: '生成音声 (Takes)',
-  outputs_variants: '加工音声 (Variants)',
-  assets: '管理下音声素材',
-  exports: 'エクスポート出力',
-  backups: 'バックアップ',
-  cache_previews: '試し読みキャッシュ',
-  cache_waveforms: '波形キャッシュ',
-  logs: 'ログ',
-};
-
 interface MaintenanceCardProps {
   onNotify: (msg: string, isError?: boolean, action?: { label: string; onClick: () => void }) => void;
 }
 
 export function MaintenanceCard({ onNotify }: MaintenanceCardProps) {
+  const { t, td } = useI18n();
   const [integrity, setIntegrity] = useState<SystemIntegrityResponse | null>(null);
   const [checking, setChecking] = useState(false);
   const [cleaning, setCleaning] = useState(false);
@@ -58,10 +48,15 @@ export function MaintenanceCard({ onNotify }: MaintenanceCardProps) {
             res.audio_check.missing_variants +
             res.audio_check.incomplete_variants;
           if (res.db_ok && res.foreign_key_ok && totalIssues === 0) {
-            onNotify('DB・音声ファイルの整合性チェックに問題はありませんでした。');
+            onNotify(t('settings.maint.notifyCheckOk'));
           } else {
             onNotify(
-              `整合性チェック完了：DB=${res.db_ok ? 'OK' : '要確認'} / 音声問題=${totalIssues} 件`,
+              t('settings.maint.notifyCheckIssues', {
+                dbStatus: res.db_ok
+                  ? t('settings.maint.dbStatusOk')
+                  : t('settings.maint.dbStatusCheck'),
+                issues: totalIssues,
+              }),
               !res.db_ok || totalIssues > 0,
             );
           }
@@ -72,7 +67,7 @@ export function MaintenanceCard({ onNotify }: MaintenanceCardProps) {
         setChecking(false);
       }
     },
-    [onNotify],
+    [onNotify, t],
   );
 
   useEffect(() => {
@@ -85,7 +80,10 @@ export function MaintenanceCard({ onNotify }: MaintenanceCardProps) {
       const res = await api.cleanupCache({ previews: true, waveforms: true, orphan_tmp: true });
       await runCheck(false, false);
       onNotify(
-        `キャッシュと一時ファイルを整理しました（${res.deleted_files} ファイル / ${formatBytes(res.freed_bytes)} 解放）。生成済み音声・DB は保護されています。`,
+        t('settings.maint.notifyCacheCleaned', {
+          files: res.deleted_files,
+          size: formatBytes(res.freed_bytes),
+        }),
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -111,10 +109,10 @@ export function MaintenanceCard({ onNotify }: MaintenanceCardProps) {
     try {
       const res = await api.exportDiagnosticsBundle();
       onNotify(
-        `診断情報 JSON を出力しました（${res.filename}）。OAuth 認証情報・台本本文は含まれません。`,
+        t('settings.maint.notifyDiagExported', { filename: res.filename }),
         false,
         {
-          label: 'フォルダを開く',
+          label: t('common.openFolder'),
           onClick: () => {
             void api.openFolder(res.saved_path).catch((e) => {
               onNotify(e instanceof Error ? e.message : String(e), true);
@@ -145,7 +143,7 @@ export function MaintenanceCard({ onNotify }: MaintenanceCardProps) {
     <div className="card">
       <div className="card-title">
         <span className="row" style={{ gap: 6 }}>
-          <HardDrive size={14} /> ストレージ・DB／音声整合性診断・キャッシュ整理・ログ
+          <HardDrive size={14} /> {t('settings.maint.title')}
         </span>
         <div className="row" style={{ gap: 6 }}>
           <button
@@ -154,16 +152,20 @@ export function MaintenanceCard({ onNotify }: MaintenanceCardProps) {
             disabled={checking}
             onClick={() => void runCheck(true, true)}
           >
-            <RefreshCw size={12} /> {checking ? 'チェック中...' : '整合性チェックを実行'}
+            <RefreshCw size={12} />{' '}
+            {checking ? t('settings.maint.checking') : t('settings.maint.runCheckButton')}
           </button>
           <button
             type="button"
             className="small"
             disabled={cleaning}
-            title="試し読みキャッシュ・波形キャッシュ・孤立 .tmp ファイルのみ削除します（生成済み Take/Variant や DB は削除しません）"
+            title={t('settings.maint.cleanCacheTitle')}
             onClick={() => void handleCleanupCache()}
           >
-            <Sparkles size={12} /> {cleaning ? '整理中...' : `キャッシュ整理 (${formatBytes(cacheBytes)})`}
+            <Sparkles size={12} />{' '}
+            {cleaning
+              ? t('settings.maint.cleaning')
+              : t('settings.maint.cleanCacheButton', { size: formatBytes(cacheBytes) })}
           </button>
           <button
             type="button"
@@ -171,34 +173,43 @@ export function MaintenanceCard({ onNotify }: MaintenanceCardProps) {
             disabled={exportingDiag}
             onClick={() => void handleExportDiagnostics()}
           >
-            <FileDown size={12} /> {exportingDiag ? '出力中...' : '診断情報を出力'}
+            <FileDown size={12} />{' '}
+            {exportingDiag
+              ? t('settings.maint.exportingDiag')
+              : t('settings.maint.exportDiagButton')}
           </button>
         </div>
       </div>
 
       {integrity && (
         <div className="form-grid">
-          <span className="form-label">整合性ステータス</span>
+          <span className="form-label">{t('settings.maint.integrityStatus')}</span>
           <div className="row-wrap" style={{ gap: 8 }}>
             <span className={`badge ${integrity.db_ok ? 'badge-ok' : 'badge-danger'}`}>
-              {integrity.db_ok ? '✓ SQLite DB 正常' : '✕ DB 異常あり'}
+              {integrity.db_ok ? t('settings.maint.dbOk') : t('settings.maint.dbError')}
             </span>
             <span className={`badge ${integrity.foreign_key_ok ? 'badge-ok' : 'badge-warn'}`}>
               {integrity.foreign_key_ok
-                ? '✓ 外部キー整合 OK'
-                : `! 外部キー不整合 (${integrity.foreign_key_violations})`}
+                ? t('settings.maint.fkOk')
+                : t('settings.maint.fkError', { count: integrity.foreign_key_violations })}
             </span>
             <span className={`badge ${audioIssueTotal === 0 ? 'badge-ok' : 'badge-warn'}`}>
               {audioIssueTotal === 0
-                ? `✓ 生成音声正常 (Take ${integrity.audio_check.total_takes} / 派生 ${integrity.audio_check.total_variants})`
-                : `! 音声欠損/破損 ${audioIssueTotal} 件`}
+                ? t('settings.maint.audioOk', {
+                    takes: integrity.audio_check.total_takes,
+                    variants: integrity.audio_check.total_variants,
+                  })
+                : t('settings.maint.audioIssues', { count: audioIssueTotal })}
             </span>
             <span className={`badge ${integrity.disk.low_space_warning ? 'badge-danger' : 'badge-info'}`}>
-              空き容量: {formatBytes(integrity.disk.free_bytes)} / {formatBytes(integrity.disk.total_bytes)}
+              {t('settings.maint.diskFree', {
+                free: formatBytes(integrity.disk.free_bytes),
+                total: formatBytes(integrity.disk.total_bytes),
+              })}
             </span>
           </div>
 
-          <span className="form-label">フォルダ使用量</span>
+          <span className="form-label">{t('settings.maint.folderUsage')}</span>
           <div className="row-wrap" style={{ gap: 8, fontSize: 11.5 }}>
             {Object.entries(integrity.storage).map(([k, v]) => (
               <span
@@ -206,24 +217,27 @@ export function MaintenanceCard({ onNotify }: MaintenanceCardProps) {
                 className="card-subtle mono"
                 style={{ padding: '3px 7px', borderRadius: 5 }}
               >
-                {STORAGE_LABELS[k] ?? k}: <strong>{formatBytes(v.bytes)}</strong> ({v.files})
+                {td(`settings.maint.storage.${k}`, k)}: <strong>{formatBytes(v.bytes)}</strong> (
+                {v.files})
               </span>
             ))}
             {integrity.orphan_tmp_files.count > 0 && (
               <span className="badge badge-warn">
-                孤立一時ファイル: {integrity.orphan_tmp_files.count} 件 (
-                {formatBytes(integrity.orphan_tmp_files.bytes)})
+                {t('settings.maint.orphanTmp', {
+                  count: integrity.orphan_tmp_files.count,
+                  size: formatBytes(integrity.orphan_tmp_files.bytes),
+                })}
               </span>
             )}
           </div>
 
           {integrity.audio_check.issues.length > 0 && (
             <>
-              <span className="form-label">検出された音声問題</span>
+              <span className="form-label">{t('settings.maint.detectedAudioIssues')}</span>
               <div className="callout-danger" style={{ fontSize: 11.5, maxHeight: 150, overflow: 'auto' }}>
                 <div style={{ marginBottom: 4 }}>
                   <ShieldAlert size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />
-                  欠損・不完全ファイル（自動削除は行っていません）：
+                  {t('settings.maint.missingIncompleteNotice')}
                 </div>
                 {integrity.audio_check.issues.slice(0, 20).map((it) => (
                   <div key={`${it.kind}-${it.id}`} className="mono">
@@ -247,7 +261,7 @@ export function MaintenanceCard({ onNotify }: MaintenanceCardProps) {
       >
         <summary>
           <span className="row" style={{ gap: 6 }}>
-            <Terminal size={13} /> バックエンド直近ログ（秘密情報自動マスク済み）
+            <Terminal size={13} /> {t('settings.maint.logsSummary')}
           </span>
           <span className="details-chevron" aria-hidden="true">
             <ChevronRight size={14} />
@@ -262,9 +276,9 @@ export function MaintenanceCard({ onNotify }: MaintenanceCardProps) {
                 void handleLoadLogs(e.target.value);
               }}
             >
-              <option value="">すべてのレベル</option>
-              <option value="WARNING">WARNING のみ</option>
-              <option value="ERROR">ERROR のみ</option>
+              <option value="">{t('settings.maint.logLevelAll')}</option>
+              <option value="WARNING">{t('settings.maint.logLevelWarning')}</option>
+              <option value="ERROR">{t('settings.maint.logLevelError')}</option>
             </select>
             <button
               type="button"
@@ -272,11 +286,18 @@ export function MaintenanceCard({ onNotify }: MaintenanceCardProps) {
               disabled={loadingLogs}
               onClick={() => void handleLoadLogs()}
             >
-              <RefreshCw size={11} /> {loadingLogs ? '読込中...' : 'ログを更新'}
+              <RefreshCw size={11} />{' '}
+              {loadingLogs
+                ? t('settings.maint.loadingLogs')
+                : t('settings.maint.refreshLogsButton')}
             </button>
             {logs && (
               <span className="mono muted" style={{ fontSize: 11 }}>
-                {logs.log_path}（{logs.returned_lines} / {logs.total_lines} 行）
+                {t('settings.maint.logLinesInfo', {
+                  path: logs.log_path,
+                  returned: logs.returned_lines,
+                  total: logs.total_lines,
+                })}
               </span>
             )}
           </div>
@@ -295,7 +316,7 @@ export function MaintenanceCard({ onNotify }: MaintenanceCardProps) {
               wordBreak: 'break-all',
             }}
           >
-            {logs && logs.lines.length > 0 ? logs.lines.join('\n') : 'ログエントリがありません。'}
+            {logs && logs.lines.length > 0 ? logs.lines.join('\n') : t('settings.maint.noLogEntries')}
           </pre>
         </div>
       </details>

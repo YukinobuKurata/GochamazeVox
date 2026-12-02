@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.config import AppPaths
+from app.core.i18n import bi
 from app.core.security import (
     build_safe_filename,
     ensure_sufficient_disk_space,
@@ -178,7 +179,11 @@ def _collect_export_plan(
                     is_adopted = False
 
             if not chosen_id:
-                reason = "未採用（★採用音声が未選択）" if (a.get("take_count", 0) > 0 and selection_mode == "adopted_only") else "未生成（Take が 0 件）"
+                reason = (
+                    bi("未採用（★採用音声が未選択）", "Not adopted (no ★ adopted take selected)")
+                    if (a.get("take_count", 0) > 0 and selection_mode == "adopted_only")
+                    else bi("未生成（Take が 0 件）", "Not generated (0 takes)")
+                )
                 skipped_items.append(
                     {
                         "dialogue_character_id": dc_id,
@@ -204,7 +209,10 @@ def _collect_export_plan(
                             "external_id": dlg.get("external_id", ""),
                             "character_name": a.get("character_name", ""),
                             "text_preview": str(dlg.get("text") or "")[:40],
-                            "reason": "再利用音声リンク（audio_reuse_links）が見つかりません",
+                            "reason": bi(
+                                "再利用音声リンク（audio_reuse_links）が見つかりません",
+                                "Reused audio link (audio_reuse_links) not found",
+                            ),
                         }
                     )
                     continue
@@ -224,7 +232,10 @@ def _collect_export_plan(
                             "external_id": dlg.get("external_id", ""),
                             "character_name": a.get("character_name", ""),
                             "text_preview": str(dlg.get("text") or "")[:40],
-                            "reason": "派生音声（AudioVariant）レコードが見つかりません",
+                            "reason": bi(
+                                "派生音声（AudioVariant）レコードが見つかりません",
+                                "AudioVariant record not found",
+                            ),
                         }
                     )
                     continue
@@ -240,7 +251,7 @@ def _collect_export_plan(
                         "external_id": dlg.get("external_id", ""),
                         "character_name": a.get("character_name", ""),
                         "text_preview": str(dlg.get("text") or "")[:40],
-                        "reason": "Take レコードが見つかりません",
+                        "reason": bi("Take レコードが見つかりません", "Take record not found"),
                     }
                 )
                 continue
@@ -260,7 +271,10 @@ def _collect_export_plan(
                         "external_id": dlg.get("external_id", ""),
                         "character_name": a.get("character_name", ""),
                         "text_preview": str(dlg.get("text") or "")[:40],
-                        "reason": f"音声ファイルがディスク上に存在しません ({src_path.name})",
+                        "reason": bi(
+                            f"音声ファイルがディスク上に存在しません ({src_path.name})",
+                            f"Audio file does not exist on disk ({src_path.name})",
+                        ),
                     }
                 )
                 continue

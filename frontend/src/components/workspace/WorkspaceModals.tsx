@@ -1,4 +1,5 @@
 import type { NotifyFn } from '../../hooks/useToast';
+import { useI18n } from '../../i18n';
 import type {
   AudioTake,
   AudioVariant,
@@ -121,6 +122,7 @@ export function WorkspaceModals({
   onGoSettings,
   onNotify,
 }: WorkspaceModalsProps) {
+  const { t } = useI18n();
   const refreshDialoguesAndInspector = async () => {
     await loadDialogues(selectedProjectId);
     if (activeRow) await loadInspector(activeRow.assignment.id);
@@ -253,49 +255,49 @@ export function WorkspaceModals({
 
       <ModalDialog
         open={showShortcutHelpModal}
-        title="キーボードショートカット一覧"
+        title={t('workspace.shortcuts.modalTitle')}
         onClose={onCloseShortcutHelpModal}
         maxWidth={500}
       >
         <table className="data-table">
           <thead>
             <tr>
-              <th style={{ width: 110 }}>キー</th>
-              <th>動作</th>
+              <th style={{ width: 110 }}>{t('workspace.shortcuts.colKey')}</th>
+              <th>{t('workspace.shortcuts.colAction')}</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <td className="mono">Space</td>
-              <td>選択中の音声を再生 / 一時停止</td>
+              <td>{t('workspace.shortcuts.playPause')}</td>
             </tr>
             <tr>
-              <td className="mono">↓ / J・↑ / K</td>
-              <td>次 / 前のセリフへ移動（再生中は続けて試聴）</td>
+              <td className="mono">{t('workspace.shortcuts.moveRowKey')}</td>
+              <td>{t('workspace.shortcuts.moveRow')}</td>
             </tr>
             <tr>
               <td className="mono">[ / ]</td>
-              <td>選択中セリフ内の Take を前後に切替試聴</td>
+              <td>{t('workspace.shortcuts.cycleTake')}</td>
             </tr>
             <tr>
               <td className="mono">C</td>
-              <td>複数 Take・派生音声の並列比較モーダルを開く</td>
+              <td>{t('workspace.shortcuts.openCompare')}</td>
             </tr>
             <tr>
-              <td className="mono">A または 1</td>
-              <td>再生中 / 選択中の Take・派生音声を採用（★）</td>
+              <td className="mono">{t('workspace.shortcuts.adoptKey')}</td>
+              <td>{t('workspace.shortcuts.adoptAction')}</td>
             </tr>
             <tr>
               <td className="mono">2 / 3 / 4</td>
-              <td>評価ステータス変更（2:保留 / 3:要リテイク / 4:不採用）</td>
+              <td>{t('workspace.shortcuts.reviewStatusAction')}</td>
             </tr>
             <tr>
               <td className="mono">R</td>
-              <td>選択中セリフを新 Seed でリテイク</td>
+              <td>{t('workspace.shortcuts.retakeAction')}</td>
             </tr>
             <tr>
               <td className="mono">?</td>
-              <td>このショートカット一覧を開閉</td>
+              <td>{t('workspace.shortcuts.toggleHelpAction')}</td>
             </tr>
           </tbody>
         </table>

@@ -2,7 +2,7 @@
 
 # ローカル REST API ＆ SSE 仕様書
 
-本ドキュメントは、**外部の動画制作システム**および **AI エージェント（Antigravity CLI / Claude Code / Codex / 将来の CLI・MCP サーバー）** から GochamazeVox（`v0.5.1`）を安全に自動操作するためのローカル API 仕様書です。
+本ドキュメントは、**外部の動画制作システム**および **AI エージェント（Antigravity CLI / Claude Code / Codex / 将来の CLI・MCP サーバー）** から GochamazeVox（`v0.6.0`）を安全に自動操作するためのローカル API 仕様書です。
 
 ---
 

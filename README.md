@@ -9,7 +9,7 @@ GochamazeVox reuses your existing `Irodori-TTS` environment **read-only without 
 > [!NOTE]
 > **New to PC setup or IT tools?** Start with the step-by-step **[Getting Started Guide](docs/GETTING_STARTED.md)** — it walks you through downloading, launching with double-clicks, registering your first character, generating voices, and exporting audio in plain language.
 >
-> **UI Language Note**: The current web UI is in Japanese (English documentation is provided here; bilingual English/Japanese UI support is planned for `v0.6.0`).
+> **Bilingual Web UI (EN / JA)**: GochamazeVox supports both **English and Japanese** in the web UI. It automatically detects your browser language on first launch, and you can switch anytime via the **`JA / EN`** button in the top bar (or in **Settings → Appearance & Language**), with automatic cross-tab sync.
 
 ---
 
@@ -79,9 +79,10 @@ When creating explainer videos, narration, or character voice libraries with Iro
 - Deterministic longest-match, non-chaining replacement engine, inline ruby syntax (`|赤い花《レッドフラワー》`), and all 45 official Irodori-TTS style emojis.
 - **6-tier dictionary priority** (assignment override > dialogue override > project dictionary > character preset dictionary > domain dictionary > global dictionary), conflict detection, per-entry exclusions, and **dictionary impact diff detection** so you only regenerate lines whose actual TTS text changed.
 
-### 8. Local-First Privacy, Backups & Diagnostics
+### 8. Local-First Privacy, Bilingual UI, Backups & Diagnostics
 - Binds strictly to `127.0.0.1` with `Host`/`Origin` validation (DNS rebinding & CSRF protection), path traversal & Windows reserved-name guards, and `shell=False` subprocess execution.
 - User data (`../user-data/`) stays completely outside the Git repository, with SQLite Online Backup ZIP export/restore (DB-only or with WAVs; Google OAuth credentials always excluded), automatic daily backups, and one-click environment diagnostics.
+- Supports **English / Japanese UI switching** (`JA / EN` topbar toggle, browser language auto-detection, cross-tab sync, and `Accept-Language` backend validation/diagnostic messages) as well as **Light / Dark themes**.
 
 ---
 

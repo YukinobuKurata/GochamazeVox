@@ -1,9 +1,10 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { FolderOpen, FolderSearch, Library, X } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import type { CharacterPreset } from '../../types/api';
 import { RECOMMENDED_SMALL_MODEL, inferIrodoriModelFamily } from '../../utils/format';
 import {
-  SPEAKER_MODE_CARDS,
+  getSpeakerModeCards,
   renderAssetStatusBadge,
   renderLoraStatusBadge,
 } from './presetBadges';
@@ -33,6 +34,9 @@ export function PresetAssetCards({
   onOpenRefAssetPicker,
   onOpenFallbackPicker,
 }: PresetAssetCardsProps) {
+  const { locale, t } = useI18n();
+  const speakerModeCards = getSpeakerModeCards(locale);
+
   const formModelFamily = inferIrodoriModelFamily(form.base_model ?? '');
   const savedModelFamily = inferIrodoriModelFamily(selectedPreset.base_model ?? '');
   const loraPathUnchanged =
@@ -64,12 +68,12 @@ export function PresetAssetCards({
       {/* Card 2: Speaker Mode & Reference Assets (LoRA is separated into Card 2.5) */}
       <div className="card">
         <div className="card-title">
-          <span>話者指定方式・参照素材（Windows エクスプローラー選択対応）</span>
+          <span>{t('presets.assets.speakerCardTitle')}</span>
         </div>
 
         <div style={{ marginBottom: 12 }}>
           <div className="mode-card-grid">
-            {SPEAKER_MODE_CARDS.map((card) => (
+            {speakerModeCards.map((card) => (
               <button
                 key={card.value}
                 type="button"
@@ -82,15 +86,16 @@ export function PresetAssetCards({
             ))}
           </div>
           <div className="muted" style={{ fontSize: 11, marginTop: 5 }}>
-            ※ Irodori-TTS 公式仕様により、参照音声・Speaker Inversion・Latent・参照なしは排他選択です（LoRA は下の独立カードで併用 ON/OFF を切り替えます）。
+            {t('presets.assets.speakerModeNote')}
           </div>
         </div>
 
         {showSiMismatchBanner && (
           <div className="callout-danger" role="alert">
             <div>
-              <strong>Speaker Inversion とベースモデルの系統が一致していません。</strong>
-              Small 用 SI（768次元）と Large モデル（1280次元）は併用できません。
+              <strong>{t('presets.assets.siMismatchTitle')}</strong>
+              {locale === 'en' ? ' ' : ''}
+              {t('presets.assets.siMismatchDetail')}
             </div>
             <div className="row-wrap" style={{ marginTop: 6 }}>
               <button
@@ -104,14 +109,14 @@ export function PresetAssetCards({
                   }))
                 }
               >
-                ベースモデルを v4.1 Small に合わせる
+                {t('presets.assets.fixSwitchToSmall')}
               </button>
               <button
                 type="button"
                 className="small"
                 onClick={() => setForm((f) => ({ ...f, speaker_mode: 'ref_wav' }))}
               >
-                話者指定を「参照音声 (単一WAV)」に変更
+                {t('presets.assets.fixSwitchToRefWav')}
               </button>
             </div>
           </div>
@@ -119,7 +124,7 @@ export function PresetAssetCards({
 
         <div className="form-grid">
           {/* Reference Audio */}
-          <span className="form-label">参照音声ファイル</span>
+          <span className="form-label">{t('presets.assets.refAudioLabel')}</span>
           <div>
             <div className="row">
               <input
@@ -134,35 +139,38 @@ export function PresetAssetCards({
                       .filter(Boolean),
                   }))
                 }
-                placeholder="参照音声 WAV/FLAC のパス（複数時はセミコロン区切り）"
+                placeholder={t('presets.assets.refAudioPlaceholder')}
               />
               <button
                 type="button"
                 className="small primary"
                 disabled={pickingField !== null}
-                title="Windows ファイルエクスプローラーで参照音声を選択"
+                title={t('presets.assets.pickRefAudioTitle')}
                 onClick={() => void onNativePick('ref_audio')}
               >
-                <FolderOpen size={12} /> {pickingField === 'ref_audio' ? '選択中...' : '参照...'}
+                <FolderOpen size={12} />{' '}
+                {pickingField === 'ref_audio'
+                  ? t('presets.assets.picking')
+                  : t('presets.assets.browseEllipsis')}
               </button>
               <button
                 type="button"
                 className="small"
-                title="音声素材台帳（Audio Assets）から参照音声を選択"
+                title={t('presets.assets.pickFromLedgerTitle')}
                 onClick={onOpenRefAssetPicker}
               >
-                <Library size={12} /> 台帳から選択
+                <Library size={12} /> {t('presets.assets.pickFromLedger')}
               </button>
               <button
                 type="button"
                 className="small icon-btn"
-                title="アプリ内ファイルブラウザで選択"
-                aria-label="アプリ内ファイルブラウザで参照音声を選択"
+                title={t('presets.assets.inAppBrowserTitle')}
+                aria-label={t('presets.assets.inAppRefAudioAria')}
                 onClick={() =>
                   onOpenFallbackPicker({
                     field: 'ref_audio',
                     kind: 'audio',
-                    title: '参照音声ファイルを選択',
+                    title: t('presets.dialog.pickRefAudio'),
                   })
                 }
               >
@@ -173,6 +181,7 @@ export function PresetAssetCards({
                 (form.ref_audio_paths ?? []).join('; '),
                 (selectedPreset.ref_audio_paths ?? []).join('; '),
                 'audio',
+                locale,
               )}
             </div>
           </div>
@@ -186,28 +195,30 @@ export function PresetAssetCards({
               onChange={(e) =>
                 setForm((f) => ({ ...f, speaker_inversion_path: e.target.value || null }))
               }
-              placeholder="任意：.speaker.safetensors ファイルパス"
+              placeholder={t('presets.assets.siPlaceholder')}
             />
             <button
               type="button"
               className="small"
               disabled={pickingField !== null}
-              title="Windows ファイルエクスプローラーで .speaker.safetensors を選択"
+              title={t('presets.assets.pickSiTitle')}
               onClick={() => void onNativePick('speaker_inversion')}
             >
               <FolderOpen size={12} />{' '}
-              {pickingField === 'speaker_inversion' ? '選択中...' : '参照...'}
+              {pickingField === 'speaker_inversion'
+                ? t('presets.assets.picking')
+                : t('presets.assets.browseEllipsis')}
             </button>
             <button
               type="button"
               className="small icon-btn"
-              title="アプリ内ファイルブラウザで選択"
-              aria-label="アプリ内ファイルブラウザで Speaker Inversion を選択"
+              title={t('presets.assets.inAppBrowserTitle')}
+              aria-label={t('presets.assets.inAppSiAria')}
               onClick={() =>
                 onOpenFallbackPicker({
                   field: 'speaker_inversion',
                   kind: 'speaker_inversion',
-                  title: 'Speaker Inversion (.speaker.safetensors) を選択',
+                  title: t('presets.dialog.pickSpeakerInversion'),
                 })
               }
             >
@@ -217,8 +228,8 @@ export function PresetAssetCards({
               <button
                 type="button"
                 className="small ghost icon-btn"
-                title="設定をクリア"
-                aria-label="Speaker Inversion をクリア"
+                title={t('presets.assets.clearSettingTitle')}
+                aria-label={t('presets.assets.clearSiAria')}
                 onClick={() => setForm((f) => ({ ...f, speaker_inversion_path: null }))}
               >
                 <X size={12} />
@@ -229,6 +240,7 @@ export function PresetAssetCards({
               form.speaker_inversion_path,
               selectedPreset.speaker_inversion_path,
               'speaker_inversion',
+              locale,
             )}
           </div>
         </div>
@@ -237,22 +249,23 @@ export function PresetAssetCards({
       {/* Card 2.5: Independent LoRA Adapter Card */}
       <div className="card">
         <div className="card-title">
-          <span>LoRA アダプター（任意・話者指定とは独立して併用）</span>
+          <span>{t('presets.assets.loraCardTitle')}</span>
           <label className="row" style={{ cursor: 'pointer', fontWeight: 600, fontSize: 12 }}>
             <input
               type="checkbox"
               checked={form.lora_enabled !== false}
               onChange={(e) => setForm((f) => ({ ...f, lora_enabled: e.target.checked }))}
             />
-            このプリセットで LoRA を使う
+            {t('presets.assets.useLoraLabel')}
           </label>
         </div>
 
         {showLoraMismatchBanner && (
           <div className="callout-danger" role="alert">
             <div>
-              <strong>ベースモデルと LoRA の系統（Small / Large）が一致していません。</strong>
-              このままでは生成時にエラーになります。
+              <strong>{t('presets.assets.loraMismatchTitle')}</strong>
+              {locale === 'en' ? ' ' : ''}
+              {t('presets.assets.loraMismatchDetail')}
             </div>
             <div className="row-wrap" style={{ marginTop: 6 }}>
               <button
@@ -266,21 +279,21 @@ export function PresetAssetCards({
                   }))
                 }
               >
-                ベースモデルを v4.1 Small に合わせる
+                {t('presets.assets.fixSwitchToSmall')}
               </button>
               <button
                 type="button"
                 className="small"
                 onClick={() => setForm((f) => ({ ...f, lora_enabled: false }))}
               >
-                LoRA をオフにする（パスは保持）
+                {t('presets.assets.fixDisableLora')}
               </button>
             </div>
           </div>
         )}
 
         <div className="form-grid">
-          <span className="form-label">LoRA フォルダ</span>
+          <span className="form-label">{t('presets.assets.loraFolderLabel')}</span>
           <div className="row">
             <input
               style={{ flex: 1 }}
@@ -288,27 +301,30 @@ export function PresetAssetCards({
               onChange={(e) =>
                 setForm((f) => ({ ...f, lora_adapter_path: e.target.value || null }))
               }
-              placeholder="任意：PEFT LoRA フォルダ（adapter_config.json を含む）"
+              placeholder={t('presets.assets.loraPlaceholder')}
             />
             <button
               type="button"
               className="small"
               disabled={pickingField !== null}
-              title="Windows フォルダ選択ダイアログで LoRA フォルダを選択"
+              title={t('presets.assets.pickLoraTitle')}
               onClick={() => void onNativePick('lora')}
             >
-              <FolderOpen size={12} /> {pickingField === 'lora' ? '選択中...' : 'フォルダ...'}
+              <FolderOpen size={12} />{' '}
+              {pickingField === 'lora'
+                ? t('presets.assets.picking')
+                : t('presets.assets.folderEllipsis')}
             </button>
             <button
               type="button"
               className="small icon-btn"
-              title="アプリ内ファイルブラウザで選択"
-              aria-label="アプリ内ファイルブラウザで LoRA フォルダを選択"
+              title={t('presets.assets.inAppBrowserTitle')}
+              aria-label={t('presets.assets.inAppLoraAria')}
               onClick={() =>
                 onOpenFallbackPicker({
                   field: 'lora',
                   kind: 'lora',
-                  title: 'PEFT LoRA アダプターディレクトリを選択',
+                  title: t('presets.dialog.pickLoraDir'),
                 })
               }
             >
@@ -318,8 +334,8 @@ export function PresetAssetCards({
               <button
                 type="button"
                 className="small ghost icon-btn"
-                title="設定をクリア"
-                aria-label="LoRA アダプターをクリア"
+                title={t('presets.assets.clearSettingTitle')}
+                aria-label={t('presets.assets.clearLoraAria')}
                 onClick={() => setForm((f) => ({ ...f, lora_adapter_path: null }))}
               >
                 <X size={12} />
@@ -331,11 +347,12 @@ export function PresetAssetCards({
               form.lora_adapter_path,
               selectedPreset.lora_adapter_path,
               form.lora_enabled !== false,
+              locale,
             )}
           </div>
         </div>
         <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>
-          ※ LoRA がオンのときは「参照音声」や「Speaker Inversion」と併用されます。オフにするとパスを消さずに残したまま、ベースモデル＋話者指定のみで生成できます。
+          {t('presets.assets.loraNote')}
         </div>
       </div>
     </>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Smile } from 'lucide-react';
+import { useI18n } from '../../i18n';
 
 export interface StyleEmojiItem {
   emoji: string;
@@ -66,10 +67,12 @@ interface EmojiPalettePickerProps {
 export function EmojiPalettePicker({
   emojis,
   onInsert,
-  buttonLabel = '絵文字',
+  buttonLabel,
   align = 'right',
   direction = 'down',
 }: EmojiPalettePickerProps) {
+  const { t, td } = useI18n();
+  const resolvedButtonLabel = buttonLabel ?? t('emojiPicker.defaultLabel');
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
@@ -77,7 +80,18 @@ export function EmojiPalettePicker({
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
-  const items = emojis && emojis.length > 0 ? emojis : FALLBACK_STYLE_EMOJIS;
+  const rawItems = emojis && emojis.length > 0 ? emojis : FALLBACK_STYLE_EMOJIS;
+  const items = useMemo(
+    () =>
+      rawItems.map((item) => ({
+        emoji: item.emoji,
+        label: td(`emoji.${item.emoji}.label`, item.label),
+        description: td(`emoji.${item.emoji}.desc`, item.description),
+        rawLabel: item.label,
+        rawDescription: item.description,
+      })),
+    [rawItems, td],
+  );
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return items;
@@ -85,6 +99,8 @@ export function EmojiPalettePicker({
       (item) =>
         item.label.toLowerCase().includes(q) ||
         item.description.toLowerCase().includes(q) ||
+        item.rawLabel.toLowerCase().includes(q) ||
+        item.rawDescription.toLowerCase().includes(q) ||
         item.emoji.includes(q),
     );
   }, [items, query]);
@@ -183,31 +199,31 @@ export function EmojiPalettePicker({
         type="button"
         className="small"
         aria-expanded={open}
-        title="Irodori-TTS 公式エモティコン（スタイル絵文字・45種）をカーソル位置へ挿入"
+        title={t('emojiPicker.buttonTitle')}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen((v) => !v)}
       >
-        <Smile size={12} /> {buttonLabel}
+        <Smile size={12} /> {resolvedButtonLabel}
       </button>
       {open && (
         <div
           ref={popoverRef}
           className="emoji-picker-popover"
           role="dialog"
-          aria-label="Irodori-TTS エモティコン選択"
+          aria-label={t('emojiPicker.dialogAria')}
           style={{ top: coords.top, left: coords.left }}
           {...({ popover: 'manual' } as Record<string, string>)}
         >
           <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6, gap: 6 }}>
             <input
               type="search"
-              placeholder="絞り込み（例: 笑い・吐息・囁き）"
+              placeholder={t('emojiPicker.searchPlaceholder')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               style={{ flex: 1, fontSize: 11.5, padding: '3px 7px' }}
             />
             <span className="muted mono" style={{ fontSize: 10.5, whiteSpace: 'nowrap' }}>
-              {filtered.length}種
+              {t('emojiPicker.count', { count: filtered.length })}
             </span>
           </div>
           <div className="emoji-picker-grid">
@@ -226,7 +242,7 @@ export function EmojiPalettePicker({
             ))}
           </div>
           <div className="muted" style={{ fontSize: 10.5, marginTop: 6 }}>
-            クリックでカーソル位置に挿入（連続挿入可・Esc で閉じる）
+            {t('emojiPicker.hint')}
           </div>
         </div>
       )}

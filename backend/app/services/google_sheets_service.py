@@ -22,6 +22,7 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 
 from app.core.config import AppPaths
+from app.core.i18n import bi
 from app.core.security import redact_secrets
 
 logger = logging.getLogger("app.google_sheets")
@@ -142,22 +143,37 @@ class GoogleSheetsService:
     def save_client_secret_from_path(self, src_path: str) -> dict[str, Any]:
         src = Path(src_path).expanduser().resolve()
         if not src.is_file():
-            raise FileNotFoundError("指定された client_secret.json ファイルが見つかりません。")
+            raise FileNotFoundError(
+                bi(
+                    "指定された client_secret.json ファイルが見つかりません。",
+                    "Specified client_secret.json file was not found.",
+                )
+            )
         try:
             raw_text = src.read_text(encoding="utf-8-sig")
             parsed = json.loads(raw_text)
         except Exception as exc:
-            raise ValueError(f"JSON ファイルの読み込みに失敗しました: {exc}") from exc
+            raise ValueError(
+                bi(f"JSON ファイルの読み込みに失敗しました: {exc}", f"Failed to read JSON file: {exc}")
+            ) from exc
 
         if not isinstance(parsed, dict) or not (
             isinstance(parsed.get("installed"), dict) or isinstance(parsed.get("web"), dict)
         ):
             raise ValueError(
-                "Google Cloud Console からダウンロードした OAuth クライアント JSON（installed / Desktop アプリ）を選択してください。"
+                bi(
+                    "Google Cloud Console からダウンロードした OAuth クライアント JSON（installed / Desktop アプリ）を選択してください。",
+                    "Select an OAuth client JSON (installed / Desktop app) downloaded from Google Cloud Console.",
+                )
             )
         section = parsed.get("installed") or parsed.get("web")
         if not section.get("client_id") or not section.get("client_secret"):
-            raise ValueError("client_id または client_secret が含まれていません。")
+            raise ValueError(
+                bi(
+                    "client_id または client_secret が含まれていません。",
+                    "Missing client_id or client_secret in JSON file.",
+                )
+            )
 
         self.oauth_dir.mkdir(parents=True, exist_ok=True)
         tmp = self.client_secret_path.with_suffix(".json.tmp")
@@ -172,13 +188,23 @@ class GoogleSheetsService:
     def start_oauth_flow(self, *, timeout_sec: int = 180) -> dict[str, Any]:
         if not self.client_secret_path.is_file():
             raise ValueError(
-                "先に Google OAuth クライアント JSON（client_secret.json）を設定画面から登録してください。"
+                bi(
+                    "先に Google OAuth クライアント JSON（client_secret.json）を設定画面から登録してください。",
+                    "Register your Google OAuth client JSON (client_secret.json) in Settings first.",
+                )
             )
         with self._lock:
             if self._auth_status == "pending" and self._auth_thread and self._auth_thread.is_alive():
                 return self.get_status()
             self._auth_status = "pending"
             self._auth_error = None
+
+        success_msg = bi(
+            "GochamazeVox の Google Sheets 読み取り専用認証が完了しました。"
+            "このブラウザタブを閉じてアプリ画面に戻ってください。",
+            "GochamazeVox Google Sheets read-only authentication succeeded. "
+            "You may close this browser tab and return to the app.",
+        )
 
         def _worker() -> None:
             try:
@@ -190,10 +216,7 @@ class GoogleSheetsService:
                     port=0,
                     open_browser=True,
                     timeout_seconds=timeout_sec,
-                    success_message=(
-                        "GochamazeVox の Google Sheets 読み取り専用認証が完了しました。"
-                        "このブラウザタブを閉じてアプリ画面に戻ってください。"
-                    ),
+                    success_message=success_msg,
                 )
                 self.oauth_dir.mkdir(parents=True, exist_ok=True)
                 tmp = self.token_path.with_suffix(".json.tmp")
@@ -226,7 +249,10 @@ class GoogleSheetsService:
         creds = self._load_credentials()
         if creds is None:
             raise PermissionError(
-                "Google スプレッドシートと未連携です。設定画面から Google 読み取り専用ログインを実行してください。"
+                bi(
+                    "Google スプレッドシートと未連携です。設定画面から Google 読み取り専用ログインを実行してください。",
+                    "Not connected to Google Sheets. Sign in with read-only OAuth in Settings.",
+                )
             )
         if not creds.valid:
             if creds.expired and creds.refresh_token:
@@ -237,14 +263,22 @@ class GoogleSheetsService:
                     tmp.replace(self.token_path)
                 except Exception as exc:
                     raise PermissionError(
-                        f"Google 認証トークンの更新に失敗しました。再ログインしてください: {redact_secrets(str(exc))}"
+                        bi(
+                            f"Google 認証トークンの更新に失敗しました。再ログインしてください: {redact_secrets(str(exc))}",
+                            f"Failed to refresh Google OAuth token. Please sign in again: {redact_secrets(str(exc))}",
+                        )
                     ) from exc
             else:
                 raise PermissionError(
-                    "Google 認証トークンが期限切れです。設定画面から再ログインしてください。"
+                    bi(
+                        "Google 認証トークンが期限切れです。設定画面から再ログインしてください。",
+                        "Google OAuth token has expired. Please sign in again in Settings.",
+                    )
                 )
         if not creds.token:
-            raise PermissionError("Google アクセストークンを取得できませんでした。")
+            raise PermissionError(
+                bi("Google アクセストークンを取得できませんでした。", "Could not retrieve Google access token.")
+            )
         return str(creds.token)
 
     def _sheets_get(self, url: str, params: dict[str, str]) -> dict[str, Any]:
@@ -254,22 +288,41 @@ class GoogleSheetsService:
             resp = httpx.get(url, params=params, headers=headers, timeout=20.0)
         except httpx.HTTPError as exc:
             raise RuntimeError(
-                f"Google Sheets API への接続に失敗しました: {redact_secrets(str(exc))}"
+                bi(
+                    f"Google Sheets API への接続に失敗しました: {redact_secrets(str(exc))}",
+                    f"Failed to connect to Google Sheets API: {redact_secrets(str(exc))}",
+                )
             ) from exc
 
         if resp.status_code == 401:
-            raise PermissionError("Google 認証が失効しました。設定画面から再ログインしてください。")
+            raise PermissionError(
+                bi(
+                    "Google 認証が失効しました。設定画面から再ログインしてください。",
+                    "Google authentication expired. Please sign in again in Settings.",
+                )
+            )
         if resp.status_code == 403:
             raise PermissionError(
-                "このスプレッドシートへの閲覧権限がないか、Google Cloud プロジェクトで Google Sheets API が有効になっていません。"
+                bi(
+                    "このスプレッドシートへの閲覧権限がないか、Google Cloud プロジェクトで Google Sheets API が有効になっていません。",
+                    "No read permission for this spreadsheet, or Google Sheets API is not enabled in your Google Cloud project.",
+                )
             )
         if resp.status_code == 404:
             raise FileNotFoundError(
-                "指定されたスプレッドシートまたはシート名が見つかりません。URL とシート名を確認してください。"
+                bi(
+                    "指定されたスプレッドシートまたはシート名が見つかりません。URL とシート名を確認してください。",
+                    "Spreadsheet or sheet name not found. Check the URL and sheet name.",
+                )
             )
         if resp.status_code >= 400:
             detail = redact_secrets(resp.text[:300])
-            raise RuntimeError(f"Google Sheets API エラー ({resp.status_code}): {detail}")
+            raise RuntimeError(
+                bi(
+                    f"Google Sheets API エラー ({resp.status_code}): {detail}",
+                    f"Google Sheets API error ({resp.status_code}): {detail}",
+                )
+            )
         return resp.json()
 
     def inspect_spreadsheet(self, url_or_id: str) -> dict[str, Any]:

@@ -1,4 +1,5 @@
 import { Trash2 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import type { AudioAsset, Character, CharacterPreset } from '../../types/api';
 import { FilePickerModal } from '../FilePickerModal';
 import { ModalDialog } from '../ui/ModalDialog';
@@ -59,36 +60,38 @@ export function PresetModals({
   onCloseFallbackPicker,
   onSelectFallbackPath,
 }: PresetModalsProps) {
+  const { t } = useI18n();
+
   return (
     <>
       {/* Modal: New Character */}
       <ModalDialog
         open={showNewCharModal}
-        title="キャラクターを新規登録"
+        title={t('presets.modal.newChar.title')}
         onClose={onCloseNewCharModal}
         maxWidth={440}
         footer={
           <>
             <button type="button" onClick={onCloseNewCharModal}>
-              キャンセル
+              {t('common.cancel')}
             </button>
             <button type="button" className="primary" onClick={() => void onCreateCharacter()}>
-              登録
+              {t('presets.modal.newChar.submit')}
             </button>
           </>
         }
       >
         <div className="form-grid">
-          <span className="form-label">キャラクターID *</span>
+          <span className="form-label">{t('presets.modal.newChar.slugLabel')}</span>
           <input
             autoFocus
-            placeholder="英数字（例: speaker_a）"
+            placeholder={t('presets.modal.newChar.slugPlaceholder')}
             value={newSlug}
             onChange={(e) => onChangeNewSlug(e.target.value)}
           />
-          <span className="form-label">表示名 *</span>
+          <span className="form-label">{t('presets.modal.newChar.nameLabel')}</span>
           <input
-            placeholder="例: キャラクターA"
+            placeholder={t('presets.modal.newChar.namePlaceholder')}
             value={newName}
             onChange={(e) => onChangeNewName(e.target.value)}
           />
@@ -98,25 +101,25 @@ export function PresetModals({
       {/* Modal: New Preset */}
       <ModalDialog
         open={showNewPresetModal}
-        title={`新規プリセット作成（${selectedChar?.name ?? ''}）`}
+        title={t('presets.modal.newPreset.title', { name: selectedChar?.name ?? '' })}
         onClose={onCloseNewPresetModal}
         maxWidth={440}
         footer={
           <>
             <button type="button" onClick={onCloseNewPresetModal}>
-              キャンセル
+              {t('common.cancel')}
             </button>
             <button type="button" className="primary" onClick={() => void onCreatePreset()}>
-              作成
+              {t('common.create')}
             </button>
           </>
         }
       >
         <div className="form-grid">
-          <span className="form-label">プリセット名 *</span>
+          <span className="form-label">{t('presets.modal.newPreset.nameLabel')}</span>
           <input
             autoFocus
-            placeholder="例: ナレーション用 / テンション高め"
+            placeholder={t('presets.modal.newPreset.namePlaceholder')}
             value={newPresetName}
             onChange={(e) => onChangeNewPresetName(e.target.value)}
             onKeyDown={(e) => {
@@ -129,20 +132,20 @@ export function PresetModals({
       {/* Modal: Confirm Delete Preset */}
       <ModalDialog
         open={showDeletePresetModal}
-        title="プリセットを削除しますか？"
+        title={t('presets.modal.deletePreset.title')}
         onClose={onCloseDeletePresetModal}
         maxWidth={460}
         footer={
           <>
             <button type="button" onClick={onCloseDeletePresetModal}>
-              キャンセル
+              {t('common.cancel')}
             </button>
             <button
               type="button"
               className="danger"
               onClick={() => void onConfirmDeletePreset()}
             >
-              <Trash2 size={13} /> 削除する
+              <Trash2 size={13} /> {t('presets.modal.deletePreset.confirm')}
             </button>
           </>
         }
@@ -150,13 +153,17 @@ export function PresetModals({
         {selectedPreset && (
           <div style={{ display: 'grid', gap: 8 }}>
             <div>
-              プリセット <strong>「{selectedPreset.name}」</strong> を削除します。
+              {t('presets.modal.deletePreset.bodyPrefix')}
+              <strong>
+                {t('presets.modal.deletePreset.bodyNameQuote', { name: selectedPreset.name })}
+              </strong>
+              {t('presets.modal.deletePreset.bodySuffix')}
             </div>
             <div className="muted" style={{ fontSize: 12 }}>
-              ※ すでに生成済みの音声 Take やスナップショット履歴は削除されません。
+              {t('presets.modal.deletePreset.noteBase')}
               {selectedPreset.is_default &&
                 (selectedChar?.presets.length ?? 0) > 1 &&
-                ' 既定プリセットは残る別プリセットへ自動で引き継がれます。'}
+                t('presets.modal.deletePreset.noteDefaultTransfer')}
             </div>
           </div>
         )}
@@ -165,27 +172,27 @@ export function PresetModals({
       {/* Reference Audio Asset Picker Modal (Phase 4B) */}
       <ModalDialog
         open={showRefAssetPicker}
-        title="音声素材台帳から参照音声を選択"
+        title={t('presets.modal.refAsset.title')}
         onClose={onCloseRefAssetPicker}
         maxWidth={680}
       >
         <div className="col" style={{ gap: 8 }}>
           {loadingRefAssets ? (
             <div className="muted" style={{ padding: 20, textAlign: 'center' }}>
-              台帳を読み込み中…
+              {t('presets.modal.refAsset.loading')}
             </div>
           ) : refAssetsList.length === 0 ? (
             <div className="muted" style={{ padding: 20, textAlign: 'center' }}>
-              選択可能な音声素材が台帳に登録されていません。「素材ライブラリ」タブから登録できます。
+              {t('presets.modal.refAsset.empty')}
             </div>
           ) : (
             <div style={{ maxHeight: 360, overflow: 'auto' }}>
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>ファイル名 / 内容</th>
-                    <th style={{ width: 110 }}>キャラ</th>
-                    <th style={{ width: 120 }}>操作</th>
+                    <th>{t('presets.modal.refAsset.colFile')}</th>
+                    <th style={{ width: 110 }}>{t('presets.modal.refAsset.colChar')}</th>
+                    <th style={{ width: 120 }}>{t('presets.modal.refAsset.colAction')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -197,14 +204,16 @@ export function PresetModals({
                           {a.content_text || a.file_path}
                         </div>
                       </td>
-                      <td style={{ fontSize: 12 }}>{a.character_name || '未割当'}</td>
+                      <td style={{ fontSize: 12 }}>
+                        {a.character_name || t('presets.modal.refAsset.unassigned')}
+                      </td>
                       <td>
                         <button
                           type="button"
                           className="small primary"
                           onClick={() => onSelectRefAsset(a)}
                         >
-                          選択
+                          {t('common.select')}
                         </button>
                       </td>
                     </tr>

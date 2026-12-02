@@ -1,6 +1,7 @@
 import { useState, type MutableRefObject } from 'react';
 import { api } from '../api/client';
 import type { InspectorBuffer } from '../components/workspace/types';
+import { useI18n } from '../i18n';
 import type { Character } from '../types/api';
 import type { NotifyFn } from './useToast';
 
@@ -37,6 +38,7 @@ export function useWorkspaceActions({
   loadDialogues,
   onNotify,
 }: UseWorkspaceActionsArgs) {
+  const { t } = useI18n();
   const [showCategoryRenameModal, setShowCategoryRenameModal] = useState(false);
   const [renameCatOld, setRenameCatOld] = useState('');
   const [renameCatNew, setRenameCatNew] = useState('');
@@ -52,11 +54,18 @@ export function useWorkspaceActions({
       if (res.cancelled) return;
       const savedPath = res.saved_path;
       onNotify(
-        `台本 CSV（${formatType === 'wide' ? '横持ち A〜P互換' : '縦持ち Long'} / ${res.row_count}行）を保存しました: ${savedPath}`,
+        t('workspace.actions.csvSavedToast', {
+          format:
+            formatType === 'wide'
+              ? t('workspace.actions.csvFormatWide')
+              : t('workspace.actions.csvFormatLong'),
+          count: res.row_count,
+          path: savedPath ?? '',
+        }),
         false,
         savedPath
           ? {
-              label: 'フォルダを開く',
+              label: t('common.openFolder'),
               onClick: () => {
                 void api.openFolder(savedPath).catch((err) => {
                   onNotify(err instanceof Error ? err.message : String(err), true);
@@ -79,7 +88,7 @@ export function useWorkspaceActions({
           a.download = res.filename || `script_${formatType}.csv`;
           a.click();
           URL.revokeObjectURL(url);
-          onNotify(`台本 CSV（${res.row_count}行）をダウンロードしました。`);
+          onNotify(t('workspace.actions.csvDownloadedToast', { count: res.row_count }));
         }
       } catch (err) {
         onNotify(err instanceof Error ? err.message : String(err), true);
@@ -122,10 +131,19 @@ export function useWorkspaceActions({
       setShowCategoryRenameModal(false);
       if (nextName) {
         onNotify(
-          `カテゴリー「${res.old_category}」を「${res.new_category}」へ一括変更しました（${res.updated_count}件）。`,
+          t('workspace.actions.categoryRenamedToast', {
+            oldCategory: res.old_category,
+            newCategory: res.new_category,
+            count: res.updated_count,
+          }),
         );
       } else {
-        onNotify(`カテゴリー「${res.old_category}」を解除しました（${res.updated_count}件）。`);
+        onNotify(
+          t('workspace.actions.categoryClearedToast', {
+            oldCategory: res.old_category,
+            count: res.updated_count,
+          }),
+        );
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -141,8 +159,10 @@ export function useWorkspaceActions({
       await loadDialogues(selectedProjectId);
       setActiveDcId(created.id);
       setInspectorTab('settings');
-      const cname = characters.find((c) => c.id === characterId)?.name ?? 'キャラクター';
-      onNotify(`${cname} をこのセリフへ割り当てました。`);
+      const cname =
+        characters.find((c) => c.id === characterId)?.name ??
+        t('workspace.actions.characterFallback');
+      onNotify(t('workspace.actions.assignedCellToast', { character: cname }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
@@ -153,8 +173,12 @@ export function useWorkspaceActions({
     try {
       const res = await api.bulkAssignCharacters(selectedProjectId, dialogueIds, [characterId]);
       await loadDialogues(selectedProjectId);
-      const cname = characters.find((c) => c.id === characterId)?.name ?? 'キャラクター';
-      onNotify(`${cname} を未割当セリフ ${res.created_count} 件へ一括割当しました。`);
+      const cname =
+        characters.find((c) => c.id === characterId)?.name ??
+        t('workspace.actions.characterFallback');
+      onNotify(
+        t('workspace.actions.bulkAssignedToast', { character: cname, count: res.created_count }),
+      );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
@@ -166,11 +190,9 @@ export function useWorkspaceActions({
       const res = await api.normalizeDialogueIds(selectedProjectId, 4);
       await loadDialogues(selectedProjectId);
       if (res.updated_count > 0) {
-        onNotify(
-          `数値の台本ID ${res.updated_count} 件を 4 桁ゼロ埋め形式（0001〜）へ統一しました。`,
-        );
+        onNotify(t('workspace.actions.normalizedIdsToast', { count: res.updated_count }));
       } else {
-        onNotify('4 桁未満の数値IDはありませんでした。');
+        onNotify(t('workspace.actions.noShortNumericIdsToast'));
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -182,7 +204,7 @@ export function useWorkspaceActions({
     try {
       const res = await api.openFolder(filePath);
       if (res.fallback_to_parent) {
-        onNotify('音声ファイルが見つからなかったため、保存先フォルダを開きました。');
+        onNotify(t('workspace.actions.openFolderFallbackToast'));
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -190,7 +212,7 @@ export function useWorkspaceActions({
   };
 
   const handleDeleteAssignment = async (dcId: string) => {
-    if (!confirm('このセリフ×キャラクター割当を削除しますか？')) return;
+    if (!confirm(t('workspace.actions.deleteAssignmentConfirm'))) return;
     await api.deleteAssignment(dcId);
     if (activeDcId === dcId) setActiveDcId(null);
     await loadDialogues(selectedProjectId);

@@ -1,5 +1,6 @@
 import { Pause, Play } from 'lucide-react';
 import { api } from '../../api/client';
+import { useI18n } from '../../i18n';
 import type { QueueSummary } from '../../types/api';
 
 interface SelectionSummaryData {
@@ -21,6 +22,7 @@ export function WorkspaceStatusStrips({
   onClearSelection,
   queueSummary,
 }: WorkspaceStatusStripsProps) {
+  const { t } = useI18n();
   const activeQueueCount = (queueSummary?.queued ?? 0) + (queueSummary?.running ?? 0);
   const batchTotal = Math.max(
     1,
@@ -36,26 +38,28 @@ export function WorkspaceStatusStrips({
       {selectionSummary.total > 0 && (
         <div className="selection-summary-strip" role="status" aria-live="polite">
           <span className="badge badge-info">
-            生成対象: 合計 {selectionSummary.total} 件
+            {t('workspace.statusStrip.selectedTotal', { count: selectionSummary.total })}
           </span>
           {selectionSummary.hiddenCount > 0 && (
             <span
               className="badge badge-warn"
-              title="現在の絞り込み条件で非表示になっている選択項目が含まれます"
+              title={t('workspace.statusStrip.hiddenTooltip')}
             >
-              うち表示外 {selectionSummary.hiddenCount} 件
+              {t('workspace.statusStrip.hiddenCount', { count: selectionSummary.hiddenCount })}
             </span>
           )}
           <div className="row-wrap" style={{ gap: 4, flex: 1 }}>
             {selectionSummary.perCharacter.map((item) => (
               <span key={item.characterId} className="char-count-chip">
                 <span>{item.name}</span>
-                <strong className="mono">{item.count}件</strong>
+                <strong className="mono">
+                  {t('workspace.countItemsCompact', { count: item.count })}
+                </strong>
                 <button
                   type="button"
                   className="char-count-chip-clear"
-                  title={`${item.name} の選択を解除`}
-                  aria-label={`${item.name} の選択を解除`}
+                  title={t('workspace.statusStrip.uncheckCharacter', { character: item.name })}
+                  aria-label={t('workspace.statusStrip.uncheckCharacter', { character: item.name })}
                   onClick={() => onUncheckCharacter(item.characterId)}
                 >
                   ×
@@ -64,7 +68,7 @@ export function WorkspaceStatusStrips({
             ))}
           </div>
           <button type="button" className="small ghost" onClick={onClearSelection}>
-            選択解除
+            {t('common.deselectAll')}
           </button>
         </div>
       )}
@@ -72,7 +76,10 @@ export function WorkspaceStatusStrips({
       {activeQueueCount > 0 && queueSummary && (
         <div className="progress-strip" role="status" aria-live="polite">
           <span className="badge badge-running">
-            ▶ 生成中 {queueSummary.running} / 待機 {queueSummary.queued}
+            {t('workspace.statusStrip.queueRunning', {
+              running: queueSummary.running,
+              queued: queueSummary.queued,
+            })}
           </span>
           <div className="progress-track" aria-hidden="true">
             <div className="progress-fill" style={{ width: `${Math.max(8, progressPct)}%` }} />
@@ -89,10 +96,14 @@ export function WorkspaceStatusStrips({
               ? `${String(queueSummary.current_job.snapshot?.character_name ?? '')}: ${String(
                   queueSummary.current_job.snapshot?.resolved_tts_text ?? '',
                 )}`
-              : 'キュー処理中...'}
+              : t('workspace.statusStrip.queueProcessing')}
           </span>
           {queueSummary.estimated_remaining_sec != null && (
-            <span className="mono muted">残り約 {queueSummary.estimated_remaining_sec}s</span>
+            <span className="mono muted">
+              {t('workspace.statusStrip.etaSeconds', {
+                seconds: queueSummary.estimated_remaining_sec,
+              })}
+            </span>
           )}
           <button
             type="button"
@@ -104,11 +115,11 @@ export function WorkspaceStatusStrips({
           >
             {queueSummary.paused ? (
               <>
-                <Play size={11} /> 再開
+                <Play size={11} /> {t('workspace.statusStrip.resume')}
               </>
             ) : (
               <>
-                <Pause size={11} /> 一時停止
+                <Pause size={11} /> {t('audio.pause')}
               </>
             )}
           </button>

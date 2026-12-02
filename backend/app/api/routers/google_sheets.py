@@ -12,6 +12,7 @@ from app.api.schemas import (
     GoogleSheetsFetchRequest,
     GoogleSheetsInspectRequest,
 )
+from app.core.i18n import bi
 
 router = APIRouter()
 
@@ -31,7 +32,10 @@ def google_sheets_credentials(
         try:
             res = call_open_native_picker(
                 kind="open_json",
-                title="Google OAuth クライアント JSON (client_secret.json) を選択",
+                title=bi(
+                    "Google OAuth クライアント JSON (client_secret.json) を選択",
+                    "Select Google OAuth Client JSON (client_secret.json)",
+                ),
                 initial_dir=str(st.google_sheets.oauth_dir)
                 if st.google_sheets.oauth_dir.is_dir()
                 else str(Path.home() / "Downloads"),

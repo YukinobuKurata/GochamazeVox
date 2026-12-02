@@ -1,6 +1,8 @@
 import type { CSSProperties, Dispatch, SetStateAction } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import type { CharacterPreset, DiagnosticsResponse, DictionaryInfo } from '../../types/api';
+import { getModelPresetLabel } from '../../utils/format';
 import { PresetAssetCards, type FallbackPickerState } from './PresetAssetCards';
 
 interface PresetFormBodyProps {
@@ -26,6 +28,7 @@ export function PresetFormBody({
   onOpenRefAssetPicker,
   onOpenFallbackPicker,
 }: PresetFormBodyProps) {
+  const { locale, t, td } = useI18n();
   const defaultSpeedNum = Number(form.default_speed ?? 1.0);
   const speedSliderStyle = {
     '--attr-min': 0.6,
@@ -37,9 +40,9 @@ export function PresetFormBody({
     <div className="scroll-area">
       {/* Card 1: Name & Model */}
       <div className="card">
-        <div className="card-title">基本情報・ベースモデル</div>
+        <div className="card-title">{t('presets.form.basicCardTitle')}</div>
         <div className="form-grid">
-          <span className="form-label">プリセット名</span>
+          <span className="form-label">{t('presets.form.presetName')}</span>
           <div className="row">
             <input
               style={{ flex: 1 }}
@@ -52,11 +55,11 @@ export function PresetFormBody({
                 checked={Boolean(form.is_default)}
                 onChange={(e) => setForm((f) => ({ ...f, is_default: e.target.checked }))}
               />
-              既定
+              {t('common.default')}
             </label>
           </div>
 
-          <span className="form-label">ベースモデル</span>
+          <span className="form-label">{t('presets.form.baseModel')}</span>
           <div className="row">
             <select
               style={{ flex: 1 }}
@@ -73,7 +76,11 @@ export function PresetFormBody({
             >
               {(diagnostics?.known_models ?? []).map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.label}（{m.id} / 目安 {m.vram_estimate_gib}GiB）
+                  {t('presets.form.modelOption', {
+                    label: getModelPresetLabel(m.id, m.label, locale),
+                    id: m.id,
+                    vram: m.vram_estimate_gib,
+                  })}
                 </option>
               ))}
               {!(diagnostics?.known_models ?? []).some((m) => m.id === form.base_model) &&
@@ -85,8 +92,8 @@ export function PresetFormBody({
               value={form.model_precision ?? 'fp32'}
               onChange={(e) => setForm((f) => ({ ...f, model_precision: e.target.value }))}
             >
-              <option value="fp32">FP32（通常版推奨）</option>
-              <option value="bf16">BF16（INT8推奨）</option>
+              <option value="fp32">{t('presets.form.precisionFp32')}</option>
+              <option value="bf16">{t('presets.form.precisionBf16')}</option>
             </select>
           </div>
         </div>
@@ -105,38 +112,42 @@ export function PresetFormBody({
 
       {/* Card 3: Caption & Default Speed */}
       <div className="card">
-        <div className="card-title">声質・演技設定（基本 Caption・話速）</div>
+        <div className="card-title">{t('presets.form.voiceCardTitle')}</div>
         <div className="form-grid">
-          <span className="form-label">基本 Caption</span>
+          <span className="form-label">{t('presets.form.baseCaption')}</span>
           <div>
             <textarea
               rows={2}
               style={{ width: '100%' }}
               value={form.base_caption ?? ''}
               onChange={(e) => setForm((f) => ({ ...f, base_caption: e.target.value }))}
-              placeholder="例：明るく親しみやすい声。知的で自然な話し方。"
+              placeholder={t('presets.form.baseCaptionPlaceholder')}
             />
             <div className="emoji-strip">
-              {(diagnostics?.style_emojis ?? []).map((em) => (
-                <button
-                  key={em.emoji}
-                  type="button"
-                  className="emoji-btn"
-                  title={`${em.label}（${em.description}）`}
-                  onClick={() =>
-                    setForm((f) => ({
-                      ...f,
-                      base_caption: `${f.base_caption ?? ''}${em.emoji}`,
-                    }))
-                  }
-                >
-                  {em.emoji} {em.label}
-                </button>
-              ))}
+              {(diagnostics?.style_emojis ?? []).map((em) => {
+                const emLabel = td(`emoji.${em.emoji}.label`, em.label);
+                const emDesc = td(`emoji.${em.emoji}.desc`, em.description);
+                return (
+                  <button
+                    key={em.emoji}
+                    type="button"
+                    className="emoji-btn"
+                    title={t('presets.form.emojiTitle', { label: emLabel, desc: emDesc })}
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        base_caption: `${f.base_caption ?? ''}${em.emoji}`,
+                      }))
+                    }
+                  >
+                    {em.emoji} {emLabel}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <span className="form-label">既定の長さ制御</span>
+          <span className="form-label">{t('presets.form.durationMode')}</span>
           <div>
             <select
               value={form.duration_mode ?? 'auto'}
@@ -147,18 +158,18 @@ export function PresetFormBody({
                 }))
               }
             >
-              <option value="auto">自動（モデル推定・推奨）</option>
-              <option value="speed">生成時話速倍率 (duration_scale)</option>
-              <option value="seconds">生成時目標音声長（秒で固定）</option>
+              <option value="auto">{t('presets.form.durationModeAuto')}</option>
+              <option value="speed">{t('presets.form.durationModeSpeed')}</option>
+              <option value="seconds">{t('presets.form.durationModeSeconds')}</option>
             </select>
             <div className="muted" style={{ fontSize: 11, marginTop: 3 }}>
-              ※ 生成時の話速倍率と目標秒数は排他設定です（生成後の FFmpeg 話速加工とは別管理）。
+              {t('presets.form.durationModeNote')}
             </div>
           </div>
 
           {(form.duration_mode ?? 'auto') !== 'seconds' && (
             <>
-              <span className="form-label">既定の話速倍率</span>
+              <span className="form-label">{t('presets.form.defaultSpeed')}</span>
               <div className="row">
                 <input
                   type="range"
@@ -190,7 +201,7 @@ export function PresetFormBody({
                   }
                 />
                 <span className="muted" style={{ fontSize: 11.5 }}>
-                  （1.00 = 標準 / 1.15 = やや速い）
+                  {t('presets.form.defaultSpeedHint')}
                 </span>
               </div>
             </>
@@ -198,7 +209,7 @@ export function PresetFormBody({
 
           {form.duration_mode === 'seconds' && (
             <>
-              <span className="form-label">既定の目標音声長（秒）</span>
+              <span className="form-label">{t('presets.form.targetSeconds')}</span>
               <div className="row">
                 <input
                   type="number"
@@ -206,7 +217,7 @@ export function PresetFormBody({
                   min="0.5"
                   max="25.0"
                   style={{ width: 90 }}
-                  placeholder="例: 3.5"
+                  placeholder={t('presets.form.targetSecondsPlaceholder')}
                   value={form.target_seconds ?? ''}
                   onChange={(e) =>
                     setForm((f) => ({
@@ -216,7 +227,7 @@ export function PresetFormBody({
                   }
                 />
                 <span className="muted" style={{ fontSize: 11.5 }}>
-                  秒（極端に短い／長い指定は読み飛ばし・繰り返しの原因になります）
+                  {t('presets.form.targetSecondsHint')}
                 </span>
               </div>
             </>
@@ -226,15 +237,15 @@ export function PresetFormBody({
 
       {/* Card 3.5: Character/Preset Dictionary Assignment (Policy 2) */}
       <div className="card">
-        <div className="card-title">このプリセットで使用する読み上げ辞書（キャラ専用・分野別）</div>
+        <div className="card-title">{t('presets.form.dictCardTitle')}</div>
         <div style={{ display: 'grid', gap: 5 }}>
           <div className="muted" style={{ fontSize: 11 }}>
-            ※ 共通辞書（global）は常に有効です。チェックした辞書がこのプリセットの音声生成時に追加適用されます。
+            {t('presets.form.dictNote')}
           </div>
           {availableDictionaries.filter((d) => d.scope === 'character' || d.scope === 'domain')
             .length === 0 ? (
             <div className="muted" style={{ fontSize: 11.5 }}>
-              割当可能なキャラ専用・分野別辞書はまだありません（「読み上げ辞書」タブで作成できます）。
+              {t('presets.form.dictEmpty')}
             </div>
           ) : (
             <div className="row-wrap" style={{ gap: 8 }}>
@@ -265,7 +276,11 @@ export function PresetFormBody({
                           })
                         }
                       />
-                      {d.name} ({d.scope === 'character' ? 'キャラ専用' : '分野別'})
+                      {d.name} (
+                      {d.scope === 'character'
+                        ? t('presets.form.dictScopeCharacter')
+                        : t('presets.form.dictScopeDomain')}
+                      )
                     </label>
                   );
                 })}
@@ -277,7 +292,7 @@ export function PresetFormBody({
       {/* Card 4: Native <details> Advanced Settings */}
       <details className="studio-details">
         <summary>
-          <span>詳細設定（CFG・ステップ数・スケジュール）</span>
+          <span>{t('presets.form.advancedSummary')}</span>
           <span className="row" style={{ gap: 6 }}>
             <span className="mono muted" style={{ fontWeight: 500, fontSize: 11 }}>
               steps={Number(form.inference_params?.num_steps ?? 40)} /{' '}
@@ -371,8 +386,8 @@ export function PresetFormBody({
                 }))
               }
             >
-              <option value="linear">linear（標準）</option>
-              <option value="sway">sway（低ステップ向け）</option>
+              <option value="linear">{t('presets.form.scheduleLinear')}</option>
+              <option value="sway">{t('presets.form.scheduleSway')}</option>
             </select>
           </div>
         </div>

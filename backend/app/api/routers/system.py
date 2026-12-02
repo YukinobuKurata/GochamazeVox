@@ -35,6 +35,7 @@ from app.core.config import (
     IRODORI_STYLE_EMOJIS,
     KNOWN_MODEL_PRESETS,
 )
+from app.core.i18n import bi
 from app.core.security import (
     collect_allowed_roots,
     is_path_within_roots,
@@ -204,10 +205,16 @@ def browse_files(request: Request, body: BrowseFilesRequest) -> dict[str, Any]:
     if not is_path_within_roots(target, allowed_roots):
         raise HTTPException(
             status_code=403,
-            detail="許可されたディレクトリ外のパスは閲覧できません。設定画面で素材ディレクトリを登録してください。",
+            detail=bi(
+                "許可されたディレクトリ外のパスは閲覧できません。設定画面で素材ディレクトリを登録してください。",
+                "Cannot browse paths outside allowed directories. Register your asset folder in Settings.",
+            ),
         )
     if not target.is_dir():
-        raise HTTPException(status_code=404, detail="指定されたディレクトリが存在しません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("指定されたディレクトリが存在しません。", "Specified directory does not exist."),
+        )
 
     entries: list[dict[str, Any]] = []
     for child in sorted(target.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower())):
@@ -286,7 +293,7 @@ def save_json_dialog(request: Request, body: SaveJsonDialogRequest) -> dict[str,
     try:
         res = call_open_native_picker(
             kind="save_json",
-            title=body.title or "JSON ファイルを保存",
+            title=body.title or bi("JSON ファイルを保存", "Save JSON File"),
             initial_dir=str(default_dir),
             initial_file=safe_name,
         )
@@ -309,7 +316,7 @@ def open_json_dialog(request: Request, body: OpenJsonDialogRequest) -> dict[str,
     try:
         res = call_open_native_picker(
             kind="open_json",
-            title=body.title or "JSON ファイルを選択",
+            title=body.title or bi("JSON ファイルを選択", "Select JSON File"),
             initial_dir=str(default_dir),
         )
     except Exception as exc:
@@ -319,13 +326,28 @@ def open_json_dialog(request: Request, body: OpenJsonDialogRequest) -> dict[str,
         return {"cancelled": True, "path": None, "filename": None, "payload": None}
     src = Path(picked_paths[0]).expanduser().resolve()
     if not src.is_file():
-        raise HTTPException(status_code=404, detail="選択されたファイルが見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("選択されたファイルが見つかりません。", "Selected file not found."),
+        )
     try:
         parsed = json.loads(src.read_text(encoding="utf-8-sig"))
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"JSON の読み込みに失敗しました: {exc}") from exc
+        raise HTTPException(
+            status_code=400,
+            detail=bi(
+                f"JSON の読み込みに失敗しました: {exc}",
+                f"Failed to read JSON file: {exc}",
+            ),
+        ) from exc
     if not isinstance(parsed, dict):
-        raise HTTPException(status_code=400, detail="JSON のルートはオブジェクトである必要があります。")
+        raise HTTPException(
+            status_code=400,
+            detail=bi(
+                "JSON のルートはオブジェクトである必要があります。",
+                "JSON root must be an object.",
+            ),
+        )
     return {"cancelled": False, "path": str(src), "filename": src.name, "payload": parsed}
 
 
@@ -339,7 +361,10 @@ def open_folder(request: Request, body: OpenFolderRequest) -> dict[str, Any]:
         target == p or target == p.parent for p in st.recent_export_paths
     )
     if not is_recent_export and not is_path_within_roots(target, allowed_roots):
-        raise HTTPException(status_code=403, detail="許可されていないパスです。")
+        raise HTTPException(
+            status_code=403,
+            detail=bi("許可されていないパスです。", "Path is not within allowed directories."),
+        )
     if target.exists():
         call_reveal_in_explorer(target)
         return {"opened": str(target), "fallback_to_parent": False}
@@ -352,7 +377,10 @@ def open_folder(request: Request, body: OpenFolderRequest) -> dict[str, Any]:
             "fallback_to_parent": True,
             "missing_file": str(target),
         }
-    raise HTTPException(status_code=404, detail="ファイルまたはフォルダが存在しません。")
+    raise HTTPException(
+        status_code=404,
+        detail=bi("ファイルまたはフォルダが存在しません。", "File or folder does not exist."),
+    )
 
 
 @router.get("/files/media")
@@ -362,10 +390,22 @@ def serve_media(request: Request, path: str = Query(...)):
     allowed_roots = collect_allowed_roots(st.paths.user_data_dir, settings)
     target = Path(path).expanduser().resolve()
     if not is_path_within_roots(target, allowed_roots):
-        raise HTTPException(status_code=403, detail="許可されていないファイルパスです。")
+        raise HTTPException(
+            status_code=403,
+            detail=bi("許可されていないファイルパスです。", "File path is not allowed."),
+        )
     if not target.is_file():
-        raise HTTPException(status_code=404, detail="ファイルが見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("ファイルが見つかりません。", "File not found."),
+        )
     ext = target.suffix.lower()
     if ext not in AUDIO_EXTS and ext not in IMAGE_EXTS:
-        raise HTTPException(status_code=403, detail="音声・画像ファイルのみ配信可能です。")
+        raise HTTPException(
+            status_code=403,
+            detail=bi(
+                "音声・画像ファイルのみ配信可能です。",
+                "Only audio and image files can be served.",
+            ),
+        )
     return FileResponse(str(target))

@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
+from app.core.i18n import bi
 from app.db.database import dumps_json, loads_json, utc_now_iso
 from app.domain.config_resolver import file_fingerprint, resolve_effective_config
 from app.services.dictionary_service import (
@@ -115,15 +116,16 @@ def _fingerprint_changed(snap_fp: Any, cur_fp: Any) -> bool:
 def _compare_assets(snap: dict[str, Any], cur_snap: dict[str, Any]) -> list[dict[str, Any]]:
     """Compare reference audio / latent / SI / LoRA paths and file fingerprints."""
     diffs: list[dict[str, Any]] = []
+    none_label = bi("なし", "None")
     path_fields = (
-        ("ref_wav", "参照音声"),
+        ("ref_wav", bi("参照音声", "Reference Audio")),
         ("ref_latent", "Reference Latent"),
         ("ref_embed", "Speaker Inversion"),
-        ("lora_adapter", "LoRA アダプター"),
+        ("lora_adapter", bi("LoRA アダプター", "LoRA Adapter")),
     )
     list_fields = (
-        ("ref_wavs", "複数参照音声"),
-        ("ref_latents", "複数 Reference Latent"),
+        ("ref_wavs", bi("複数参照音声", "Multiple Reference Audio")),
+        ("ref_latents", bi("複数 Reference Latent", "Multiple Reference Latents")),
     )
 
     old_fps = snap.get("asset_fingerprints") if isinstance(snap.get("asset_fingerprints"), dict) else None
@@ -137,8 +139,8 @@ def _compare_assets(snap: dict[str, Any], cur_snap: dict[str, Any]) -> list[dict
                 {
                     "field": key,
                     "label": label,
-                    "before": old_p or "なし",
-                    "after": cur_p or "なし",
+                    "before": old_p or none_label,
+                    "after": cur_p or none_label,
                 }
             )
             continue
@@ -151,7 +153,7 @@ def _compare_assets(snap: dict[str, Any], cur_snap: dict[str, Any]) -> list[dict
                         "field": key,
                         "label": label,
                         "before": old_p,
-                        "after": f"{cur_p}（ファイル欠損）",
+                        "after": bi(f"{cur_p}（ファイル欠損）", f"{cur_p} (missing file)"),
                     }
                 )
             elif old_fp is not None and _fingerprint_changed(old_fp, cur_fp):
@@ -159,8 +161,8 @@ def _compare_assets(snap: dict[str, Any], cur_snap: dict[str, Any]) -> list[dict
                     {
                         "field": key,
                         "label": label,
-                        "before": f"{old_p}（生成時）",
-                        "after": f"{cur_p}（ファイル更新済）",
+                        "before": bi(f"{old_p}（生成時）", f"{old_p} (at generation)"),
+                        "after": bi(f"{cur_p}（ファイル更新済）", f"{cur_p} (file updated)"),
                     }
                 )
 
@@ -172,8 +174,8 @@ def _compare_assets(snap: dict[str, Any], cur_snap: dict[str, Any]) -> list[dict
                 {
                     "field": key,
                     "label": label,
-                    "before": ", ".join(old_list) or "なし",
-                    "after": ", ".join(cur_list) or "なし",
+                    "before": ", ".join(old_list) or none_label,
+                    "after": ", ".join(cur_list) or none_label,
                 }
             )
             continue
@@ -188,7 +190,7 @@ def _compare_assets(snap: dict[str, Any], cur_snap: dict[str, Any]) -> list[dict
                                 "field": key,
                                 "label": f"{label} #{idx + 1}",
                                 "before": old_list[idx],
-                                "after": f"{cur_list[idx]}（ファイル欠損）",
+                                "after": bi(f"{cur_list[idx]}（ファイル欠損）", f"{cur_list[idx]} (missing file)"),
                             }
                         )
                     elif ofp is not None and _fingerprint_changed(ofp, cfp):
@@ -196,8 +198,8 @@ def _compare_assets(snap: dict[str, Any], cur_snap: dict[str, Any]) -> list[dict
                             {
                                 "field": key,
                                 "label": f"{label} #{idx + 1}",
-                                "before": f"{old_list[idx]}（生成時）",
-                                "after": f"{cur_list[idx]}（ファイル更新済）",
+                                "before": bi(f"{old_list[idx]}（生成時）", f"{old_list[idx]} (at generation)"),
+                                "after": bi(f"{cur_list[idx]}（ファイル更新済）", f"{cur_list[idx]} (file updated)"),
                             }
                         )
     return diffs
@@ -206,16 +208,17 @@ def _compare_assets(snap: dict[str, Any], cur_snap: dict[str, Any]) -> list[dict
 def _compare_settings(snap: dict[str, Any], cur_snap: dict[str, Any]) -> list[dict[str, Any]]:
     """Compare non-text, non-asset synthesis parameters."""
     diffs: list[dict[str, Any]] = []
+    none_label = bi("なし", "None")
 
     str_checks = (
-        ("base_model", "ベースモデル", ""),
-        ("model_precision", "モデル精度", "fp32"),
-        ("speaker_mode", "話者指定方式", "no_ref"),
+        ("base_model", bi("ベースモデル", "Base Model"), ""),
+        ("model_precision", bi("モデル精度", "Model Precision"), "fp32"),
+        ("speaker_mode", bi("話者指定方式", "Speaker Mode"), "no_ref"),
         ("caption", "Caption", None),
-        ("duration_mode", "話速/音声長モード", "auto"),
-        ("cfg_guidance_mode", "CFGモード", "independent"),
-        ("t_schedule_mode", "Tスケジュール", "linear"),
-        ("speaker_uncond_mode", "話者非条件モード", "mask"),
+        ("duration_mode", bi("話速/音声長モード", "Duration Mode"), "auto"),
+        ("cfg_guidance_mode", bi("CFGモード", "CFG Mode"), "independent"),
+        ("t_schedule_mode", bi("Tスケジュール", "T Schedule"), "linear"),
+        ("speaker_uncond_mode", bi("話者非条件モード", "Speaker Uncond Mode"), "mask"),
     )
     for key, label, default in str_checks:
         if key not in snap and key not in {"base_model", "speaker_mode", "caption", "duration_mode"}:
@@ -227,8 +230,8 @@ def _compare_settings(snap: dict[str, Any], cur_snap: dict[str, Any]) -> list[di
                 {
                     "field": key,
                     "label": label,
-                    "before": old_val or "なし",
-                    "after": cur_val or "なし",
+                    "before": old_val or none_label,
+                    "after": cur_val or none_label,
                 }
             )
 
@@ -240,9 +243,9 @@ def _compare_settings(snap: dict[str, Any], cur_snap: dict[str, Any]) -> list[di
             diffs.append(
                 {
                     "field": "seconds",
-                    "label": "目標音声長（秒）",
-                    "before": f"{snap.get('seconds')}s" if snap.get("seconds") is not None else "なし",
-                    "after": f"{cur_snap.get('seconds')}s" if cur_snap.get("seconds") is not None else "なし",
+                    "label": bi("目標音声長（秒）", "Target Duration (s)"),
+                    "before": f"{snap.get('seconds')}s" if snap.get("seconds") is not None else none_label,
+                    "after": f"{cur_snap.get('seconds')}s" if cur_snap.get("seconds") is not None else none_label,
                 }
             )
     if _float_differs(snap.get("duration_scale", 1.0), cur_snap.get("duration_scale", 1.0)):
@@ -251,18 +254,18 @@ def _compare_settings(snap: dict[str, Any], cur_snap: dict[str, Any]) -> list[di
         diffs.append(
             {
                 "field": "speed",
-                "label": "生成時話速倍率",
+                "label": bi("生成時話速倍率", "Generation Speed"),
                 "before": f"{float(old_spd):.2f}x" if old_spd is not None else f"scale {snap.get('duration_scale')}",
                 "after": f"{float(cur_spd):.2f}x" if cur_spd is not None else f"scale {cur_snap.get('duration_scale')}",
             }
         )
 
     num_checks = (
-        ("num_steps", "ステップ数"),
+        ("num_steps", bi("ステップ数", "Steps")),
         ("cfg_scale_text", "CFG Text"),
         ("cfg_scale_caption", "CFG Caption"),
         ("cfg_scale_speaker", "CFG Speaker"),
-        ("sway_coeff", "Sway係数"),
+        ("sway_coeff", bi("Sway係数", "Sway Coeff")),
     )
     for key, label in num_checks:
         if key not in snap:
@@ -281,7 +284,7 @@ def _compare_settings(snap: dict[str, Any], cur_snap: dict[str, Any]) -> list[di
         diffs.append(
             {
                 "field": "trim_tail",
-                "label": "末尾トリム",
+                "label": bi("末尾トリム", "Trim Tail"),
                 "before": str(bool(snap.get("trim_tail"))),
                 "after": str(bool(cur_snap.get("trim_tail"))),
             }
@@ -692,9 +695,9 @@ def scan_staleness(
                             entry_id=f"override:{ov['id']}",
                             dictionary_id=f"override:{ttype}",
                             dictionary_name=(
-                                "このセリフ×キャラ固有上書き"
+                                bi("このセリフ×キャラ固有上書き", "Line × Character Override")
                                 if ttype == "dialogue_character"
-                                else "このセリフ共通上書き"
+                                else bi("このセリフ共通上書き", "Line Common Override")
                             ),
                             dictionary_version=1,
                             surface=ov["surface"],
@@ -754,7 +757,7 @@ def scan_staleness(
                         {
                             "flag": FLAG_SCRIPT_CHANGED,
                             "field": "resolved_tts_text",
-                            "label": "読み上げテキスト（台本変更）",
+                            "label": bi("読み上げテキスト（台本変更）", "TTS Reading Text (Script Changed)"),
                             "before": before_resolved,
                             "after": after_resolved,
                         }
@@ -774,7 +777,7 @@ def scan_staleness(
                         {
                             "flag": FLAG_DICTIONARY_CHANGED,
                             "field": "resolved_tts_text",
-                            "label": "読み上げテキスト（辞書変更）",
+                            "label": bi("読み上げテキスト（辞書変更）", "TTS Reading Text (Dictionary Changed)"),
                             "before": before_resolved,
                             "after": after_resolved,
                         }
@@ -803,8 +806,8 @@ def scan_staleness(
                         {
                             "flag": FLAG_POST_PROCESS_CHANGED,
                             "field": "post_speed",
-                            "label": "後処理話速（再加工推奨）",
-                            "before": f"{float(v_spd):.2f}x" if v_spd is not None else "元音声(1.00x)",
+                            "label": bi("後処理話速（再加工推奨）", "Post-Processing Speed (Reprocess Recommended)"),
+                            "before": f"{float(v_spd):.2f}x" if v_spd is not None else bi("元音声(1.00x)", "Original (1.00x)"),
                             "after": f"{float(dc_post_speed):.2f}x",
                         }
                     )
@@ -814,8 +817,8 @@ def scan_staleness(
                     {
                         "flag": FLAG_POST_PROCESS_CHANGED,
                         "field": "post_speed",
-                        "label": "後処理話速（再加工推奨）",
-                        "before": "元音声 (1.00x)",
+                        "label": bi("後処理話速（再加工推奨）", "Post-Processing Speed (Reprocess Recommended)"),
+                        "before": bi("元音声 (1.00x)", "Original (1.00x)"),
                         "after": f"{float(dc_post_speed):.2f}x",
                     }
                 )

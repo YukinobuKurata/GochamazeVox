@@ -12,6 +12,7 @@ from app.api.schemas import (
     ProjectImportRequest,
     ProjectUpdate,
 )
+from app.core.i18n import bi
 from app.core.security import is_path_within_roots
 from app.services.shortcut_service import ensure_projects_export_shortcut
 from app.services.staleness_service import scan_staleness
@@ -48,10 +49,16 @@ def get_project(request: Request, project_id: str) -> dict[str, Any]:
 def update_project(request: Request, project_id: str, body: ProjectUpdate) -> dict[str, Any]:
     patch = body.model_dump(exclude_unset=True)
     if "name" in patch and (patch["name"] is None or not str(patch["name"]).strip()):
-        raise HTTPException(status_code=400, detail="プロジェクト名を入力してください。")
+        raise HTTPException(
+            status_code=400,
+            detail=bi("プロジェクト名を入力してください。", "Enter a project name."),
+        )
     proj = studio_ctx(request).repo.update_project(project_id, patch)
     if not proj:
-        raise HTTPException(status_code=404, detail="プロジェクトが見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("プロジェクトが見つかりません。", "Project not found."),
+        )
     if "default_settings" in patch:
         scan_staleness(studio_ctx(request).repo, project_id=project_id, sync_flags=True)
     return proj
@@ -60,7 +67,10 @@ def update_project(request: Request, project_id: str, body: ProjectUpdate) -> di
 @router.delete("/projects/{project_id}")
 def delete_project(request: Request, project_id: str) -> dict[str, Any]:
     if not studio_ctx(request).repo.delete_project(project_id):
-        raise HTTPException(status_code=404, detail="プロジェクトが見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("プロジェクトが見つかりません。", "Project not found."),
+        )
     return {"deleted": True}
 
 
@@ -68,7 +78,10 @@ def delete_project(request: Request, project_id: str) -> dict[str, Any]:
 def export_project(request: Request, project_id: str) -> dict[str, Any]:
     exported = studio_ctx(request).repo.export_project(project_id)
     if not exported:
-        raise HTTPException(status_code=404, detail="プロジェクトが見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("プロジェクトが見つかりません。", "Project not found."),
+        )
     return exported
 
 
@@ -79,7 +92,10 @@ def open_project_output_folder(request: Request, project_id: str) -> dict[str, A
     takes_root = st.paths.takes_dir.resolve()
     target = (takes_root / project_id).resolve()
     if not is_path_within_roots(target, [takes_root]):
-        raise HTTPException(status_code=403, detail="許可されていない出力パスです。")
+        raise HTTPException(
+            status_code=403,
+            detail=bi("許可されていない出力パスです。", "Output path is not allowed."),
+        )
     created = False
     if not target.exists():
         target.mkdir(parents=True, exist_ok=True)
@@ -96,10 +112,16 @@ def duplicate_project(
 ) -> dict[str, Any]:
     name_override = body.name if body else None
     if name_override is not None and not name_override.strip():
-        raise HTTPException(status_code=400, detail="プロジェクト名を入力してください。")
+        raise HTTPException(
+            status_code=400,
+            detail=bi("プロジェクト名を入力してください。", "Enter a project name."),
+        )
     duplicated = studio_ctx(request).repo.duplicate_project(
         project_id, name_override=name_override
     )
     if not duplicated:
-        raise HTTPException(status_code=404, detail="プロジェクトが見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("プロジェクトが見つかりません。", "Project not found."),
+        )
     return duplicated

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from app.core.i18n import bi
 from app.db.database import dumps_json
 from app.domain.lora_compat import (
     ERROR_CODE_LORA_MISMATCH,
@@ -263,10 +264,13 @@ def resolve_effective_config(
     )
     if dict_res.conflicts:
         warnings.append(
-            f"辞書に同一優先度の読み競合が {len(dict_res.conflicts)} 件あります。"
+            bi(
+                f"辞書に同一優先度の読み競合が {len(dict_res.conflicts)} 件あります。",
+                f"{len(dict_res.conflicts)} same-priority dictionary reading conflict(s) detected.",
+            )
         )
     if not dict_res.resolved_text.strip():
-        errors.append("読み上げ用テキストが空です。")
+        errors.append(bi("読み上げ用テキストが空です。", "TTS reading text is empty."))
 
     # 2. Model & precision
     base_model, provenance["base_model"] = _pick_first_not_none(
@@ -285,7 +289,12 @@ def resolve_effective_config(
     # 3. Speaker mode (strict mutual exclusion)
     speaker_mode = str(job.get("speaker_mode") or preset.get("speaker_mode") or "no_ref")
     if speaker_mode not in VALID_SPEAKER_MODES:
-        errors.append(f"未対応の話者指定方式です: {speaker_mode}")
+        errors.append(
+            bi(
+                f"未対応の話者指定方式です: {speaker_mode}",
+                f"Unsupported speaker mode: {speaker_mode}",
+            )
+        )
         speaker_mode = "no_ref"
     provenance["speaker_mode"] = "job_override" if job.get("speaker_mode") else "preset"
 
@@ -302,43 +311,98 @@ def resolve_effective_config(
         no_ref = True
     elif speaker_mode == "ref_wav":
         if not preset_ref_wavs:
-            errors.append("話者指定方式が「参照音声」ですが、参照音声ファイルが指定されていません。")
+            errors.append(
+                bi(
+                    "話者指定方式が「参照音声」ですが、参照音声ファイルが指定されていません。",
+                    'Speaker mode is "Reference Audio", but no reference audio file is configured.',
+                )
+            )
         else:
             ref_wav = preset_ref_wavs[0]
             if not Path(ref_wav).is_file():
-                errors.append(f"参照音声ファイルが見つかりません: {ref_wav}")
+                errors.append(
+                    bi(
+                        f"参照音声ファイルが見つかりません: {ref_wav}",
+                        f"Reference audio file not found: {ref_wav}",
+                    )
+                )
     elif speaker_mode == "ref_wavs":
         if not preset_ref_wavs:
-            errors.append("話者指定方式が「複数参照音声」ですが、ファイルが指定されていません。")
+            errors.append(
+                bi(
+                    "話者指定方式が「複数参照音声」ですが、ファイルが指定されていません。",
+                    'Speaker mode is "Multiple Reference Audio", but no files are configured.',
+                )
+            )
         else:
             ref_wavs = preset_ref_wavs
             for p in ref_wavs:
                 if not Path(p).is_file():
-                    errors.append(f"参照音声ファイルが見つかりません: {p}")
+                    errors.append(
+                        bi(
+                            f"参照音声ファイルが見つかりません: {p}",
+                            f"Reference audio file not found: {p}",
+                        )
+                    )
     elif speaker_mode == "ref_latent":
         if not preset_ref_latents:
-            errors.append("話者指定方式が「Reference Latent」ですが、ファイルが指定されていません。")
+            errors.append(
+                bi(
+                    "話者指定方式が「Reference Latent」ですが、ファイルが指定されていません。",
+                    'Speaker mode is "Reference Latent", but no file is configured.',
+                )
+            )
         else:
             ref_latent = preset_ref_latents[0]
             if not Path(ref_latent).is_file():
-                errors.append(f"Reference Latent ファイルが見つかりません: {ref_latent}")
+                errors.append(
+                    bi(
+                        f"Reference Latent ファイルが見つかりません: {ref_latent}",
+                        f"Reference Latent file not found: {ref_latent}",
+                    )
+                )
     elif speaker_mode == "ref_latents":
         if not preset_ref_latents:
-            errors.append("話者指定方式が「複数 Reference Latent」ですが、ファイルが指定されていません。")
+            errors.append(
+                bi(
+                    "話者指定方式が「複数 Reference Latent」ですが、ファイルが指定されていません。",
+                    'Speaker mode is "Multiple Reference Latents", but no files are configured.',
+                )
+            )
         else:
             ref_latents = preset_ref_latents
             for p in ref_latents:
                 if not Path(p).is_file():
-                    errors.append(f"Reference Latent ファイルが見つかりません: {p}")
+                    errors.append(
+                        bi(
+                            f"Reference Latent ファイルが見つかりません: {p}",
+                            f"Reference Latent file not found: {p}",
+                        )
+                    )
     elif speaker_mode == "ref_embed":
         if not preset_si:
-            errors.append("話者指定方式が「Speaker Inversion」ですが、.speaker.safetensors が指定されていません。")
+            errors.append(
+                bi(
+                    "話者指定方式が「Speaker Inversion」ですが、.speaker.safetensors が指定されていません。",
+                    'Speaker mode is "Speaker Inversion", but no .speaker.safetensors file is configured.',
+                )
+            )
         else:
             ref_embed = str(preset_si)
             if not Path(ref_embed).is_file():
-                errors.append(f"Speaker Inversion ファイルが見つかりません: {ref_embed}")
+                errors.append(
+                    bi(
+                        f"Speaker Inversion ファイルが見つかりません: {ref_embed}",
+                        f"Speaker Inversion file not found: {ref_embed}",
+                    )
+                )
             elif not ref_embed.lower().endswith(".speaker.safetensors"):
-                warnings.append("Speaker Inversion ファイルの拡張子が .speaker.safetensors ではありません。")
+                warnings.append(
+                    bi(
+                        "Speaker Inversion ファイルの拡張子が .speaker.safetensors ではありません。",
+                        "Speaker Inversion file does not have the .speaker.safetensors extension.",
+                    )
+                )
             else:
                 si_compat = check_speaker_inversion_model_compat(
                     base_model=str(base_model), si_path=ref_embed
@@ -371,9 +435,19 @@ def resolve_effective_config(
         if lora_adapter:
             lora_dir = Path(lora_adapter)
             if not lora_dir.is_dir():
-                errors.append(f"LoRA アダプターディレクトリが見つかりません: {lora_adapter}")
+                errors.append(
+                    bi(
+                        f"LoRA アダプターディレクトリが見つかりません: {lora_adapter}",
+                        f"LoRA adapter directory not found: {lora_adapter}",
+                    )
+                )
             elif not (lora_dir / "adapter_config.json").is_file():
-                errors.append(f"LoRA ディレクトリ内に adapter_config.json が見つかりません: {lora_adapter}")
+                errors.append(
+                    bi(
+                        f"LoRA ディレクトリ内に adapter_config.json が見つかりません: {lora_adapter}",
+                        f"adapter_config.json not found in LoRA directory: {lora_adapter}",
+                    )
+                )
             else:
                 compat = check_lora_model_compat(base_model=str(base_model), lora_path=lora_adapter)
                 if compat.error:
@@ -417,10 +491,20 @@ def resolve_effective_config(
     )
     speed = float(speed_val)
     if speed <= 0:
-        errors.append("話速倍率は 0 より大きい数値で指定してください。")
+        errors.append(
+            bi(
+                "話速倍率は 0 より大きい数値で指定してください。",
+                "Speaking speed multiplier must be greater than 0.",
+            )
+        )
         speed = 1.0
     elif speed < 0.5 or speed > 2.0:
-        warnings.append(f"話速倍率 {speed:.2f}x は極端な値のため、読み飛ばしや途切れが発生する可能性があります。")
+        warnings.append(
+            bi(
+                f"話速倍率 {speed:.2f}x は極端な値のため、読み飛ばしや途切れが発生する可能性があります。",
+                f"Speaking speed {speed:.2f}x is extreme and may cause skipped words or audio cutoffs.",
+            )
+        )
 
     target_sec_val, provenance["target_seconds"] = _pick_first_not_none(
         (job.get("target_seconds"), "job_override"),
@@ -437,12 +521,20 @@ def resolve_effective_config(
     duration_scale = 1.0
     if effective_duration_mode == "seconds":
         if target_sec_val is None or float(target_sec_val) <= 0:
-            errors.append("目標音声長モードですが、有効な秒数が指定されていません。")
+            errors.append(
+                bi(
+                    "目標音声長モードですが、有効な秒数が指定されていません。",
+                    "Target Duration mode is active, but no valid duration in seconds is set.",
+                )
+            )
         else:
             seconds = float(target_sec_val)
             if seconds < 0.5 or seconds > 25.0:
                 warnings.append(
-                    f"目標音声長 {seconds:.2f}秒 は極端な値のため、読み飛ばし・途中切れ・繰り返しが発生する可能性があります。"
+                    bi(
+                        f"目標音声長 {seconds:.2f}秒 は極端な値のため、読み飛ばし・途中切れ・繰り返しが発生する可能性があります。",
+                        f"Target duration {seconds:.2f}s is extreme and may cause skipped words, truncation, or repetition.",
+                    )
                 )
             else:
                 spoken_chars = count_spoken_characters(dict_res.resolved_text)
@@ -450,11 +542,17 @@ def resolve_effective_config(
                     chars_per_sec = spoken_chars / seconds
                     if chars_per_sec > 14.0:
                         warnings.append(
-                            f"目標音声長 {seconds:.2f}秒 はテキスト量（約{spoken_chars}文字 / {chars_per_sec:.1f}文字/秒）に対して極端に短いため、読み飛ばしや途中切れが発生する可能性があります。"
+                            bi(
+                                f"目標音声長 {seconds:.2f}秒 はテキスト量（約{spoken_chars}文字 / {chars_per_sec:.1f}文字/秒）に対して極端に短いため、読み飛ばしや途中切れが発生する可能性があります。",
+                                f"Target duration {seconds:.2f}s is very short for the text (~{spoken_chars} chars / {chars_per_sec:.1f} chars/s) and may cause skipped words or cutoffs.",
+                            )
                         )
                     elif spoken_chars >= 3 and chars_per_sec < 1.8:
                         warnings.append(
-                            f"目標音声長 {seconds:.2f}秒 はテキスト量（約{spoken_chars}文字 / {chars_per_sec:.1f}文字/秒）に対して長すぎるため、発話の繰り返しや余計な発話・長い無音が発生する可能性があります。"
+                            bi(
+                                f"目標音声長 {seconds:.2f}秒 はテキスト量（約{spoken_chars}文字 / {chars_per_sec:.1f}文字/秒）に対して長すぎるため、発話の繰り返しや余計な発話・長い無音が発生する可能性があります。",
+                                f"Target duration {seconds:.2f}s is very long for the text (~{spoken_chars} chars / {chars_per_sec:.1f} chars/s) and may cause repeated words, extra speech, or long silence.",
+                            )
                         )
     elif effective_duration_mode == "speed":
         duration_scale = round(1.0 / speed, 6)
@@ -496,7 +594,12 @@ def resolve_effective_config(
     speaker_uncond_mode = str(_inf("speaker_uncond_mode", "mask"))
 
     if num_steps < 1 or num_steps > 200:
-        errors.append(f"num_steps は 1〜200 の範囲で指定してください（現在: {num_steps}）。")
+        errors.append(
+            bi(
+                f"num_steps は 1〜200 の範囲で指定してください（現在: {num_steps}）。",
+                f"num_steps must be between 1 and 200 (got {num_steps}).",
+            )
+        )
 
     # 9. Compute normalized effective generation hash (for staleness detection)
     hash_payload = {

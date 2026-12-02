@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { api } from '../../api/client';
+import { useI18n } from '../../i18n';
 import type { BulkEditPayload, Character } from '../../types/api';
 import { ModalDialog } from './ModalDialog';
 
@@ -25,6 +26,7 @@ export function BulkEditModal({
   onApplied,
   onNotify,
 }: BulkEditModalProps) {
+  const { t } = useI18n();
   const [applyPreset, setApplyPreset] = useState(false);
   const [presetId, setPresetId] = useState('');
 
@@ -158,10 +160,14 @@ export function BulkEditModal({
       await onApplied();
       const staleNote =
         res.staleness_summary && res.staleness_summary.stale_count > 0
-          ? `（不整合検知 ${res.staleness_summary.stale_count}件）`
+          ? t('modal.bulkEdit.staleNote', { count: res.staleness_summary.stale_count })
           : '';
       onNotify(
-        `一括編集を適用しました（割当 ${res.updated_assignment_count}件 / セリフ ${res.updated_dialogue_count}件更新）${staleNote}`,
+        t('modal.bulkEdit.appliedNotify', {
+          assignments: res.updated_assignment_count,
+          dialogues: res.updated_dialogue_count,
+          staleNote,
+        }),
       );
       onClose();
     } catch (err) {
@@ -174,13 +180,13 @@ export function BulkEditModal({
   return (
     <ModalDialog
       open={open}
-      title={`選択中のセリフを一括編集（${selectedDcIds.length}件）`}
+      title={t('modal.bulkEdit.title', { count: selectedDcIds.length })}
       onClose={onClose}
       maxWidth={660}
       footer={
         <>
           <button type="button" onClick={onClose} disabled={saving}>
-            キャンセル
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -188,14 +194,17 @@ export function BulkEditModal({
             disabled={saving || !hasAnyChange || selectedDcIds.length === 0}
             onClick={() => void handleSubmit()}
           >
-            <Pencil size={13} /> {saving ? '適用中…' : `${selectedDcIds.length}件へ一括適用`}
+            <Pencil size={13} />{' '}
+            {saving
+              ? t('modal.bulkEdit.applying')
+              : t('modal.bulkEdit.applyBtn', { count: selectedDcIds.length })}
           </button>
         </>
       }
     >
       <div className="col" style={{ gap: 10 }}>
         <div className="card-subtle" style={{ padding: '8px 10px', fontSize: 12 }}>
-          チェックを入れた項目だけを単一トランザクションで部分更新します。チェックを外した項目は既存の値がそのまま保持されます。
+          {t('modal.bulkEdit.hint')}
         </div>
 
         <div className="form-grid" style={{ gap: 8 }}>
@@ -206,14 +215,14 @@ export function BulkEditModal({
               checked={applyPreset}
               onChange={(e) => setApplyPreset(e.target.checked)}
             />
-            <span className="form-label">プリセット</span>
+            <span className="form-label">{t('modal.bulkEdit.presetLabel')}</span>
           </label>
           <select
             disabled={!applyPreset}
             value={presetId}
             onChange={(e) => setPresetId(e.target.value)}
           >
-            <option value="">（キャラクター既定プリセットを継承）</option>
+            <option value="">{t('modal.bulkEdit.inheritCharacterPreset')}</option>
             {characters.flatMap((c) =>
               c.presets.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -230,7 +239,7 @@ export function BulkEditModal({
               checked={applyCaptionMode}
               onChange={(e) => setApplyCaptionMode(e.target.checked)}
             />
-            <span className="form-label">Caption モード</span>
+            <span className="form-label">{t('modal.bulkEdit.captionModeLabel')}</span>
           </label>
           <select
             disabled={!applyCaptionMode}
@@ -239,33 +248,33 @@ export function BulkEditModal({
               setCaptionMode(e.target.value as NonNullable<BulkEditPayload['caption_mode']>)
             }
           >
-            <option value="preset_only">プリセットのみ</option>
-            <option value="preset_plus_dialogue">プリセット + セリフ共通</option>
-            <option value="preset_plus_character_line">プリセット + 行個別</option>
-            <option value="override">行個別で上書き</option>
-            <option value="none">Caption なし</option>
+            <option value="preset_only">{t('modal.bulkEdit.captionModePresetOnly')}</option>
+            <option value="preset_plus_dialogue">{t('modal.bulkEdit.captionModePresetDialogue')}</option>
+            <option value="preset_plus_character_line">{t('modal.bulkEdit.captionModePresetLine')}</option>
+            <option value="override">{t('modal.bulkEdit.captionModeOverride')}</option>
+            <option value="none">{t('modal.bulkEdit.captionModeNone')}</option>
           </select>
 
           {/* Caption Edit */}
-          <span className="form-label">Caption 本文</span>
+          <span className="form-label">{t('modal.bulkEdit.captionTextLabel')}</span>
           <div className="row" style={{ gap: 6 }}>
             <select
-              aria-label="Caption編集方法"
+              aria-label={t('modal.bulkEdit.captionActionAria')}
               value={captionAction}
               onChange={(e) =>
                 setCaptionAction(e.target.value as 'none' | 'replace' | 'append' | 'clear')
               }
             >
-              <option value="none">変更しない</option>
-              <option value="replace">上書き</option>
-              <option value="append">末尾に追記</option>
-              <option value="clear">クリア</option>
+              <option value="none">{t('modal.bulkEdit.actionNone')}</option>
+              <option value="replace">{t('modal.bulkEdit.actionReplace')}</option>
+              <option value="append">{t('modal.bulkEdit.actionAppend')}</option>
+              <option value="clear">{t('common.clear')}</option>
             </select>
             {(captionAction === 'replace' || captionAction === 'append') && (
               <input
                 type="text"
                 style={{ flex: 1 }}
-                placeholder="例: 明るく丁寧に"
+                placeholder={t('modal.bulkEdit.captionPlaceholder')}
                 value={captionValue}
                 onChange={(e) => setCaptionValue(e.target.value)}
               />
@@ -279,17 +288,17 @@ export function BulkEditModal({
               checked={applyDurationMode}
               onChange={(e) => setApplyDurationMode(e.target.checked)}
             />
-            <span className="form-label">長さ制御モード</span>
+            <span className="form-label">{t('modal.bulkEdit.durationModeLabel')}</span>
           </label>
           <select
             disabled={!applyDurationMode}
             value={durationMode}
             onChange={(e) => setDurationMode(e.target.value)}
           >
-            <option value="">（プリセット継承）</option>
-            <option value="auto">自動</option>
-            <option value="speed">話速倍率 (speed)</option>
-            <option value="seconds">目標音声長 (seconds)</option>
+            <option value="">{t('modal.bulkEdit.inheritPreset')}</option>
+            <option value="auto">{t('common.auto')}</option>
+            <option value="speed">{t('modal.bulkEdit.durationModeSpeed')}</option>
+            <option value="seconds">{t('modal.bulkEdit.durationModeSeconds')}</option>
           </select>
 
           {/* Speed */}
@@ -299,7 +308,7 @@ export function BulkEditModal({
               checked={applySpeed}
               onChange={(e) => setApplySpeed(e.target.checked)}
             />
-            <span className="form-label">話速倍率 (空で継承)</span>
+            <span className="form-label">{t('modal.bulkEdit.speedLabel')}</span>
           </label>
           <input
             type="number"
@@ -309,7 +318,7 @@ export function BulkEditModal({
             disabled={!applySpeed}
             value={speedInput}
             onChange={(e) => setSpeedInput(e.target.value)}
-            placeholder="例: 1.15（空欄で継承）"
+            placeholder={t('modal.bulkEdit.speedPlaceholder')}
           />
 
           {/* Target Seconds */}
@@ -319,7 +328,7 @@ export function BulkEditModal({
               checked={applyTargetSec}
               onChange={(e) => setApplyTargetSec(e.target.checked)}
             />
-            <span className="form-label">目標秒数 (空で継承)</span>
+            <span className="form-label">{t('modal.bulkEdit.targetSecLabel')}</span>
           </label>
           <input
             type="number"
@@ -329,7 +338,7 @@ export function BulkEditModal({
             disabled={!applyTargetSec}
             value={targetSecInput}
             onChange={(e) => setTargetSecInput(e.target.value)}
-            placeholder="例: 3.5（空欄で継承）"
+            placeholder={t('modal.bulkEdit.targetSecPlaceholder')}
           />
 
           {/* Dictionary Enabled */}
@@ -339,15 +348,15 @@ export function BulkEditModal({
               checked={applyDict}
               onChange={(e) => setApplyDict(e.target.checked)}
             />
-            <span className="form-label">読み上げ辞書</span>
+            <span className="form-label">{t('modal.bulkEdit.dictLabel')}</span>
           </label>
           <select
             disabled={!applyDict}
             value={dictEnabled ? 'on' : 'off'}
             onChange={(e) => setDictEnabled(e.target.value === 'on')}
           >
-            <option value="on">適用する (ON)</option>
-            <option value="off">適用しない (OFF)</option>
+            <option value="on">{t('modal.bulkEdit.dictOn')}</option>
+            <option value="off">{t('modal.bulkEdit.dictOff')}</option>
           </select>
 
           {/* Enabled */}
@@ -357,15 +366,15 @@ export function BulkEditModal({
               checked={applyEnabled}
               onChange={(e) => setApplyEnabled(e.target.checked)}
             />
-            <span className="form-label">有効 / 無効</span>
+            <span className="form-label">{t('modal.bulkEdit.enabledLabel')}</span>
           </label>
           <select
             disabled={!applyEnabled}
             value={enabledVal ? 'on' : 'off'}
             onChange={(e) => setEnabledVal(e.target.value === 'on')}
           >
-            <option value="on">有効</option>
-            <option value="off">無効</option>
+            <option value="on">{t('common.enabled')}</option>
+            <option value="off">{t('common.disabled')}</option>
           </select>
 
           {/* Category (Dialogue level) */}
@@ -375,7 +384,7 @@ export function BulkEditModal({
               checked={applyCategory}
               onChange={(e) => setApplyCategory(e.target.checked)}
             />
-            <span className="form-label">カテゴリー</span>
+            <span className="form-label">{t('modal.bulkEdit.categoryLabel')}</span>
           </label>
           <div>
             <input
@@ -384,7 +393,7 @@ export function BulkEditModal({
               disabled={!applyCategory}
               value={categoryVal}
               onChange={(e) => setCategoryVal(e.target.value)}
-              placeholder="空欄でカテゴリー解除"
+              placeholder={t('modal.bulkEdit.categoryPlaceholder')}
               style={{ width: '100%' }}
             />
             <datalist id="bulk-edit-categories">
@@ -401,36 +410,36 @@ export function BulkEditModal({
               checked={applySceneId}
               onChange={(e) => setApplySceneId(e.target.checked)}
             />
-            <span className="form-label">シーン ID</span>
+            <span className="form-label">{t('modal.bulkEdit.sceneIdLabel')}</span>
           </label>
           <input
             type="text"
             disabled={!applySceneId}
             value={sceneIdVal}
             onChange={(e) => setSceneIdVal(e.target.value)}
-            placeholder="例: S01"
+            placeholder={t('modal.bulkEdit.sceneIdPlaceholder')}
           />
 
           {/* Tags */}
-          <span className="form-label">タグ</span>
+          <span className="form-label">{t('modal.bulkEdit.tagsLabel')}</span>
           <div className="row" style={{ gap: 6 }}>
             <select
-              aria-label="タグ編集方法"
+              aria-label={t('modal.bulkEdit.tagsActionAria')}
               value={tagsAction}
               onChange={(e) =>
                 setTagsAction(e.target.value as 'none' | 'add' | 'replace' | 'remove')
               }
             >
-              <option value="none">変更しない</option>
-              <option value="add">追加</option>
-              <option value="replace">置換</option>
-              <option value="remove">削除</option>
+              <option value="none">{t('modal.bulkEdit.actionNone')}</option>
+              <option value="add">{t('common.add')}</option>
+              <option value="replace">{t('modal.bulkEdit.tagsReplace')}</option>
+              <option value="remove">{t('common.delete')}</option>
             </select>
             {tagsAction !== 'none' && (
               <input
                 type="text"
                 style={{ flex: 1 }}
-                placeholder="カンマ区切り（例: 冒頭, 重要）"
+                placeholder={t('modal.bulkEdit.tagsPlaceholder')}
                 value={tagsInput}
                 onChange={(e) => setTagsInput(e.target.value)}
               />

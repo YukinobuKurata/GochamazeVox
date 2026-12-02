@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowUp, FileAudio, FileCode, Folder, Image as ImageIcon } from 'lucide-react';
 import { api } from '../api/client';
+import { useI18n } from '../i18n';
 import { ModalDialog } from './ui/ModalDialog';
 
 interface FilePickerModalProps {
@@ -18,6 +19,7 @@ export function FilePickerModal({
   onSelect,
   onClose,
 }: FilePickerModalProps) {
+  const { t } = useI18n();
   const [directory, setDirectory] = useState<string | null>(initialDir ?? null);
   const [parent, setParent] = useState<string | null>(null);
   const [entries, setEntries] = useState<
@@ -49,15 +51,15 @@ export function FilePickerModal({
     <ModalDialog open title={title} onClose={onClose} maxWidth={700}>
       <div className="row-wrap" style={{ marginBottom: 10 }}>
         <button type="button" className="small" onClick={() => void loadDir(null)}>
-          許可ルート一覧
+          {t('filePicker.allowedRoots')}
         </button>
         {parent && (
           <button type="button" className="small" onClick={() => void loadDir(parent)}>
-            <ArrowUp size={13} /> 上のフォルダ
+            <ArrowUp size={13} /> {t('filePicker.parentFolder')}
           </button>
         )}
         <span className="mono muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {directory ?? '許可ディレクトリを選択'}
+          {directory ?? t('filePicker.selectRootPlaceholder')}
         </span>
       </div>
 
@@ -69,11 +71,11 @@ export function FilePickerModal({
 
       {loading ? (
         <div className="muted" style={{ padding: 12 }}>
-          読み込み中...
+          {t('common.loading')}
         </div>
       ) : entries.length === 0 ? (
         <div className="muted" style={{ padding: 12 }}>
-          該当するファイル・フォルダがありません。
+          {t('filePicker.empty')}
         </div>
       ) : (
         <table className="data-table">
@@ -113,7 +115,7 @@ export function FilePickerModal({
                       className="small primary"
                       onClick={() => onSelect(item.path)}
                     >
-                      このLoRAを選択
+                      {t('filePicker.selectLora')}
                     </button>
                   ) : !item.is_dir ? (
                     <button
@@ -121,7 +123,7 @@ export function FilePickerModal({
                       className="small primary"
                       onClick={() => onSelect(item.path)}
                     >
-                      選択
+                      {t('common.select')}
                     </button>
                   ) : (
                     <button
@@ -129,7 +131,7 @@ export function FilePickerModal({
                       className="small"
                       onClick={() => void loadDir(item.path)}
                     >
-                      開く
+                      {t('filePicker.open')}
                     </button>
                   )}
                 </td>

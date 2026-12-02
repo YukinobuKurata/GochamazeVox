@@ -1,4 +1,5 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import type { ResolvedTheme, ThemePreference } from '../../utils/theme';
 
 interface QuickThemeToggleProps {
@@ -13,19 +14,21 @@ export function QuickThemeToggle({
   resolved,
   onQuickToggle,
 }: QuickThemeToggleProps) {
-  const nextLabel = resolved === 'dark' ? 'ライトテーマへ切替' : 'ダークテーマへ切替';
+  const { t } = useI18n();
+  const nextLabel = resolved === 'dark' ? t('theme.switchToLight') : t('theme.switchToDark');
+  const modeLabel = resolved === 'dark' ? t('theme.dark') : t('theme.light');
   const stateHint =
     preference === 'system'
-      ? `システム連動（${resolved === 'dark' ? 'ダーク' : 'ライト'}）`
+      ? t('theme.systemWith', { mode: modeLabel })
       : resolved === 'dark'
-        ? 'ダーク固定'
-        : 'ライト固定';
+        ? t('theme.darkPinned')
+        : t('theme.lightPinned');
 
   return (
     <button
       type="button"
       className="ghost icon-btn"
-      title={`${nextLabel}（現在: ${stateHint}）`}
+      title={t('theme.toggleTitle', { next: nextLabel, state: stateHint })}
       aria-label={nextLabel}
       onClick={onQuickToggle}
     >
@@ -46,29 +49,30 @@ export function ThemePreferenceSelector({
   systemTheme,
   onChange,
 }: ThemePreferenceSelectorProps) {
-  const sysLabel = systemTheme === 'dark' ? 'ダーク' : 'ライト';
+  const { t } = useI18n();
+  const sysLabel = systemTheme === 'dark' ? t('theme.dark') : t('theme.light');
   return (
-    <div className="segmented" role="group" aria-label="テーマ設定">
+    <div className="segmented" role="group" aria-label={t('theme.selectorAria')}>
       <button
         type="button"
         className={preference === 'system' ? 'active' : ''}
         onClick={() => onChange('system')}
       >
-        <Monitor size={13} /> システム連動（現在: {sysLabel}）
+        <Monitor size={13} /> {t('theme.systemOption', { mode: sysLabel })}
       </button>
       <button
         type="button"
         className={preference === 'light' ? 'active' : ''}
         onClick={() => onChange('light')}
       >
-        <Sun size={13} /> ライト
+        <Sun size={13} /> {t('theme.light')}
       </button>
       <button
         type="button"
         className={preference === 'dark' ? 'active' : ''}
         onClick={() => onChange('dark')}
       >
-        <Moon size={13} /> ダーク
+        <Moon size={13} /> {t('theme.dark')}
       </button>
     </div>
   );

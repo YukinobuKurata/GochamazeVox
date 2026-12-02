@@ -67,7 +67,7 @@
 
 | コンポーネント | 検証済みバージョン / 備考 |
 |---|---|
-| GochamazeVox | `v0.5.1`（DB スキーマ `v5`） |
+| GochamazeVox | `v0.6.0`（DB スキーマ `v5`） |
 | OS | Windows 11 |
 | GPU | NVIDIA GeForce RTX 4090（24,564 MiB VRAM） |
 | 既存 `Irodori-TTS` | commit `f728820`（読み取り専用再利用・Python 3.10.18・PyTorch `2.10.0+cu128`・CUDA 12.8） |

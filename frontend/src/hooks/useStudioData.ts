@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
+import { useI18n } from '../i18n';
 import type { Character, DiagnosticsResponse, Project } from '../types/api';
 import type { NotifyFn } from './useToast';
 
@@ -14,6 +15,8 @@ function readStoredProjectId(): string | null {
 }
 
 export function useStudioData(notify: NotifyFn) {
+  const { locale } = useI18n();
+  const prevLocaleRef = useRef(locale);
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(() =>
     readStoredProjectId(),
@@ -57,6 +60,13 @@ export function useStudioData(notify: NotifyFn) {
       (err) => notify(err instanceof Error ? err.message : String(err), true),
     );
   }, [notify, refreshProjects, refreshCharacters, refreshDiagnostics]);
+
+  // Refresh diagnostics when user switches UI language so backend notes update in-place
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return;
+    prevLocaleRef.current = locale;
+    void refreshDiagnostics(false).catch(() => {});
+  }, [locale, refreshDiagnostics]);
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId) ?? null;
 

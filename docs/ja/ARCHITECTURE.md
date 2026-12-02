@@ -30,8 +30,9 @@ flowchart TB
 ### 2-1. Frontend（`frontend/src/`）
 - React 19 + TypeScript + Vite（`pnpm`・`trustPolicy: no-downgrade`）で構築しています。
 - 6 画面構成です：セリフ・音声生成（一覧／マトリックス・仮想スクロール・並列比較・波形・一括編集）／素材ライブラリ／キャラクタープリセット／読み上げ辞書／生成キュー／設定・診断（バックアップ＆復元・整合性保守・Google Sheets OAuth2）。
-- ダーク／ライト両テーマ（スタジオ・オレンジ配色、`light-dark()` + `localStorage` タブ同期）、ネイティブ `<dialog>` モーダル、`ErrorBoundary` によるクラッシュ保護を備えています。
+- 英語／日本語 UI 切替（`frontend/src/i18n/`：外部依存ゼロの型安全辞書 `ja.ts` / `en.ts`・`I18nProvider` / `useI18n()`・ブラウザ言語自動判定・`localStorage` タブ同期・`api/http.ts` からの `Accept-Language` 自動送信）、ダーク／ライト両テーマ（スタジオ・オレンジ配色、`light-dark()` + `localStorage` タブ同期）、ネイティブ `<dialog>` モーダル、`ErrorBoundary` によるクラッシュ保護を備えています。
 - 主なモジュール構成：
+  - `i18n/`：ロケール制御（`locale.ts`）・`I18nContext.tsx`・ドメイン別日英辞書（`locales/{ja,en}/` → `ja.ts` / `en.ts`）
   - `types/api/`：ドメイン別 API 型定義（`projects`, `characters`, `audio`, `dictionaries`, `dialogues`, `jobs`, `system`, `imports`, `library`, `backups` + `index.ts` バレル）
   - `api/`：共通 HTTP/URL ヘルパー（`http.ts`, `urls.ts`）＋ドメイン別 API クライアント＋互換ファサード `client.ts`
   - `hooks/`：画面状態・データ取得・イベント購読・操作カスタムフック群
@@ -40,7 +41,7 @@ flowchart TB
 
 ### 2-2. Backend API & Services（`backend/app/`）
 - `api/`：`deps.py`、`routers/`（ドメイン別 13 ルーターを `/api/v1` 配下に統合登録）、`schemas.py`、`routes.py`（互換ファサード）
-- `core/`：`config.py`（パス・モデル一覧・45 種公式絵文字・プレースホルダー・既定設定）、`security.py`（Host/Origin ミドルウェア、パス許可ルート検証、Windows 予約名サニタイズ、ログ秘密情報マスク、ZIP セキュリティ検証、CSV 数式安全エスケープ、ディスク空き容量ガード）
+- `core/`：`config.py`（パス・モデル一覧・45 種公式絵文字・プレースホルダー・既定設定）、`i18n.py`（`Accept-Language` をリクエスト単位 `ContextVar` へバインドする `RequestLanguageMiddleware`、ヘッダ未指定時は後方互換のため `ja` 既定）、`security.py`（Host/Origin ミドルウェア、パス許可ルート検証、Windows 予約名サニタイズ、ログ秘密情報マスク、ZIP セキュリティ検証、CSV 数式安全エスケープ、ディスク空き容量ガード）
 - `db/`：`database.py`（WAL + `foreign_keys=ON`・トランザクション・SQLite Online Backup API）、`migrations.py`（前方互換マイグレーション `001〜005`・マイグレーション前自動バックアップ）
 - `domain/`：`config_resolver.py`（6 段階設定継承・Caption 5 モード・排他バリデーション・正規化ハッシュ）、`lora_compat.py`（Safetensors ヘッダー解析による LoRA/SI モデル互換性チェック）
 - `services/`：`repositories/`（集約別 SQLite 永続化）、`tabular/`（CSV/TSV/Google Sheets 共通入出力・差分）、辞書・影響範囲・差分管理・永続キュー・FFmpeg 音声加工・波形キャッシュ・素材ライブラリ・採用書き出し・バックアップ・保守診断・Windows ネイティブダイアログ連携

@@ -7,6 +7,7 @@ import {
   Settings,
   Upload,
 } from 'lucide-react';
+import { useI18n } from '../../../i18n';
 import type {
   GoogleSheetsInspectResponse,
   GoogleSheetsStatus,
@@ -71,6 +72,7 @@ export function ImportStepSource({
   onClose,
   onGoSettings,
 }: ImportStepSourceProps) {
+  const { t } = useI18n();
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <div className="row" style={{ gap: 6 }}>
@@ -79,21 +81,21 @@ export function ImportStepSource({
           className={`small ${sourceTab === 'csv' ? 'primary' : ''}`}
           onClick={() => onChangeSourceTab('csv')}
         >
-          <Upload size={12} /> CSV ファイル
+          <Upload size={12} /> {t('modal.scriptImport.source.tabCsv')}
         </button>
         <button
           type="button"
           className={`small ${sourceTab === 'tsv' ? 'primary' : ''}`}
           onClick={() => onChangeSourceTab('tsv')}
         >
-          <FileText size={12} /> TSV コピペ
+          <FileText size={12} /> {t('modal.scriptImport.source.tabTsv')}
         </button>
         <button
           type="button"
           className={`small ${sourceTab === 'google_sheets' ? 'primary' : ''}`}
           onClick={() => onChangeSourceTab('google_sheets')}
         >
-          <FileSpreadsheet size={12} /> Google スプレッドシート
+          <FileSpreadsheet size={12} /> {t('modal.scriptImport.source.tabSheets')}
         </button>
       </div>
 
@@ -119,23 +121,23 @@ export function ImportStepSource({
             <Upload size={22} style={{ marginBottom: 6, opacity: 0.8 }} />
             <div style={{ fontWeight: 600 }}>
               {csvFileName
-                ? `選択中: ${csvFileName}`
-                : 'CSV / TSV ファイルをドラッグ＆ドロップ、またはクリックして選択'}
+                ? t('modal.scriptImport.source.selectedFile', { filename: csvFileName })
+                : t('modal.scriptImport.source.dropzonePrompt')}
             </div>
             <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-              UTF-8（BOMあり／なし）・Shift_JIS (CP932) 自動判定・セル内改行や先頭ゼロID（0001等）もそのまま保持します
+              {t('modal.scriptImport.source.dropzoneHint')}
             </div>
           </div>
 
           <div className="row-wrap" style={{ gap: 12, alignItems: 'center' }}>
             <label className="row" style={{ gap: 6, fontSize: 12.5 }}>
-              <span className="muted">文字コード:</span>
+              <span className="muted">{t('modal.scriptImport.source.encodingLabel')}</span>
               <select
                 value={csvEncoding}
                 onChange={(e) => onChangeCsvEncoding(e.target.value as CsvEncoding)}
               >
-                <option value="auto">自動判定（UTF-8 / CP932）</option>
-                <option value="utf-8-sig">UTF-8 (BOM付き)</option>
+                <option value="auto">{t('modal.scriptImport.source.encodingAuto')}</option>
+                <option value="utf-8-sig">{t('modal.scriptImport.source.encodingUtf8Sig')}</option>
                 <option value="utf-8">UTF-8</option>
                 <option value="cp932">Shift_JIS (CP932)</option>
               </select>
@@ -148,7 +150,7 @@ export function ImportStepSource({
                 download="irodori_script_template_wide.csv"
                 style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
               >
-                <Download size={12} /> 横持ちテンプレート (A〜P)
+                <Download size={12} /> {t('modal.scriptImport.source.templateWide')}
               </a>
               <a
                 className="button small"
@@ -156,7 +158,7 @@ export function ImportStepSource({
                 download="irodori_script_template_long.csv"
                 style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
               >
-                <Download size={12} /> 縦持ちテンプレート (Long)
+                <Download size={12} /> {t('modal.scriptImport.source.templateLong')}
               </a>
             </div>
           </div>
@@ -166,15 +168,13 @@ export function ImportStepSource({
       {sourceTab === 'tsv' && (
         <div style={{ display: 'grid', gap: 8 }}>
           <div className="muted" style={{ fontSize: 12 }}>
-            Excel や Google スプレッドシートのセル範囲をコピー（Ctrl+C）して、そのまま貼り付けてください（タブ区切り・ヘッダー付き推奨）。
+            {t('modal.scriptImport.source.tsvHint')}
           </div>
           <textarea
             rows={11}
             className="mono"
             style={{ width: '100%', fontSize: 12 }}
-            placeholder={
-              'id\tcategory\ttext\tspeaker_a_caption（声の生成用のプロンプト）\n0001\t導入\tこんにちは！今日は良い天気だね。\t明るく元気な声で'
-            }
+            placeholder={t('modal.scriptImport.source.tsvPlaceholder')}
             value={tsvText}
             onChange={(e) => onChangeTsvText(e.target.value)}
           />
@@ -186,11 +186,13 @@ export function ImportStepSource({
           {sheetsStatus && !sheetsStatus.connected ? (
             <div className="card-subtle" style={{ padding: 14, display: 'grid', gap: 8 }}>
               <div className="row" style={{ gap: 8 }}>
-                <span className="badge badge-warn">未連携</span>
-                <strong>Google スプレッドシートとの読み取り専用 OAuth2 連携が必要です</strong>
+                <span className="badge badge-warn">
+                  {t('modal.scriptImport.source.sheetsDisconnectedBadge')}
+                </span>
+                <strong>{t('modal.scriptImport.source.sheetsDisconnectedTitle')}</strong>
               </div>
               <div className="muted" style={{ fontSize: 12 }}>
-                設定画面から Google Cloud のデスクトップ OAuth クライアント JSON を登録し、読み取り専用（spreadsheets.readonly）でログインすると、URL から直接シートを取り込めます。
+                {t('modal.scriptImport.source.sheetsDisconnectedDesc')}
               </div>
               {onGoSettings && (
                 <div>
@@ -202,7 +204,7 @@ export function ImportStepSource({
                       onGoSettings();
                     }}
                   >
-                    <Settings size={12} /> 設定画面で Google 連携を設定する
+                    <Settings size={12} /> {t('modal.scriptImport.source.goSettingsBtn')}
                   </button>
                 </div>
               )}
@@ -210,14 +212,16 @@ export function ImportStepSource({
           ) : (
             <>
               <div className="row" style={{ gap: 8 }}>
-                <span className="badge badge-ok">✓ Google 連携済（読み取り専用）</span>
+                <span className="badge badge-ok">
+                  {t('modal.scriptImport.source.sheetsConnectedBadge')}
+                </span>
                 <span className="muted" style={{ fontSize: 11.5 }}>
-                  スプレッドシートへ書き込む操作は一切行いません。
+                  {t('modal.scriptImport.source.sheetsReadonlyNote')}
                 </span>
               </div>
 
               <div className="form-grid">
-                <span className="form-label">スプレッドシート URL / ID</span>
+                <span className="form-label">{t('modal.scriptImport.source.sheetsUrlLabel')}</span>
                 <div className="row" style={{ gap: 6 }}>
                   <input
                     style={{ flex: 1 }}
@@ -231,32 +235,44 @@ export function ImportStepSource({
                     disabled={inspectingSheet || !sheetsUrl.trim()}
                     onClick={() => void onInspectSheet()}
                   >
-                    <RefreshCw size={12} /> {inspectingSheet ? '取得中...' : 'シート一覧を取得'}
+                    <RefreshCw size={12} />{' '}
+                    {inspectingSheet
+                      ? t('modal.scriptImport.source.inspectingSheets')
+                      : t('modal.scriptImport.source.inspectSheetsBtn')}
                   </button>
                 </div>
 
                 {sheetsInspect && (
                   <>
-                    <span className="form-label">スプレッドシート名</span>
+                    <span className="form-label">
+                      {t('modal.scriptImport.source.spreadsheetNameLabel')}
+                    </span>
                     <span style={{ fontWeight: 600 }}>{sheetsInspect.title}</span>
 
-                    <span className="form-label">シート選択</span>
+                    <span className="form-label">
+                      {t('modal.scriptImport.source.sheetSelectLabel')}
+                    </span>
                     <select
                       value={selectedSheetName}
                       onChange={(e) => onChangeSelectedSheetName(e.target.value)}
                     >
                       {sheetsInspect.sheets.map((s) => (
                         <option key={s.sheet_id} value={s.title}>
-                          {s.title}（gid={s.sheet_id} / {s.row_count}行×{s.column_count}列）
+                          {t('modal.scriptImport.source.sheetOption', {
+                            title: s.title,
+                            gid: s.sheet_id,
+                            rows: s.row_count,
+                            cols: s.column_count,
+                          })}
                         </option>
                       ))}
                     </select>
                   </>
                 )}
 
-                <span className="form-label">セル範囲（任意）</span>
+                <span className="form-label">{t('modal.scriptImport.source.cellRangeLabel')}</span>
                 <input
-                  placeholder="空欄でシート全体（例: A1:P200）"
+                  placeholder={t('modal.scriptImport.source.cellRangePlaceholder')}
                   value={cellRange}
                   onChange={(e) => onChangeCellRange(e.target.value)}
                 />
@@ -265,7 +281,7 @@ export function ImportStepSource({
               {sheetsHistory.length > 0 && (
                 <div style={{ display: 'grid', gap: 6 }}>
                   <div className="muted" style={{ fontSize: 12, fontWeight: 600 }}>
-                    過去のインポート元（1クリックで再読込）
+                    {t('modal.scriptImport.source.historyLabel')}
                   </div>
                   <div className="row-wrap" style={{ gap: 6 }}>
                     {sheetsHistory.map((h) => (

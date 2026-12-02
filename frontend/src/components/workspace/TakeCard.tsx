@@ -12,8 +12,9 @@ import {
 } from 'lucide-react';
 import { api } from '../../api/client';
 import type { NotifyFn } from '../../hooks/useToast';
+import { useI18n } from '../../i18n';
 import type { AudioTake, AudioVariant, PlayableAudioRef } from '../../types/api';
-import { ISSUE_TAG_OPTIONS, formatDurationMs } from '../../utils/format';
+import { ISSUE_TAG_OPTIONS, formatDurationMs, getIssueTagLabel } from '../../utils/format';
 import type { FlatRow } from './types';
 
 interface TakeCardProps {
@@ -41,7 +42,7 @@ interface TakeCardProps {
 export function TakeCard({
   selectedProjectId,
   activeRow,
-  take: t,
+  take,
   takeVariants,
   isAudioPlaying,
   playingAudio,
@@ -59,19 +60,20 @@ export function TakeCard({
   loadInspector,
   onNotify,
 }: TakeCardProps) {
+  const { locale, t } = useI18n();
   const isAdopted =
-    activeRow.assignment.selected_audio_id === t.id &&
+    activeRow.assignment.selected_audio_id === take.id &&
     (activeRow.assignment.selected_audio_type ?? 'take') === 'take';
   const isPlaying =
-    isAudioPlaying && playingAudio?.audioType === 'take' && playingAudio?.audioId === t.id;
+    isAudioPlaying && playingAudio?.audioType === 'take' && playingAudio?.audioId === take.id;
   const isLoaded =
-    effectiveTransportAudio?.audioType === 'take' && effectiveTransportAudio?.audioId === t.id;
-  const isMock = Boolean(t.snapshot?.engine_is_mock);
+    effectiveTransportAudio?.audioType === 'take' && effectiveTransportAudio?.audioId === take.id;
+  const isMock = Boolean(take.snapshot?.engine_is_mock);
   const snapSeconds =
-    t.snapshot?.duration_mode === 'seconds' && typeof t.snapshot?.seconds === 'number'
-      ? Number(t.snapshot.seconds)
+    take.snapshot?.duration_mode === 'seconds' && typeof take.snapshot?.seconds === 'number'
+      ? Number(take.snapshot.seconds)
       : null;
-  const secDelta = snapSeconds != null ? t.duration_ms / 1000 - snapSeconds : null;
+  const secDelta = snapSeconds != null ? take.duration_ms / 1000 - snapSeconds : null;
 
   const [updatingIssueTags, setUpdatingIssueTags] = useState(false);
 
@@ -79,10 +81,10 @@ export function TakeCard({
     if (updatingIssueTags) return;
     setUpdatingIssueTags(true);
     try {
-      await api.updateTakeReview(t.id, { issue_tags: next });
+      await api.updateTakeReview(take.id, { issue_tags: next });
       await loadInspector(activeRow.assignment.id);
     } catch (err) {
-      onNotify(`問題タグの更新に失敗しました: ${(err as Error).message}`, true);
+      onNotify(t('workspace.take.issueTagUpdateFailed', { message: (err as Error).message }), true);
     } finally {
       setUpdatingIssueTags(false);
     }
@@ -92,19 +94,21 @@ export function TakeCard({
     <div className={`take-item ${isAdopted ? 'adopted' : ''} ${isLoaded ? 'playing' : ''}`}>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <div className="row-wrap" style={{ gap: 6 }}>
-          <strong className="mono">Take {String(t.take_number).padStart(3, '0')}</strong>
-          <span className="mono muted">{formatDurationMs(t.duration_ms)}</span>
+          <strong className="mono">Take {String(take.take_number).padStart(3, '0')}</strong>
+          <span className="mono muted">{formatDurationMs(take.duration_ms, locale)}</span>
           {snapSeconds != null && secDelta != null && (
             <span
               className="badge badge-info mono"
-              title={`目標音声長 ${snapSeconds.toFixed(2)}秒 に対する実測音声長の差`}
+              title={t('workspace.take.targetDiffTitle', { seconds: snapSeconds.toFixed(2) })}
             >
-              目標{snapSeconds.toFixed(2)}s ({secDelta >= 0 ? '+' : ''}
-              {secDelta.toFixed(2)}s)
+              {t('workspace.take.targetDiffBadge', {
+                seconds: snapSeconds.toFixed(2),
+                delta: `${secDelta >= 0 ? '+' : ''}${secDelta.toFixed(2)}`,
+              })}
             </span>
           )}
-          <span className="mono muted">seed:{t.used_seed ?? '-'}</span>
-          {isAdopted && <span className="badge badge-adopted">★ 採用中</span>}
+          <span className="mono muted">seed:{take.used_seed ?? '-'}</span>
+          {isAdopted && <span className="badge badge-adopted">{t('workspace.take.adoptedBadge')}</span>}
           {isMock && <span className="badge badge-warn">MOCK</span>}
         </div>
         <div className="row" style={{ gap: 4 }}>
@@ -112,48 +116,50 @@ export function TakeCard({
             type="button"
             className={`small ${isPlaying ? 'primary' : ''}`}
             onClick={() => {
-              if (playingAudio?.audioType === 'take' && playingAudio?.audioId === t.id) {
+              if (playingAudio?.audioType === 'take' && playingAudio?.audioId === take.id) {
                 onTogglePlayCommand((s) => s + 1);
               } else {
-                onSetPlayingAudio({ audioType: 'take', audioId: t.id });
-                onSetPlayCommand({ audioType: 'take', audioId: t.id, seq: Date.now() });
+                onSetPlayingAudio({ audioType: 'take', audioId: take.id });
+                onSetPlayCommand({ audioType: 'take', audioId: take.id, seq: Date.now() });
               }
             }}
           >
-            {isPlaying ? <Pause size={11} /> : <Play size={11} />} {isPlaying ? '停止' : '試聴'}
+            {isPlaying ? <Pause size={11} /> : <Play size={11} />}{' '}
+            {isPlaying ? t('audio.stop') : t('workspace.audition')}
           </button>
           <button
             type="button"
             className={`small ${isAdopted ? 'adopted-action' : ''}`}
             disabled={isAdopted}
-            onClick={() => void onAdoptTake(activeRow.assignment.id, t.id, t.take_number)}
+            onClick={() => void onAdoptTake(activeRow.assignment.id, take.id, take.take_number)}
           >
-            <Star size={11} /> {isAdopted ? '採用済' : '採用'}
+            <Star size={11} />{' '}
+            {isAdopted ? t('workspace.take.adoptedButton') : t('workspace.take.adoptButton')}
           </button>
           <button
             type="button"
             className="small"
-            title="この Take を元に FFmpeg で話速加工（非破壊の派生音声を作成）"
-            onClick={() => onOpenSinglePostSpeedModal(t)}
+            title={t('workspace.take.postSpeedTitle')}
+            onClick={() => onOpenSinglePostSpeedModal(take)}
           >
-            <Gauge size={11} /> 音声加工
+            <Gauge size={11} /> {t('workspace.postProcessButton')}
           </button>
           <button
             type="button"
             className="small"
-            title="同じSeedで再生成"
-            onClick={() => void onRetakeSameSeed(activeRow.assignment.id, t.id)}
+            title={t('workspace.take.sameSeedTitle')}
+            onClick={() => void onRetakeSameSeed(activeRow.assignment.id, take.id)}
           >
-            同Seed
+            {t('workspace.take.sameSeedButton')}
           </button>
           <button
             type="button"
             className="small icon-btn"
-            title="この Take を参照音声アセットへ転用"
-            aria-label="参照音声へ転用"
+            title={t('workspace.take.promoteRefTitle')}
+            aria-label={t('workspace.take.promoteRefAria')}
             onClick={() =>
               void onPromoteTakeToRef(
-                t,
+                take,
                 activeRow.assignment.character_id,
                 activeRow.assignment.preset_id,
               )
@@ -164,13 +170,13 @@ export function TakeCard({
           <button
             type="button"
             className="small icon-btn"
-            title="ファイルパスをクリップボードへコピー"
-            aria-label="ファイルパスをコピー"
+            title={t('workspace.take.copyPathTitle')}
+            aria-label={t('audio.copyPath')}
             onClick={() => {
               void navigator.clipboard
-                ?.writeText(t.file_path)
-                .then(() => onNotify('ファイルパスをコピーしました。'))
-                .catch(() => onNotify('クリップボードへのコピーに失敗しました。', true));
+                ?.writeText(take.file_path)
+                .then(() => onNotify(t('audio.pathCopied')))
+                .catch(() => onNotify(t('audio.pathCopyFailed'), true));
             }}
           >
             <Copy size={11} />
@@ -178,9 +184,9 @@ export function TakeCard({
           <button
             type="button"
             className="small icon-btn"
-            title="保存フォルダを開く"
-            aria-label="保存フォルダを開く"
-            onClick={() => void onOpenFolder(t.file_path)}
+            title={t('workspace.openFolderAria')}
+            aria-label={t('workspace.openFolderAria')}
+            onClick={() => void onOpenFolder(take.file_path)}
           >
             <FolderOpen size={11} />
           </button>
@@ -193,7 +199,7 @@ export function TakeCard({
           style={{ marginTop: 7, padding: '6px 8px', display: 'grid', gap: 5 }}
         >
           <div className="muted" style={{ fontSize: 11, fontWeight: 600 }}>
-            派生音声（話速加工・元 Take 非破壊 / {takeVariants.length}件）
+            {t('workspace.take.variantsHeading', { count: takeVariants.length })}
           </div>
           {takeVariants.map((v) => {
             const isVarAdopted =
@@ -218,14 +224,20 @@ export function TakeCard({
                 }}
               >
                 <div className="row-wrap" style={{ gap: 5, fontSize: 11.5 }}>
-                  <span className="badge badge-info mono">加工 {v.post_speed?.toFixed(2)}x</span>
-                  <span className="mono muted">{formatDurationMs(v.duration_ms)}</span>
+                  <span className="badge badge-info mono">
+                    {t('workspace.take.variantSpeedBadge', {
+                      speed: v.post_speed?.toFixed(2) ?? '',
+                    })}
+                  </span>
+                  <span className="mono muted">{formatDurationMs(v.duration_ms, locale)}</span>
                   {v.notes && (
                     <span className="muted" style={{ fontSize: 11 }}>
                       {v.notes}
                     </span>
                   )}
-                  {isVarAdopted && <span className="badge badge-adopted">★ 採用中</span>}
+                  {isVarAdopted && (
+                    <span className="badge badge-adopted">{t('workspace.take.adoptedBadge')}</span>
+                  )}
                 </div>
                 <div className="row" style={{ gap: 4 }}>
                   <button
@@ -241,7 +253,7 @@ export function TakeCard({
                     }}
                   >
                     {isVarPlaying ? <Pause size={10} /> : <Play size={10} />}{' '}
-                    {isVarPlaying ? '停止' : '試聴'}
+                    {isVarPlaying ? t('audio.stop') : t('workspace.audition')}
                   </button>
                   <button
                     type="button"
@@ -251,13 +263,16 @@ export function TakeCard({
                       void onAdoptVariant(activeRow.assignment.id, v.id, v.post_speed)
                     }
                   >
-                    <Star size={10} /> {isVarAdopted ? '採用済' : '採用'}
+                    <Star size={10} />{' '}
+                    {isVarAdopted
+                      ? t('workspace.take.adoptedButton')
+                      : t('workspace.take.adoptButton')}
                   </button>
                   <button
                     type="button"
                     className="small icon-btn"
-                    title="派生音声の保存フォルダを開く（ファイルを選択）"
-                    aria-label="派生音声の保存フォルダを開く"
+                    title={t('workspace.take.openVariantFolderTitle')}
+                    aria-label={t('workspace.take.openVariantFolderAria')}
                     onClick={() => void onOpenFolder(v.file_path)}
                   >
                     <FolderOpen size={10} />
@@ -271,74 +286,93 @@ export function TakeCard({
 
       <div className="row-wrap" style={{ marginTop: 6 }}>
         <select
-          aria-label="品質確認状態"
-          value={t.review_status}
+          aria-label={t('workspace.take.reviewStatusAria')}
+          value={take.review_status}
           onChange={async (e) => {
-            await api.updateTakeReview(t.id, { review_status: e.target.value });
+            await api.updateTakeReview(take.id, { review_status: e.target.value });
             await loadDialogues(selectedProjectId);
             await loadInspector(activeRow.assignment.id);
           }}
         >
-          <option value="unreviewed">未確認</option>
-          <option value="adopted">採用</option>
-          <option value="hold">保留</option>
-          <option value="needs_retake">要リテイク</option>
-          <option value="rejected">不採用</option>
+          <option value="unreviewed">{t('status.review.unreviewed')}</option>
+          <option value="adopted">{t('status.review.adopted')}</option>
+          <option value="hold">{t('status.review.hold')}</option>
+          <option value="needs_retake">{t('status.review.needs_retake')}</option>
+          <option value="rejected">{t('status.review.rejected')}</option>
         </select>
 
         <select
-          aria-label="問題タグを追加"
+          aria-label={t('workspace.take.addIssueTagAria')}
           value=""
           disabled={updatingIssueTags}
           onChange={async (e) => {
             const tag = e.target.value;
             if (!tag) return;
-            const next = t.issue_tags.includes(tag)
-              ? t.issue_tags.filter((x) => x !== tag)
-              : [...t.issue_tags, tag];
+            const next = take.issue_tags.includes(tag)
+              ? take.issue_tags.filter((x) => x !== tag)
+              : [...take.issue_tags, tag];
             await handleUpdateIssueTags(next);
           }}
         >
-          <option value="">+ 問題タグ</option>
+          <option value="">{t('workspace.take.addIssueTagPlaceholder')}</option>
           {ISSUE_TAG_OPTIONS.map((tag) => (
             <option key={tag} value={tag}>
-              {tag}
+              {getIssueTagLabel(tag, locale)}
             </option>
           ))}
         </select>
 
-        {t.issue_tags.map((tag) => (
-          <button
-            key={tag}
-            type="button"
-            className="badge badge-danger badge-removable"
-            disabled={updatingIssueTags}
-            title={`クリックで「${tag}」を削除`}
-            aria-label={`問題タグ「${tag}」を削除`}
-            onClick={() => {
-              void handleUpdateIssueTags(t.issue_tags.filter((x) => x !== tag));
-            }}
-          >
-            <span>{tag}</span>
-            <X size={11} aria-hidden="true" />
-          </button>
-        ))}
+        {take.issue_tags.map((tag) => {
+          const tagLabel = getIssueTagLabel(tag, locale);
+          return (
+            <button
+              key={tag}
+              type="button"
+              className="badge badge-danger badge-removable"
+              disabled={updatingIssueTags}
+              title={t('workspace.take.removeIssueTagTitle', { tag: tagLabel })}
+              aria-label={t('workspace.take.removeIssueTagAria', { tag: tagLabel })}
+              onClick={() => {
+                void handleUpdateIssueTags(take.issue_tags.filter((x) => x !== tag));
+              }}
+            >
+              <span>{tagLabel}</span>
+              <X size={11} aria-hidden="true" />
+            </button>
+          );
+        })}
       </div>
 
       <details className="studio-details subtle" style={{ marginTop: 7, marginBottom: 0 }}>
         <summary style={{ padding: '5px 8px', fontSize: 11.5 }}>
-          <span>生成条件スナップショット</span>
+          <span>{t('workspace.take.snapshotSummary')}</span>
           <span className="details-chevron" aria-hidden="true">
             <ChevronRight size={13} />
           </span>
         </summary>
         <div className="studio-details-body mono muted" style={{ padding: 8, fontSize: 11 }}>
-          <div>モデル: {String(t.snapshot?.base_model ?? '-')}</div>
-          <div>話者方式: {String(t.snapshot?.speaker_mode ?? '-')}</div>
-          <div>LoRA: {String(t.snapshot?.lora_adapter ?? 'なし')}</div>
-          <div>読み上げ文: {String(t.snapshot?.resolved_tts_text ?? '-')}</div>
-          <div>Caption: {String(t.snapshot?.caption ?? 'なし')}</div>
-          <div>ファイル: {t.file_path}</div>
+          <div>{t('workspace.take.snapshotModel', { value: String(take.snapshot?.base_model ?? '-') })}</div>
+          <div>
+            {t('workspace.take.snapshotSpeakerMode', {
+              value: String(take.snapshot?.speaker_mode ?? '-'),
+            })}
+          </div>
+          <div>
+            {t('workspace.take.snapshotLora', {
+              value: String(take.snapshot?.lora_adapter ?? t('common.none')),
+            })}
+          </div>
+          <div>
+            {t('workspace.take.snapshotTtsText', {
+              value: String(take.snapshot?.resolved_tts_text ?? '-'),
+            })}
+          </div>
+          <div>
+            {t('workspace.take.snapshotCaption', {
+              value: String(take.snapshot?.caption ?? t('common.none')),
+            })}
+          </div>
+          <div>{t('workspace.take.snapshotFile', { value: take.file_path })}</div>
         </div>
       </details>
     </div>

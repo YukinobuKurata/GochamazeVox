@@ -10,11 +10,13 @@ import {
   Users,
 } from 'lucide-react';
 import { mediaUrl } from '../../api/client';
+import { useI18n } from '../../i18n';
 import type { Character, Dialogue, DialogueAssignment, PlayableAudioRef } from '../../types/api';
 import {
-  GENERATION_STATUS_META,
-  REVIEW_STATUS_META,
   formatDurationMs,
+  getGenerationStatusMeta,
+  getReviewStatusMeta,
+  getStalenessFlagMeta,
 } from '../../utils/format';
 import { RubyText } from './RubyText';
 
@@ -81,6 +83,7 @@ export function CharacterMatrixTable({
   onRowDragEnd,
   virtualWindow,
 }: CharacterMatrixTableProps) {
+  const { locale, t } = useI18n();
   const visibleSlice = virtualWindow
     ? rows.slice(virtualWindow.startIndex, virtualWindow.endIndex)
     : rows;
@@ -91,21 +94,23 @@ export function CharacterMatrixTable({
           <tr>
             <th
               className="matrix-sticky-col matrix-col-drag"
-              title="ドラッグしてセリフ順を並び替え"
+              title={t('workspace.table.dragReorderTitle')}
             />
             <th
               className="matrix-sticky-col matrix-col-rowsel"
-              title="行単位で全キャラクターを選択／解除"
+              title={t('workspace.matrix.rowSelectTitle')}
             >
-              行
+              {t('workspace.matrix.colRow')}
             </th>
             <th
               className="matrix-sticky-col matrix-col-order"
-              title="並び順（ドラッグ＆ドロップで自動更新）"
+              title={t('workspace.table.colOrderTitle')}
             >
               #
             </th>
-            <th className="matrix-sticky-col matrix-col-text">セリフ本文 / ID</th>
+            <th className="matrix-sticky-col matrix-col-text">
+              {t('workspace.matrix.colDialogueId')}
+            </th>
             {visibleCharacters.map((char) => {
               const colDcIds: string[] = [];
               const unassignedDlgIds: string[] = [];
@@ -127,11 +132,14 @@ export function CharacterMatrixTable({
                     <label
                       className="row"
                       style={{ gap: 5, cursor: colDcIds.length > 0 ? 'pointer' : 'default' }}
-                      title={`${char.name} の表示中セリフ（${colDcIds.length}件）を一括選択／解除`}
+                      title={t('workspace.matrix.colSelectTitle', {
+                        character: char.name,
+                        count: colDcIds.length,
+                      })}
                     >
                       <input
                         type="checkbox"
-                        aria-label={`${char.name} 列を全選択`}
+                        aria-label={t('workspace.matrix.colSelectAria', { character: char.name })}
                         disabled={colDcIds.length === 0}
                         checked={allChecked}
                         onChange={() => onToggleColumnChecked(colDcIds, allChecked)}
@@ -147,16 +155,25 @@ export function CharacterMatrixTable({
                     </label>
                     <div className="row" style={{ gap: 4, justifyContent: 'space-between' }}>
                       <span className="mono muted" style={{ fontSize: 10.5 }}>
-                        選 {colCheckedCount}/{colDcIds.length}
+                        {t('workspace.matrix.colSelectedCount', {
+                          checked: colCheckedCount,
+                          total: colDcIds.length,
+                        })}
                       </span>
                       {unassignedDlgIds.length > 0 && (
                         <button
                           type="button"
                           className="matrix-micro-btn"
-                          title={`表示中の未割当セリフ ${unassignedDlgIds.length} 件へ ${char.name} を一括割当`}
+                          title={t('workspace.matrix.bulkAssignColTitle', {
+                            count: unassignedDlgIds.length,
+                            character: char.name,
+                          })}
                           onClick={() => onBulkAssignColumn(char.id, unassignedDlgIds)}
                         >
-                          <Users size={10} /> +{unassignedDlgIds.length}割当
+                          <Users size={10} />{' '}
+                          {t('workspace.matrix.bulkAssignColButton', {
+                            count: unassignedDlgIds.length,
+                          })}
                         </button>
                       )}
                     </div>
@@ -174,7 +191,7 @@ export function CharacterMatrixTable({
                 className="muted"
                 style={{ padding: 28, textAlign: 'center' }}
               >
-                表示条件に一致するセリフがありません。絞り込みを緩めるか、上のボタンからセリフを追加してください。
+                {t('workspace.matrix.empty')}
               </td>
             </tr>
           ) : (
@@ -221,8 +238,8 @@ export function CharacterMatrixTable({
                   >
                     <span
                       className="drag-handle"
-                      title="ドラッグして並び替え"
-                      aria-label="ドラッグして並び替え"
+                      title={t('workspace.table.dragHandle')}
+                      aria-label={t('workspace.table.dragHandle')}
                     >
                       <GripVertical size={13} />
                     </span>
@@ -233,16 +250,21 @@ export function CharacterMatrixTable({
                   >
                     <input
                       type="checkbox"
-                      aria-label={`#${orderNum} の全表示キャラを選択`}
+                      aria-label={t('workspace.matrix.rowSelectAria', { order: orderNum })}
                       disabled={rowDcIds.length === 0}
                       checked={rowAllChecked}
-                      title={`このセリフの全表示キャラ（${rowDcIds.length}人）を一括選択／解除`}
+                      title={t('workspace.matrix.rowSelectCheckboxTitle', {
+                        count: rowDcIds.length,
+                      })}
                       onChange={() => onToggleRowChecked(rowDcIds, rowAllChecked)}
                     />
                   </td>
                   <td
                     className="matrix-sticky-col matrix-col-order mono"
-                    title={`順番 #${orderNum} / 固定台本ID: ${dialogue.external_id || '-'}`}
+                    title={t('workspace.matrix.orderCellTitle', {
+                      order: orderNum,
+                      externalId: dialogue.external_id || '-',
+                    })}
                   >
                     <div>{orderNum}</div>
                     {dialogue.external_id && (
@@ -269,20 +291,17 @@ export function CharacterMatrixTable({
                           <button
                             type="button"
                             className="matrix-assign-btn"
-                            title={`${char.name} をこのセリフに割り当て`}
+                            title={t('workspace.matrix.assignCellTitle', { character: char.name })}
                             onClick={() => onAssignCell(dialogue.id, char.id)}
                           >
-                            <Plus size={11} /> 割当
+                            <Plus size={11} /> {t('workspace.matrix.assignCellButton')}
                           </button>
                         </td>
                       );
                     }
 
-                    const gMeta =
-                      GENERATION_STATUS_META[a.generation_status] ??
-                      GENERATION_STATUS_META.not_generated;
-                    const rMeta =
-                      REVIEW_STATUS_META[a.review_status] ?? REVIEW_STATUS_META.unreviewed;
+                    const gMeta = getGenerationStatusMeta(a.generation_status, locale);
+                    const rMeta = getReviewStatusMeta(a.review_status, locale);
                     const isActive = activeDcId === a.id;
                     const isChecked = checkedIds.has(a.id);
                     const playableType = a.playable_audio_type ?? (a.playable_take_id ? 'take' : null);
@@ -304,7 +323,10 @@ export function CharacterMatrixTable({
                         <div className="matrix-cell-top">
                           <input
                             type="checkbox"
-                            aria-label={`${dialogue.external_id || orderNum} ${char.name} を選択`}
+                            aria-label={t('workspace.table.selectRowAria', {
+                              id: dialogue.external_id || orderNum,
+                              character: char.name,
+                            })}
                             checked={isChecked}
                             onClick={(e) => e.stopPropagation()}
                             onChange={() => onToggleCellChecked(a.id)}
@@ -327,7 +349,11 @@ export function CharacterMatrixTable({
                           )}
                           {isStale && (
                             <span
-                              title={`再生成推奨: ${a.staleness_flags.join(', ')}`}
+                              title={t('workspace.matrix.staleTooltip', {
+                                flags: a.staleness_flags
+                                  .map((flag) => getStalenessFlagMeta(flag, locale).shortLabel)
+                                  .join(', '),
+                              })}
                               style={{ color: 'var(--warn)', display: 'inline-flex' }}
                             >
                               <AlertTriangle size={11} />
@@ -338,10 +364,12 @@ export function CharacterMatrixTable({
                           <span className="mono muted" style={{ fontSize: 10.5 }}>
                             {a.take_count > 0 ? `${a.take_count}T` : '0T'}
                             {a.selected_audio_type === 'variant' && a.selected_variant_post_speed
-                              ? ` · 加工${a.selected_variant_post_speed.toFixed(2)}x`
+                              ? t('workspace.matrix.variantSpeedSuffix', {
+                                  speed: a.selected_variant_post_speed.toFixed(2),
+                                })
                               : ''}
                             {a.playable_duration_ms
-                              ? ` · ${formatDurationMs(a.playable_duration_ms)}`
+                              ? ` · ${formatDurationMs(a.playable_duration_ms, locale)}`
                               : ''}
                           </span>
                           <div
@@ -353,8 +381,12 @@ export function CharacterMatrixTable({
                               type="button"
                               className={`matrix-icon-btn ${isPlaying ? 'playing' : ''}`}
                               disabled={!canPlay}
-                              title={canPlay ? '試聴' : '未生成'}
-                              aria-label={`${char.name} を試聴`}
+                              title={
+                                canPlay ? t('workspace.audition') : t('status.gen.not_generated')
+                              }
+                              aria-label={t('workspace.matrix.playCellAria', {
+                                character: char.name,
+                              })}
                               onClick={() => onPlayCell(dialogue, a)}
                             >
                               {isPlaying ? <Pause size={10} /> : <Play size={10} />}
@@ -362,8 +394,16 @@ export function CharacterMatrixTable({
                             <button
                               type="button"
                               className="matrix-icon-btn"
-                              title={a.take_count > 0 ? '新Seedでリテイク' : 'この1件を新規生成（キューに追加）'}
-                              aria-label={a.take_count > 0 ? 'リテイク' : '生成'}
+                              title={
+                                a.take_count > 0
+                                  ? t('workspace.retakeNewSeed')
+                                  : t('workspace.table.generateRowTitle')
+                              }
+                              aria-label={
+                                a.take_count > 0
+                                  ? t('workspace.inspector.shortcutRetake')
+                                  : t('workspace.matrix.generateAria')
+                              }
                               onClick={() =>
                                 a.take_count > 0 ? onRetakeCell(a.id) : onGenerateCell(a.id)
                               }

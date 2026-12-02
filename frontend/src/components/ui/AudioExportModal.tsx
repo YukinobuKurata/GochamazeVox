@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Download, FolderOpen } from 'lucide-react';
 import { api } from '../../api/client';
+import { useI18n } from '../../i18n';
 import type { Character } from '../../types/api';
 import { formatDurationMs } from '../../utils/format';
 import { ModalDialog } from './ModalDialog';
@@ -25,6 +26,7 @@ export function AudioExportModal({
   onClose,
   onNotify,
 }: AudioExportModalProps) {
+  const { locale, t } = useI18n();
   const [selectionMode, setSelectionMode] = useState<'adopted_only' | 'adopted_or_latest'>(
     'adopted_only',
   );
@@ -105,7 +107,7 @@ export function AudioExportModal({
       const res = await api.nativePick(
         'directory',
         outputDir.trim() || null,
-        '採用音声の出力先フォルダを選択',
+        t('modal.export.pickOutputDirTitle'),
       );
       if (!res.cancelled && res.path) {
         setOutputDir(res.path);
@@ -131,11 +133,14 @@ export function AudioExportModal({
       });
       setResult(res);
       onNotify(
-        `採用音声 ${res.exported_count} 件を書き出しました（整合性チェック: ${res.verified ? 'OK' : '要確認'}）。`,
+        t('modal.export.exportDoneNotify', {
+          count: res.exported_count,
+          status: res.verified ? t('modal.export.verifyOk') : t('modal.export.verifyNeedsCheck'),
+        }),
         !res.verified,
         res.output_dir
           ? {
-              label: 'フォルダを開く',
+              label: t('common.openFolder'),
               onClick: () => {
                 void api.openFolder(res.output_dir).catch((err) => {
                   onNotify(err instanceof Error ? err.message : String(err), true);
@@ -160,30 +165,30 @@ export function AudioExportModal({
   return (
     <ModalDialog
       open={open}
-      title="採用音声の一括書き出し（WAV ＋ CSV/JSON マニフェスト）"
+      title={t('modal.export.title')}
       onClose={onClose}
       maxWidth={680}
       footer={
         result ? (
           <>
             <button type="button" onClick={() => setResult(null)}>
-              条件を変更して再書き出し
+              {t('modal.export.reexportBtn')}
             </button>
             <button
               type="button"
               className="primary"
               onClick={() => void api.openFolder(result.output_dir)}
             >
-              <FolderOpen size={13} /> 出力フォルダをエクスプローラーで開く
+              <FolderOpen size={13} /> {t('modal.export.openOutputFolderBtn')}
             </button>
             <button type="button" onClick={onClose}>
-              閉じる
+              {t('common.close')}
             </button>
           </>
         ) : (
           <>
             <button type="button" disabled={exporting} onClick={onClose}>
-              キャンセル
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -193,8 +198,8 @@ export function AudioExportModal({
             >
               <Download size={13} />{' '}
               {exporting
-                ? '書き出し中...'
-                : `書き出しを実行 (${preview?.export_count ?? 0}件)`}
+                ? t('modal.export.exporting')
+                : t('modal.export.runExportBtn', { count: preview?.export_count ?? 0 })}
             </button>
           </>
         )
@@ -206,20 +211,20 @@ export function AudioExportModal({
             <div style={{ fontWeight: 700, marginBottom: 4 }}>
               {result.verified ? (
                 <>
-                  <Check size={14} style={{ verticalAlign: 'middle' }} /> 書き出し＆整合性チェック完了（
-                  {result.exported_count} 件）
+                  <Check size={14} style={{ verticalAlign: 'middle' }} />{' '}
+                  {t('modal.export.verifyComplete', { count: result.exported_count })}
                 </>
               ) : (
-                `整合性エラーあり: ${result.verify_errors.join(' / ')}`
+                t('modal.export.verifyError', { errors: result.verify_errors.join(' / ') })
               )}
             </div>
             <div className="mono muted" style={{ fontSize: 11.5, wordBreak: 'break-all' }}>
-              出力先: {result.output_dir}
+              {t('modal.export.outputDirResult', { dir: result.output_dir })}
             </div>
             <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>
-              スキップ: {result.skipped_count} 件
-              {result.manifest_csv_path ? ' ・ manifest.csv 出力済' : ''}
-              {result.manifest_json_path ? ' ・ manifest.json 出力済' : ''}
+              {t('modal.export.skippedResult', { count: result.skipped_count })}
+              {result.manifest_csv_path ? t('modal.export.manifestCsvWritten') : ''}
+              {result.manifest_json_path ? t('modal.export.manifestJsonWritten') : ''}
             </div>
           </div>
           <div style={{ maxHeight: 220, overflow: 'auto', border: '1px solid var(--border)', borderRadius: 6 }}>
@@ -227,9 +232,9 @@ export function AudioExportModal({
               <thead>
                 <tr>
                   <th style={{ width: 44 }}>#</th>
-                  <th style={{ width: 96 }}>キャラ</th>
-                  <th>出力ファイル名</th>
-                  <th style={{ width: 70 }}>長さ</th>
+                  <th style={{ width: 96 }}>{t('modal.export.colCharacter')}</th>
+                  <th>{t('modal.export.colOutputFilename')}</th>
+                  <th style={{ width: 70 }}>{t('modal.export.colDuration')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -240,7 +245,7 @@ export function AudioExportModal({
                     <td className="mono" style={{ fontSize: 11.5 }}>
                       {it.relative_audio_path}
                     </td>
-                    <td className="mono muted">{formatDurationMs(it.duration_ms)}</td>
+                    <td className="mono muted">{formatDurationMs(it.duration_ms, locale)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -250,7 +255,7 @@ export function AudioExportModal({
       ) : (
         <div style={{ display: 'grid', gap: 12 }}>
           <div className="form-grid">
-            <span className="form-label">対象音声</span>
+            <span className="form-label">{t('modal.export.targetAudioLabel')}</span>
             <div style={{ display: 'grid', gap: 5 }}>
               <label className="row" style={{ cursor: 'pointer' }}>
                 <input
@@ -260,7 +265,8 @@ export function AudioExportModal({
                   onChange={() => setSelectionMode('adopted_only')}
                 />
                 <span>
-                  <strong>★ 採用済み音声のみ</strong>（おすすめ・確定した Take だけを書き出し）
+                  <strong>{t('modal.export.adoptedOnlyStrong')}</strong>
+                  {t('modal.export.adoptedOnlyDesc')}
                 </span>
               </label>
               <label className="row" style={{ cursor: 'pointer' }}>
@@ -270,7 +276,7 @@ export function AudioExportModal({
                   checked={selectionMode === 'adopted_or_latest'}
                   onChange={() => setSelectionMode('adopted_or_latest')}
                 />
-                <span>採用優先（未採用のセリフは最新 Take を書き出し）</span>
+                <span>{t('modal.export.adoptedOrLatest')}</span>
               </label>
               {checkedDcIds.length > 0 && (
                 <label className="row" style={{ cursor: 'pointer', marginTop: 2 }}>
@@ -279,19 +285,19 @@ export function AudioExportModal({
                     checked={onlyChecked}
                     onChange={(e) => setOnlyChecked(e.target.checked)}
                   />
-                  <span>一覧でチェック中の行のみに絞る（{checkedDcIds.length}件）</span>
+                  <span>{t('modal.export.onlyChecked', { count: checkedDcIds.length })}</span>
                 </label>
               )}
             </div>
 
-            <span className="form-label">キャラ絞り込み</span>
+            <span className="form-label">{t('modal.export.characterFilterLabel')}</span>
             <div className="row-wrap">
               <button
                 type="button"
                 className={`small ${selectedCharIds.length === 0 ? 'primary' : ''}`}
                 onClick={() => setSelectedCharIds([])}
               >
-                全キャラ
+                {t('modal.export.allCharacters')}
               </button>
               {characters.map((c) => {
                 const active = selectedCharIds.includes(c.id);
@@ -308,7 +314,7 @@ export function AudioExportModal({
               })}
             </div>
 
-            <span className="form-label">ファイル命名規則</span>
+            <span className="form-label">{t('modal.export.filenameTemplateLabel')}</span>
             <input
               type="text"
               className="mono"
@@ -317,21 +323,21 @@ export function AudioExportModal({
               placeholder="{order}_{character}.wav"
             />
 
-            <span className="form-label">出力先フォルダ</span>
+            <span className="form-label">{t('modal.export.outputDirLabel')}</span>
             <div className="row">
               <input
                 type="text"
                 style={{ flex: 1 }}
                 value={outputDir}
                 onChange={(e) => setOutputDir(e.target.value)}
-                placeholder="空欄時は user-data/exports/audio/<日時_プロジェクト名>/ を自動作成"
+                placeholder={t('modal.export.outputDirPlaceholder')}
               />
               <button type="button" className="small" onClick={() => void handlePickOutputDir()}>
-                <FolderOpen size={12} /> 選択...
+                <FolderOpen size={12} /> {t('modal.export.browseBtn')}
               </button>
             </div>
 
-            <span className="form-label">マニフェスト</span>
+            <span className="form-label">{t('modal.export.manifestLabel')}</span>
             <div className="row-wrap">
               <label className="row" style={{ cursor: 'pointer' }}>
                 <input
@@ -339,7 +345,7 @@ export function AudioExportModal({
                   checked={includeCsv}
                   onChange={(e) => setIncludeCsv(e.target.checked)}
                 />
-                <span>manifest.csv（UTF-8 BOM / Excel 互換）</span>
+                <span>{t('modal.export.manifestCsvOption')}</span>
               </label>
               <label className="row" style={{ cursor: 'pointer' }}>
                 <input
@@ -347,13 +353,13 @@ export function AudioExportModal({
                   checked={includeJson}
                   onChange={(e) => setIncludeJson(e.target.checked)}
                 />
-                <span>manifest.json（外部ツール・AI 連携用）</span>
+                <span>{t('modal.export.manifestJsonOption')}</span>
               </label>
               {includeCsv && (
                 <label
                   className="row"
                   style={{ cursor: 'pointer', width: '100%', fontSize: 11.5 }}
-                  title="先頭が = + - @ のセルに ' を付与し、Excel での数式誤認識を防止します（既定 OFF = 元データ厳密保持）"
+                  title={t('modal.export.escapeCsvTitle')}
                 >
                   <input
                     type="checkbox"
@@ -361,7 +367,9 @@ export function AudioExportModal({
                     onChange={(e) => setEscapeCsvFormulas(e.target.checked)}
                   />
                   <span className="muted">
-                    Excel 安全エスケープ（先頭 <code className="mono">=+-@</code> の数式誤実行を防止・既定OFF）
+                    {t('modal.export.escapeCsvPrefix')}
+                    <code className="mono">=+-@</code>
+                    {t('modal.export.escapeCsvSuffix')}
                   </span>
                 </label>
               )}
@@ -372,10 +380,16 @@ export function AudioExportModal({
           <div className="card-subtle" style={{ padding: '8px 10px' }}>
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
               <strong style={{ fontSize: 12 }}>
-                書き出しプレビュー：対象 {preview?.export_count ?? 0} 件 ／ スキップ{' '}
-                {preview?.skipped_count ?? 0} 件
+                {t('modal.export.previewHeader', {
+                  exportCount: preview?.export_count ?? 0,
+                  skippedCount: preview?.skipped_count ?? 0,
+                })}
               </strong>
-              {loadingPreview && <span className="muted" style={{ fontSize: 11 }}>更新中...</span>}
+              {loadingPreview && (
+                <span className="muted" style={{ fontSize: 11 }}>
+                  {t('modal.export.updatingPreview')}
+                </span>
+              )}
             </div>
             {preview && preview.items.length > 0 ? (
               <div style={{ maxHeight: 170, overflow: 'auto', border: '1px solid var(--border)', borderRadius: 6 }}>
@@ -383,9 +397,9 @@ export function AudioExportModal({
                   <thead>
                     <tr>
                       <th style={{ width: 40 }}>#</th>
-                      <th style={{ width: 92 }}>キャラ</th>
-                      <th>出力予定ファイル名</th>
-                      <th style={{ width: 72 }}>種別</th>
+                      <th style={{ width: 92 }}>{t('modal.export.colCharacter')}</th>
+                      <th>{t('modal.export.colPlannedFilename')}</th>
+                      <th style={{ width: 72 }}>{t('modal.export.colType')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -398,7 +412,7 @@ export function AudioExportModal({
                         </td>
                         <td>
                           <span className={`badge ${it.is_adopted ? 'badge-adopted' : 'badge-info'}`}>
-                            {it.is_adopted ? '★採用' : `Take${it.take_number}`}
+                            {it.is_adopted ? t('modal.export.adoptedBadge') : `Take${it.take_number}`}
                           </span>
                         </td>
                       </tr>
@@ -409,8 +423,8 @@ export function AudioExportModal({
             ) : (
               <div className="muted" style={{ fontSize: 12 }}>
                 {selectionMode === 'adopted_only'
-                  ? '★採用済みの音声がありません。セリフ試聴で「採用」するか、「採用優先（未採用は最新 Take）」を選択してください。'
-                  : '書き出し可能な生成済み音声がありません。'}
+                  ? t('modal.export.emptyAdoptedOnly')
+                  : t('modal.export.emptyAny')}
               </div>
             )}
           </div>

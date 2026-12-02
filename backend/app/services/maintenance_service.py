@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.config import APP_DISPLAY_NAME, APP_VERSION, AppPaths
+from app.core.i18n import bi
 from app.core.security import is_secret_relative_path, redact_secrets
 from app.db.database import Database, utc_now_iso
 from app.engines.base import TTSEngineAdapter
@@ -83,14 +84,28 @@ def run_integrity_check(
         if not fp.is_file():
             missing_takes += 1
             incomplete_take_ids.append(t_id)
-            issues.append({"kind": "take", "id": t_id, "file_path": str(fp), "reason": "ファイルが見つかりません"})
+            issues.append(
+                {
+                    "kind": "take",
+                    "id": t_id,
+                    "file_path": str(fp),
+                    "reason": bi("ファイルが見つかりません", "File not found"),
+                }
+            )
             continue
         try:
             meta = inspect_wav(fp)
             if not meta.get("is_valid"):
                 incomplete_takes += 1
                 incomplete_take_ids.append(t_id)
-                issues.append({"kind": "take", "id": t_id, "file_path": str(fp), "reason": "不完全または0フレームのWAVです"})
+                issues.append(
+                    {
+                        "kind": "take",
+                        "id": t_id,
+                        "file_path": str(fp),
+                        "reason": bi("不完全または0フレームのWAVです", "Incomplete or 0-frame WAV file"),
+                    }
+                )
             else:
                 valid_take_ids.append(t_id)
         except Exception as exc:
@@ -101,7 +116,7 @@ def run_integrity_check(
                     "kind": "take",
                     "id": t_id,
                     "file_path": str(fp),
-                    "reason": f"WAVヘッダー破損: {exc}",
+                    "reason": bi(f"WAVヘッダー破損: {exc}", f"Corrupted WAV header: {exc}"),
                 }
             )
 
@@ -112,13 +127,27 @@ def run_integrity_check(
         fp = Path(str(row["file_path"]))
         if not fp.is_file():
             missing_variants += 1
-            issues.append({"kind": "variant", "id": v_id, "file_path": str(fp), "reason": "派生音声ファイルが見つかりません"})
+            issues.append(
+                {
+                    "kind": "variant",
+                    "id": v_id,
+                    "file_path": str(fp),
+                    "reason": bi("派生音声ファイルが見つかりません", "AudioVariant file not found"),
+                }
+            )
             continue
         try:
             meta = inspect_wav(fp)
             if not meta.get("is_valid"):
                 incomplete_variants += 1
-                issues.append({"kind": "variant", "id": v_id, "file_path": str(fp), "reason": "不完全な派生WAVです"})
+                issues.append(
+                    {
+                        "kind": "variant",
+                        "id": v_id,
+                        "file_path": str(fp),
+                        "reason": bi("不完全な派生WAVです", "Incomplete AudioVariant WAV file"),
+                    }
+                )
         except Exception as exc:
             incomplete_variants += 1
             issues.append(
@@ -126,7 +155,7 @@ def run_integrity_check(
                     "kind": "variant",
                     "id": v_id,
                     "file_path": str(fp),
-                    "reason": f"派生WAVヘッダー破損: {exc}",
+                    "reason": bi(f"派生WAVヘッダー破損: {exc}", f"Corrupted AudioVariant WAV header: {exc}"),
                 }
             )
 

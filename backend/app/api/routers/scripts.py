@@ -20,6 +20,7 @@ from app.api.schemas import (
     TabularImportCommitRequest,
     TabularImportPreviewRequest,
 )
+from app.core.i18n import bi
 from app.core.security import sanitize_filename_segment
 from app.services.tabular_import_service import (
     BUILTIN_IMPORT_MAPPINGS,
@@ -135,7 +136,7 @@ def export_project_csv_route(
         try:
             res = call_open_native_picker(
                 kind="save_csv",
-                title="CSV 台本を保存",
+                title=bi("CSV 台本を保存", "Save CSV Script"),
                 initial_dir=str(default_dir),
                 initial_file=safe_name,
             )
@@ -192,9 +193,18 @@ def create_import_mapping(request: Request, body: ImportMappingCreate) -> dict[s
 @router.delete("/import-mappings/{mapping_id}")
 def delete_import_mapping(request: Request, mapping_id: str) -> dict[str, Any]:
     if any(b["id"] == mapping_id for b in BUILTIN_IMPORT_MAPPINGS):
-        raise HTTPException(status_code=400, detail="ビルトインのマッピングプリセットは削除できません。")
+        raise HTTPException(
+            status_code=400,
+            detail=bi(
+                "ビルトインのマッピングプリセットは削除できません。",
+                "Built-in mapping presets cannot be deleted.",
+            ),
+        )
     if not studio_ctx(request).repo.delete_import_mapping(mapping_id):
-        raise HTTPException(status_code=404, detail="マッピングプリセットが見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("マッピングプリセットが見つかりません。", "Mapping preset not found."),
+        )
     return {"deleted": True}
 
 

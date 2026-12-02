@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Link2, Pause, Play, Search, Star } from 'lucide-react';
 import { api, audioAssetUrl, audioStreamUrl } from '../../api/client';
+import { useI18n } from '../../i18n';
 import type { AudioAsset, Dialogue, DialogueAssignment, ReuseCandidateItem } from '../../types/api';
 import { formatDurationMs } from '../../utils/format';
 import { ModalDialog } from './ModalDialog';
@@ -23,6 +24,7 @@ export function AudioReuseModal({
   onReused,
   onNotify,
 }: AudioReuseModalProps) {
+  const { locale, t } = useI18n();
   const [sourceTab, setSourceTab] = useState<'generated' | 'assets'>('generated');
   const [query, setQuery] = useState('');
   const [sameCharOnly, setSameCharOnly] = useState(true);
@@ -109,7 +111,7 @@ export function AudioReuseModal({
       });
       stopAudio();
       await onReused();
-      onNotify('既存音声を参照リンクとして再利用・採用しました（元ファイルは複製していません）。');
+      onNotify(t('modal.reuse.reusedNotify'));
       onClose();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -121,7 +123,7 @@ export function AudioReuseModal({
   return (
     <ModalDialog
       open={open}
-      title="既存音声を確認して再利用（参照リンク方式）"
+      title={t('modal.reuse.title')}
       onClose={() => {
         stopAudio();
         onClose();
@@ -147,9 +149,9 @@ export function AudioReuseModal({
           >
             <div className="row" style={{ gap: 8, marginBottom: 3 }}>
               <span className="badge">{assignment.character_name}</span>
-              <span className="mono muted">{dialogue.external_id || '(IDなし)'}</span>
+              <span className="mono muted">{dialogue.external_id || t('modal.reuse.noId')}</span>
               <span className="muted" style={{ fontSize: 11.5 }}>
-                ※テキスト一致のみでの自動採用は行いません。試聴・条件確認のうえ「再利用して採用」を押してください。
+                {t('modal.reuse.manualNotice')}
               </span>
             </div>
             <div>
@@ -167,7 +169,7 @@ export function AudioReuseModal({
                   setSourceTab('generated');
                 }}
               >
-                過去プロジェクトの生成音声
+                {t('modal.reuse.tabGenerated')}
               </button>
               <button
                 type="button"
@@ -177,7 +179,7 @@ export function AudioReuseModal({
                   setSourceTab('assets');
                 }}
               >
-                外部音声・参照音声台帳
+                {t('modal.reuse.tabAssets')}
               </button>
             </div>
 
@@ -187,7 +189,7 @@ export function AudioReuseModal({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="セリフ本文・Caption・プロジェクト検索…"
+                placeholder={t('modal.reuse.searchPlaceholder')}
                 style={{ width: '100%' }}
               />
             </div>
@@ -198,7 +200,7 @@ export function AudioReuseModal({
                 checked={sameCharOnly}
                 onChange={(e) => setSameCharOnly(e.target.checked)}
               />
-              同キャラのみ
+              {t('modal.reuse.sameCharOnly')}
             </label>
             {sourceTab === 'generated' && (
               <label className="row" style={{ gap: 4, fontSize: 12, cursor: 'pointer' }}>
@@ -207,7 +209,7 @@ export function AudioReuseModal({
                   checked={adoptedOnly}
                   onChange={(e) => setAdoptedOnly(e.target.checked)}
                 />
-                採用済み（★）のみ
+                {t('modal.reuse.adoptedOnly')}
               </label>
             )}
           </div>
@@ -215,24 +217,22 @@ export function AudioReuseModal({
           <div style={{ maxHeight: 380, overflow: 'auto', border: '1px solid var(--border)', borderRadius: 8 }}>
             {loading ? (
               <div className="empty-state" style={{ padding: 28 }}>
-                <span className="muted">再利用候補を検索中…</span>
+                <span className="muted">{t('modal.reuse.searching')}</span>
               </div>
             ) : sourceTab === 'generated' ? (
               candidates.length === 0 ? (
                 <div className="empty-state" style={{ padding: 28 }}>
-                  <span className="muted">
-                    一致する生成音声が見つかりませんでした。検索語やフィルタ（「同キャラのみ」「採用済みのみ」）を緩めてお試しください。
-                  </span>
+                  <span className="muted">{t('modal.reuse.emptyGenerated')}</span>
                 </div>
               ) : (
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th style={{ width: 42 }}>試聴</th>
-                      <th style={{ width: 145 }}>一致 / 元プロジェクト</th>
-                      <th>セリフ本文・Caption</th>
-                      <th style={{ width: 88 }}>長さ / 速度</th>
-                      <th style={{ width: 135 }}>確定</th>
+                      <th style={{ width: 42 }}>{t('modal.reuse.colAudition')}</th>
+                      <th style={{ width: 145 }}>{t('modal.reuse.colMatchSource')}</th>
+                      <th>{t('modal.reuse.colTextCaption')}</th>
+                      <th style={{ width: 88 }}>{t('modal.reuse.colDurationSpeed')}</th>
+                      <th style={{ width: 135 }}>{t('modal.reuse.colAction')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -247,7 +247,7 @@ export function AudioReuseModal({
                               type="button"
                               className={`small icon-btn ${isPlaying ? 'primary' : ''}`}
                               onClick={() => togglePlay(c.item_key, url)}
-                              title="試聴"
+                              title={t('modal.reuse.auditionTitle')}
                             >
                               {isPlaying ? <Pause size={12} /> : <Play size={12} />}
                             </button>
@@ -266,7 +266,11 @@ export function AudioReuseModal({
                               <span className="muted" style={{ fontSize: 10.5 }}>
                                 {c.character_name} ·{' '}
                                 {c.audio_type === 'variant'
-                                  ? `派生 ${c.post_speed ? `${c.post_speed.toFixed(2)}x` : ''}`
+                                  ? c.post_speed
+                                    ? t('modal.reuse.variantWithSpeed', {
+                                        speed: c.post_speed.toFixed(2),
+                                      })
+                                    : t('modal.reuse.variant')
                                   : `Take #${c.take_number}`}
                                 {c.is_adopted && (
                                   <>
@@ -288,7 +292,7 @@ export function AudioReuseModal({
                             )}
                           </td>
                           <td className="mono" style={{ fontSize: 11.5 }}>
-                            <div>{formatDurationMs(c.duration_ms)}</div>
+                            <div>{formatDurationMs(c.duration_ms, locale)}</div>
                             <div className="muted">{c.speed.toFixed(2)}x</div>
                           </td>
                           <td>
@@ -298,7 +302,8 @@ export function AudioReuseModal({
                               disabled={applyingId !== null}
                               onClick={() => void handleConfirmReuse(c.audio_type, c.audio_id)}
                             >
-                              <Check size={12} /> {busy ? '適用中…' : '再利用して採用'}
+                              <Check size={12} />{' '}
+                              {busy ? t('modal.reuse.applying') : t('modal.reuse.reuseAdoptBtn')}
                             </button>
                           </td>
                         </tr>
@@ -309,16 +314,16 @@ export function AudioReuseModal({
               )
             ) : assets.length === 0 ? (
               <div className="empty-state" style={{ padding: 28 }}>
-                <span className="muted">再利用可能な外部音声アセットが見つかりませんでした。</span>
+                <span className="muted">{t('modal.reuse.emptyAssets')}</span>
               </div>
             ) : (
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th style={{ width: 42 }}>試聴</th>
-                    <th>ファイル名 / 内容</th>
-                    <th style={{ width: 90 }}>長さ</th>
-                    <th style={{ width: 135 }}>確定</th>
+                    <th style={{ width: 42 }}>{t('modal.reuse.colAudition')}</th>
+                    <th>{t('modal.reuse.colFileContent')}</th>
+                    <th style={{ width: 90 }}>{t('modal.reuse.colDuration')}</th>
+                    <th style={{ width: 135 }}>{t('modal.reuse.colAction')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -333,6 +338,7 @@ export function AudioReuseModal({
                             type="button"
                             className={`small icon-btn ${isPlaying ? 'primary' : ''}`}
                             onClick={() => togglePlay(key, audioAssetUrl(a.id))}
+                            title={t('modal.reuse.auditionTitle')}
                           >
                             {isPlaying ? <Pause size={12} /> : <Play size={12} />}
                           </button>
@@ -344,7 +350,7 @@ export function AudioReuseModal({
                           </div>
                         </td>
                         <td className="mono" style={{ fontSize: 11.5 }}>
-                          {a.duration_ms != null ? formatDurationMs(a.duration_ms) : '—'}
+                          {a.duration_ms != null ? formatDurationMs(a.duration_ms, locale) : '—'}
                         </td>
                         <td>
                           <button
@@ -353,7 +359,8 @@ export function AudioReuseModal({
                             disabled={applyingId !== null}
                             onClick={() => void handleConfirmReuse('asset', a.id)}
                           >
-                            <Link2 size={12} /> {busy ? '適用中…' : '再利用して採用'}
+                            <Link2 size={12} />{' '}
+                            {busy ? t('modal.reuse.applying') : t('modal.reuse.reuseAdoptBtn')}
                           </button>
                         </td>
                       </tr>
@@ -369,7 +376,7 @@ export function AudioReuseModal({
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="再利用メモ（任意：例「挨拶素材集から流用」）"
+              placeholder={t('modal.reuse.notesPlaceholder')}
               style={{ flex: 1 }}
             />
             <button
@@ -379,7 +386,7 @@ export function AudioReuseModal({
                 onClose();
               }}
             >
-              閉じる
+              {t('common.close')}
             </button>
           </div>
         </div>

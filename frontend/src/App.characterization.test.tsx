@@ -140,6 +140,7 @@ describe('App characterization tests', () => {
 
   beforeEach(() => {
     setupDomTestEnv();
+    localStorage.setItem('ui-locale', 'ja');
     vi.clearAllMocks();
     MockEventSource.instances = [];
     (globalThis as Record<string, unknown>).EventSource = MockEventSource;

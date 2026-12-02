@@ -1,8 +1,9 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import { api } from '../api/client';
 import { getRowPlayableRef, type FlatRow } from '../components/workspace/types';
+import { useI18n } from '../i18n';
 import type { AudioTake, AudioVariant, PlayableAudioRef } from '../types/api';
-import { REVIEW_STATUS_META } from '../utils/format';
+import { getReviewStatusMeta } from '../utils/format';
 import type { NotifyFn } from './useToast';
 
 interface UseWorkspaceShortcutsArgs {
@@ -46,6 +47,8 @@ export function useWorkspaceShortcuts({
   loadInspector,
   onNotify,
 }: UseWorkspaceShortcutsArgs) {
+  const { locale, t } = useI18n();
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -146,7 +149,9 @@ export function useWorkspaceShortcuts({
               await loadDialogues(selectedProjectId);
               await loadInspector(activeRow.assignment.id);
               onNotify(
-                `派生音声の評価を「${REVIEW_STATUS_META[targetStatus]?.label ?? targetStatus}」へ変更しました。`,
+                t('workspace.shortcuts.variantReviewChangedToast', {
+                  status: getReviewStatusMeta(targetStatus, locale).label,
+                }),
               );
             })
             .catch((err) => onNotify(err instanceof Error ? err.message : String(err), true));
@@ -157,7 +162,9 @@ export function useWorkspaceShortcuts({
               await loadDialogues(selectedProjectId);
               await loadInspector(activeRow.assignment.id);
               onNotify(
-                `Take の評価を「${REVIEW_STATUS_META[targetStatus]?.label ?? targetStatus}」へ変更しました。`,
+                t('workspace.shortcuts.takeReviewChangedToast', {
+                  status: getReviewStatusMeta(targetStatus, locale).label,
+                }),
               );
             })
             .catch((err) => onNotify(err instanceof Error ? err.message : String(err), true));
@@ -188,5 +195,7 @@ export function useWorkspaceShortcuts({
     loadDialogues,
     loadInspector,
     onNotify,
+    locale,
+    t,
   ]);
 }

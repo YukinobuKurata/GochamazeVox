@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { api } from '../api/client';
+import { useI18n } from '../i18n';
 import type { AudioTake, Character, OrderStrategy } from '../types/api';
 import type { NotifyFn } from './useToast';
 
@@ -30,6 +31,7 @@ export function useWorkspaceGeneration({
   onRefreshCharacters,
   onNotify,
 }: UseWorkspaceGenerationArgs) {
+  const { t } = useI18n();
   const [batchCandidates, setBatchCandidates] = useState(1);
   const [orderStrategy, setOrderStrategy] = useState<OrderStrategy>('script_order');
   const enqueueBurstRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
@@ -41,7 +43,7 @@ export function useWorkspaceGeneration({
     flushPendingSave();
     const targets = ids ?? (checkedIds.size > 0 ? Array.from(checkedIds) : ungeneratedIds);
     if (targets.length === 0) {
-      onNotify('生成対象のセリフがありません。', true);
+      onNotify(t('workspace.gen.noTargetsError'), true);
       return;
     }
     const effectiveUseLora =
@@ -67,7 +69,9 @@ export function useWorkspaceGeneration({
       }
       const displayCount = enqueueBurstRef.current.count;
       onNotify(
-        `${displayCount} 件の音声生成ジョブをキューへ登録しました${effectiveUseLora === false ? '（今回のみ LoRA なし）' : ''}。`,
+        effectiveUseLora === false
+          ? t('workspace.gen.enqueuedNoLoraToast', { count: displayCount })
+          : t('workspace.gen.enqueuedToast', { count: displayCount }),
       );
       await loadDialogues(selectedProjectId);
     } catch (err) {
@@ -86,15 +90,28 @@ export function useWorkspaceGeneration({
           num_candidates: retakeCandidates,
           ...(skipLoraOnce ? { use_lora: false } : {}),
         });
-        onNotify(
-          `リテイクをキューへ登録しました（${seedMode === 'same' ? '同一Seed' : '新しいSeed'} / ${retakeCandidates}候補${skipLoraOnce ? ' / LoRAなし' : ''}）。`,
-        );
+        const detailParts = [
+          seedMode === 'same' ? t('workspace.gen.seedSame') : t('workspace.gen.seedNew'),
+          retakeCandidates === 1
+            ? t('workspace.candidateSingle')
+            : t('workspace.candidatePlural', { count: retakeCandidates }),
+          ...(skipLoraOnce ? [t('workspace.gen.noLoraTag')] : []),
+        ];
+        onNotify(t('workspace.gen.retakeToast', { details: detailParts.join(' / ') }));
         await loadDialogues(selectedProjectId);
       } catch (err) {
         onNotify(err instanceof Error ? err.message : String(err), true);
       }
     },
-    [flushPendingSave, loadDialogues, onNotify, retakeCandidates, selectedProjectId, skipLoraOnce],
+    [
+      flushPendingSave,
+      loadDialogues,
+      onNotify,
+      retakeCandidates,
+      selectedProjectId,
+      skipLoraOnce,
+      t,
+    ],
   );
 
   const handleAdoptTake = useCallback(
@@ -104,13 +121,15 @@ export function useWorkspaceGeneration({
         await loadDialogues(selectedProjectId);
         await loadInspector(dcId);
         onNotify(
-          takeNum ? `Take ${takeNum} を採用音声に確定しました。` : '採用音声を確定しました。',
+          takeNum
+            ? t('workspace.gen.adoptedTakeToast', { take: takeNum })
+            : t('workspace.gen.adoptedToast'),
         );
       } catch (err) {
         onNotify(err instanceof Error ? err.message : String(err), true);
       }
     },
-    [loadDialogues, loadInspector, onNotify, selectedProjectId],
+    [loadDialogues, loadInspector, onNotify, selectedProjectId, t],
   );
 
   const handleAdoptVariant = useCallback(
@@ -121,14 +140,14 @@ export function useWorkspaceGeneration({
         await loadInspector(dcId);
         onNotify(
           postSpeed
-            ? `話速加工音声（${postSpeed.toFixed(2)}x）を採用音声に確定しました。`
-            : '派生音声を採用音声に確定しました。',
+            ? t('workspace.gen.adoptedVariantSpeedToast', { speed: postSpeed.toFixed(2) })
+            : t('workspace.gen.adoptedVariantToast'),
         );
       } catch (err) {
         onNotify(err instanceof Error ? err.message : String(err), true);
       }
     },
-    [loadDialogues, loadInspector, onNotify, selectedProjectId],
+    [loadDialogues, loadInspector, onNotify, selectedProjectId, t],
   );
 
   const handleClearReuse = useCallback(
@@ -137,12 +156,12 @@ export function useWorkspaceGeneration({
         await api.clearAudioReuse(dcId);
         await loadDialogues(selectedProjectId);
         await loadInspector(dcId);
-        onNotify('再利用音声の採用リンクを解除しました。');
+        onNotify(t('workspace.gen.clearedReuseToast'));
       } catch (err) {
         onNotify(err instanceof Error ? err.message : String(err), true);
       }
     },
-    [loadDialogues, loadInspector, onNotify, selectedProjectId],
+    [loadDialogues, loadInspector, onNotify, selectedProjectId, t],
   );
 
   const handlePromoteTakeToRef = useCallback(
@@ -155,7 +174,11 @@ export function useWorkspaceGeneration({
         null;
       const attach = targetPreset
         ? window.confirm(
-            `Take ${String(take.take_number).padStart(3, '0')} を参照音声アセットとして登録します。\n\nOK: 「${charObj?.name ?? ''} / ${targetPreset.name}」の参照音声にも追加する\nキャンセル: 台帳へ登録のみ行う`,
+            t('workspace.gen.promoteTakeConfirm', {
+              take: String(take.take_number).padStart(3, '0'),
+              character: charObj?.name ?? '',
+              preset: targetPreset.name,
+            }),
           )
         : false;
       try {
@@ -170,14 +193,14 @@ export function useWorkspaceGeneration({
         }
         onNotify(
           res.updated_preset
-            ? `参照音声として登録し、プリセット「${res.updated_preset.name}」へ追加しました。`
-            : `参照音声アセット「${res.asset.filename}」として台帳へ登録しました。`,
+            ? t('workspace.gen.promotedAndAttachedToast', { preset: res.updated_preset.name })
+            : t('workspace.gen.promotedAssetToast', { filename: res.asset.filename }),
         );
       } catch (err) {
         onNotify(err instanceof Error ? err.message : String(err), true);
       }
     },
-    [characters, onNotify, onRefreshCharacters],
+    [characters, onNotify, onRefreshCharacters, t],
   );
 
   return {

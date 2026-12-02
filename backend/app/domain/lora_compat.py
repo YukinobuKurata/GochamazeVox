@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from app.core.i18n import bi
+
 ModelFamily = Literal["small", "large", "unknown"]
 CompatStatus = Literal["unset", "ok", "mismatch", "unknown"]
 
@@ -26,6 +28,19 @@ FAMILY_LABEL: dict[str, str] = {
     "large": "v4 Large 系",
     "unknown": "不明",
 }
+
+FAMILY_LABEL_EN: dict[str, str] = {
+    "small": "v4.1 Small family",
+    "large": "v4 Large family",
+    "unknown": "Unknown",
+}
+
+
+def family_label(family: str) -> str:
+    return bi(
+        FAMILY_LABEL.get(family, family),
+        FAMILY_LABEL_EN.get(family, family),
+    )
 
 KNOWN_SMALL_IDS = frozenset(
     {
@@ -192,10 +207,13 @@ def check_lora_model_compat(*, base_model: str | None, lora_path: str | None) ->
         )
     lora_family, lora_dim = inspect_lora_adapter(lora_path)
     if lora_family == "unknown" or model_family == "unknown":
-        warning = (
+        warning = bi(
             f"LoRA とベースモデルの系統を自動判定できませんでした"
             f"（LoRA={FAMILY_LABEL[lora_family]} / モデル={FAMILY_LABEL[model_family]}）。"
-            "互換性が不明なため生成は止めませんが、サイズ不一致で失敗する可能性があります。"
+            "互換性が不明なため生成は止めませんが、サイズ不一致で失敗する可能性があります。",
+            f"Could not automatically detect LoRA and base model architecture compatibility "
+            f"(LoRA={FAMILY_LABEL_EN[lora_family]} / Model={FAMILY_LABEL_EN[model_family]}). "
+            "Generation is not blocked, but a tensor size mismatch may occur.",
         )
         return LoraCompatResult(
             status="unknown",
@@ -206,10 +224,15 @@ def check_lora_model_compat(*, base_model: str | None, lora_path: str | None) ->
             warning=warning,
         )
     if lora_family != model_family:
-        error = (
+        error = bi(
             f"LoRA「{Path(lora_path).name}」は {FAMILY_LABEL[lora_family]}（次元 {lora_dim or FAMILY_DIM[lora_family]}）用です。"
             f"現在のベースモデルは {FAMILY_LABEL[model_family]}（次元 {model_dim or FAMILY_DIM[model_family]}）のため載せられません。"
-            "ベースモデルを合わせるか、LoRA をオフにして生成してください。"
+            "ベースモデルを合わせるか、LoRA をオフにして生成してください。",
+            f'LoRA "{Path(lora_path).name}" is built for {FAMILY_LABEL_EN[lora_family]} '
+            f"(dim {lora_dim or FAMILY_DIM[lora_family]}). "
+            f"It cannot be loaded on the current base model ({FAMILY_LABEL_EN[model_family]}, "
+            f"dim {model_dim or FAMILY_DIM[model_family]}). "
+            "Switch to a matching base model or disable LoRA before generating.",
         )
         return LoraCompatResult(
             status="mismatch",
@@ -252,10 +275,15 @@ def check_speaker_inversion_model_compat(
             model_dim=model_si_dim,
         )
     if si_family != model_family:
-        error = (
+        error = bi(
             f"Speaker Inversion「{Path(si_path).name}」は {FAMILY_LABEL[si_family]}（話者次元 {si_dim}）用です。"
             f"現在のベースモデルは {FAMILY_LABEL[model_family]}（話者次元 {model_si_dim}）のため使用できません。"
-            "ベースモデルを合わせるか、話者指定方式を「参照音声 (単一WAV)」へ変更してください。"
+            "ベースモデルを合わせるか、話者指定方式を「参照音声 (単一WAV)」へ変更してください。",
+            f'Speaker Inversion "{Path(si_path).name}" is built for {FAMILY_LABEL_EN[si_family]} '
+            f"(speaker dim {si_dim}). "
+            f"It is incompatible with the current base model ({FAMILY_LABEL_EN[model_family]}, "
+            f"speaker dim {model_si_dim}). "
+            "Switch to a matching base model or change speaker mode to Reference Audio (Single WAV).",
         )
         return LoraCompatResult(
             status="mismatch",
@@ -282,15 +310,24 @@ def classify_generation_error(err_msg: str) -> tuple[str, str]:
     if "size mismatch" in lower and "lora" in lower:
         return (
             ERROR_CODE_LORA_MISMATCH,
-            "LoRA とベースモデルのサイズが一致しません。"
-            "プリセットでベースモデルを合わせるか、LoRA をオフにしてから"
-            "セリフ画面で新規生成してください（再試行は同じ条件を繰り返します）。",
+            bi(
+                "LoRA とベースモデルのサイズが一致しません。"
+                "プリセットでベースモデルを合わせるか、LoRA をオフにしてから"
+                "セリフ画面で新規生成してください（再試行は同じ条件を繰り返します）。",
+                "LoRA adapter dimensions do not match the base model. "
+                "Switch to a matching base model or disable LoRA in Presets, then generate a new Take "
+                "(Retry repeats the previous parameters).",
+            ),
         )
     if "speaker" in lower and ("size mismatch" in lower or "shape" in lower or "dim" in lower):
         return (
             ERROR_CODE_SI_MISMATCH,
-            "Speaker Inversion とベースモデルの話者次元が一致しません。"
-            "ベースモデルを合わせるか、話者指定方式を参照音声へ変更してから新規生成してください。",
+            bi(
+                "Speaker Inversion とベースモデルの話者次元が一致しません。"
+                "ベースモデルを合わせるか、話者指定方式を参照音声へ変更してから新規生成してください。",
+                "Speaker Inversion embedding dimensions do not match the base model. "
+                "Switch to a matching base model or change speaker mode to Reference Audio before generating.",
+            ),
         )
     return "GENERATION_FAILED", err_msg[:500]
 

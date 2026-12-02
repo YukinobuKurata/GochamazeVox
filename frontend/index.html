@@ -11,6 +11,13 @@
         if (saved === 'light' || saved === 'dark') {
           document.querySelector('meta[name="color-scheme"]').content = saved;
         }
+        var savedLang = localStorage.getItem('ui-locale');
+        if (savedLang === 'ja' || savedLang === 'en') {
+          document.documentElement.lang = savedLang;
+        } else {
+          var navLang = (navigator.languages && navigator.languages[0]) || navigator.language || 'ja';
+          document.documentElement.lang = String(navLang).toLowerCase().indexOf('ja') === 0 ? 'ja' : 'en';
+        }
       } catch (e) {}
     </script>
     <title>GochamazeVox</title>

@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { api } from '../../api/client';
 import type { Character, DiagnosticsResponse } from '../../types/api';
 import type { NotifyFn } from '../../hooks/useToast';
+import { useI18n } from '../../i18n';
 import { insertRubyTemplate, insertTextAtCursor } from '../../utils/format';
 import { EmojiPalettePicker } from '../ui/EmojiPalettePicker';
 
@@ -21,6 +22,7 @@ export function QuickAddBar({
   onCreated,
   onNotify,
 }: QuickAddBarProps) {
+  const { t } = useI18n();
   const [quickCharId, setQuickCharId] = useState<string>('');
   const [quickText, setQuickText] = useState('');
   const [quickCaption, setQuickCaption] = useState('');
@@ -40,7 +42,7 @@ export function QuickAddBar({
         ? quickCharId
         : characters[0]?.id;
     if (!targetCharId) {
-      onNotify('先にプリセット画面でキャラクターを登録してください。', true);
+      onNotify(t('workspace.noCharactersError'), true);
       return;
     }
     setQuickAdding(true);
@@ -63,7 +65,7 @@ export function QuickAddBar({
   return (
     <div className="quick-add-bar">
       <select
-        aria-label="追加先キャラクター"
+        aria-label={t('workspace.quickAdd.characterAria')}
         value={quickCharId}
         onChange={(e) => setQuickCharId(e.target.value)}
         style={{ maxWidth: 130 }}
@@ -77,7 +79,7 @@ export function QuickAddBar({
       <input
         ref={quickTextRef}
         type="text"
-        placeholder="セリフを入力して Enter で連続追加（ルビ可: |赤い花《レッドフラワー》）"
+        placeholder={t('workspace.quickAdd.textPlaceholder')}
         value={quickText}
         onChange={(e) => setQuickText(e.target.value)}
         onKeyDown={(e) => {
@@ -90,10 +92,10 @@ export function QuickAddBar({
       <button
         type="button"
         className="small"
-        title="選択中の語句（またはカーソル位置）にルビ記法 |語句《よみ》 を挿入"
+        title={t('workspace.quickAdd.rubyTitle')}
         onClick={() => insertRubyTemplate(quickTextRef.current, quickText, setQuickText)}
       >
-        |ルビ《》
+        {t('workspace.quickAdd.rubyButton')}
       </button>
       <EmojiPalettePicker
         emojis={diagnostics?.style_emojis}
@@ -105,7 +107,7 @@ export function QuickAddBar({
       />
       <input
         type="text"
-        placeholder="固有Caption（任意）"
+        placeholder={t('workspace.quickAdd.captionPlaceholder')}
         value={quickCaption}
         onChange={(e) => setQuickCaption(e.target.value)}
         style={{ width: 145 }}
@@ -122,7 +124,7 @@ export function QuickAddBar({
         disabled={quickAdding || !quickText.trim()}
         onClick={() => void handleQuickAdd()}
       >
-        <Plus size={12} /> 追加
+        <Plus size={12} /> {t('common.add')}
       </button>
     </div>
   );

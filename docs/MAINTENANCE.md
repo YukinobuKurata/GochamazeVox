@@ -67,7 +67,7 @@ Source code and user data (`../user-data/`) are strictly separated.
 
 | Component | Verified Version / Notes |
 |---|---|
-| GochamazeVox | `v0.5.1` (DB schema `v5`) |
+| GochamazeVox | `v0.6.0` (DB schema `v5`) |
 | OS | Windows 11 |
 | GPU | NVIDIA GeForce RTX 4090 (24,564 MiB VRAM) |
 | Existing `Irodori-TTS` | commit `f728820` (read-only reuse, Python 3.10.18, PyTorch `2.10.0+cu128`, CUDA 12.8) |

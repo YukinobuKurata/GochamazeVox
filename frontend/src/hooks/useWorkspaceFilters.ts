@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { MatrixVisibleDialogue } from '../components/ui/CharacterMatrixTable';
 import type { FlatRow, VisibleCols, WorkspaceSortBy } from '../components/workspace/types';
+import { useI18n } from '../i18n';
 import type { Character, Dialogue, DialogueAssignment, Project } from '../types/api';
 
 const VIEW_MODE_KEY_PREFIX = 'irodori:workspace-view-mode:';
@@ -52,6 +53,7 @@ export function useWorkspaceFilters({
   characters,
   dialogues,
 }: UseWorkspaceFiltersArgs) {
+  const { locale } = useI18n();
   const selectedProjectObj = projects.find((p) => p.id === selectedProjectId) ?? null;
   const [viewMode, setViewMode] = useState<'list' | 'matrix'>(() =>
     readStoredViewMode(selectedProjectId, selectedProjectObj?.project_type),
@@ -192,12 +194,12 @@ export function useWorkspaceFilters({
     const copy = [...base];
     copy.sort((a, b) => {
       if (sortBy === 'external_id') {
-        return (a.dialogue.external_id || '').localeCompare(b.dialogue.external_id || '', 'ja', {
+        return (a.dialogue.external_id || '').localeCompare(b.dialogue.external_id || '', locale, {
           numeric: true,
         });
       }
       if (sortBy === 'character') {
-        return a.assignment.character_name.localeCompare(b.assignment.character_name, 'ja');
+        return a.assignment.character_name.localeCompare(b.assignment.character_name, locale);
       }
       if (sortBy === 'status') {
         return a.assignment.generation_status.localeCompare(b.assignment.generation_status);
@@ -223,6 +225,7 @@ export function useWorkspaceFilters({
     dictEnabledFilter,
     stalenessFlagFilter,
     sortBy,
+    locale,
   ]);
 
   const matrixVisibleCharacters = useMemo(() => {

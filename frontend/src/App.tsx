@@ -13,8 +13,9 @@ import { useStudioData } from './hooks/useStudioData';
 import { useStudioEvents } from './hooks/useStudioEvents';
 import { useThemePreference } from './hooks/useThemePreference';
 import { useToast } from './hooks/useToast';
+import { EnsureI18nProvider } from './i18n';
 
-export function App() {
+function AppShell() {
   const [tab, setTab] = useState<TabKey>('workspace');
   const { toast, notify, dismissToast } = useToast();
   const {
@@ -144,5 +145,13 @@ export function App() {
 
       <ProjectModals selectedProject={selectedProject} modals={projectModals} />
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <EnsureI18nProvider>
+      <AppShell />
+    </EnsureI18nProvider>
   );
 }

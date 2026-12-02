@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Pause, Play, RefreshCw, X } from 'lucide-react';
 import { api } from '../api/client';
+import { useI18n } from '../i18n';
 import type { GenerationJob, QueueSummary } from '../types/api';
-import { GENERATION_STATUS_META, loraFolderName } from '../utils/format';
+import {
+  GENERATION_STATUS_META,
+  getGenerationStatusMeta,
+  loraFolderName,
+} from '../utils/format';
 
 interface QueueViewProps {
   summary: QueueSummary | null;
@@ -10,13 +15,8 @@ interface QueueViewProps {
   onNotify: (msg: string, isError?: boolean) => void;
 }
 
-const ORDER_STRATEGY_LABELS: Record<string, string> = {
-  script_order: '台本順',
-  optimize_model_lora: 'モデル/LoRA最適化',
-  by_character: 'キャラ順',
-};
-
 export function QueueView({ summary, queueRevision, onNotify }: QueueViewProps) {
+  const { locale, t, td } = useI18n();
   const [jobs, setJobs] = useState<GenerationJob[]>([]);
   const [busyJobId, setBusyJobId] = useState<string | null>(null);
 
@@ -69,8 +69,8 @@ export function QueueView({ summary, queueRevision, onNotify }: QueueViewProps) 
   return (
     <div className="pane" style={{ flex: 1 }}>
       <div className="toolbar">
-        <strong>生成キュー</strong>
-        {summary?.paused && <span className="badge badge-warn">一時停止中</span>}
+        <strong>{t('queue.title')}</strong>
+        {summary?.paused && <span className="badge badge-warn">{t('queue.pausedBadge')}</span>}
         <div style={{ marginLeft: 'auto' }} className="row">
           {summary?.paused ? (
             <button
@@ -78,10 +78,10 @@ export function QueueView({ summary, queueRevision, onNotify }: QueueViewProps) 
               className="primary small"
               onClick={async () => {
                 await api.resumeQueue();
-                onNotify('生成キューを再開しました。');
+                onNotify(t('queue.toast.resumed'));
               }}
             >
-              <Play size={12} /> キュー再開
+              <Play size={12} /> {t('queue.action.resume')}
             </button>
           ) : (
             <button
@@ -89,14 +89,14 @@ export function QueueView({ summary, queueRevision, onNotify }: QueueViewProps) 
               className="small"
               onClick={async () => {
                 await api.pauseQueue();
-                onNotify('現在のジョブ完了後にキューを一時停止します。');
+                onNotify(t('queue.toast.pausing'));
               }}
             >
-              <Pause size={12} /> 一時停止
+              <Pause size={12} /> {t('queue.action.pause')}
             </button>
           )}
           <button type="button" className="small" onClick={() => void loadJobs()}>
-            <RefreshCw size={12} /> 更新
+            <RefreshCw size={12} /> {t('common.refresh')}
           </button>
         </div>
       </div>
@@ -105,37 +105,37 @@ export function QueueView({ summary, queueRevision, onNotify }: QueueViewProps) 
         {summary && (
           <div className="kpi-grid">
             <div className="kpi-card">
-              <div className="kpi-label">待機中</div>
+              <div className="kpi-label">{t('queue.kpi.queued')}</div>
               <div className="kpi-value" style={{ color: 'var(--info)' }}>
                 {summary.queued}
               </div>
             </div>
             <div className="kpi-card">
-              <div className="kpi-label">実行中</div>
+              <div className="kpi-label">{t('queue.kpi.running')}</div>
               <div className="kpi-value" style={{ color: 'var(--running)' }}>
                 {summary.running}
               </div>
             </div>
             <div className="kpi-card">
-              <div className="kpi-label">完了</div>
+              <div className="kpi-label">{t('queue.kpi.completed')}</div>
               <div className="kpi-value" style={{ color: 'var(--ok)' }}>
                 {summary.completed}
               </div>
             </div>
             <div className="kpi-card">
-              <div className="kpi-label">失敗</div>
+              <div className="kpi-label">{t('queue.kpi.failed')}</div>
               <div className="kpi-value" style={{ color: 'var(--danger)' }}>
                 {summary.failed}
               </div>
             </div>
             <div className="kpi-card">
-              <div className="kpi-label">中断</div>
+              <div className="kpi-label">{t('queue.kpi.interrupted')}</div>
               <div className="kpi-value" style={{ color: 'var(--warn)' }}>
                 {summary.interrupted}
               </div>
             </div>
             <div className="kpi-card">
-              <div className="kpi-label">推定残り</div>
+              <div className="kpi-label">{t('queue.kpi.estimatedRemaining')}</div>
               <div className="kpi-value">
                 {summary.estimated_remaining_sec != null
                   ? `${summary.estimated_remaining_sec}s`
@@ -149,32 +149,33 @@ export function QueueView({ summary, queueRevision, onNotify }: QueueViewProps) 
           <table className="data-table">
             <thead>
               <tr>
-                <th style={{ width: 96 }}>状態</th>
-                <th style={{ width: 88 }}>優先度</th>
-                <th style={{ width: 64 }}>ID</th>
-                <th style={{ width: 110 }}>キャラクター</th>
-                <th>読み上げテキスト（確定スナップショット）</th>
-                <th style={{ width: 210 }}>モデル / LoRA / 順</th>
-                <th style={{ width: 200 }}>エラー / 備考</th>
-                <th style={{ width: 150 }}>操作</th>
+                <th style={{ width: 96 }}>{t('queue.table.status')}</th>
+                <th style={{ width: 88 }}>{t('queue.table.priority')}</th>
+                <th style={{ width: 64 }}>{t('queue.table.id')}</th>
+                <th style={{ width: 110 }}>{t('queue.table.character')}</th>
+                <th>{t('queue.table.ttsText')}</th>
+                <th style={{ width: 210 }}>{t('queue.table.modelLoraOrder')}</th>
+                <th style={{ width: 200 }}>{t('queue.table.errorNotes')}</th>
+                <th style={{ width: 150 }}>{t('queue.table.actions')}</th>
               </tr>
             </thead>
             <tbody>
               {jobs.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="muted" style={{ padding: 28, textAlign: 'center' }}>
-                    生成ジョブはまだありません。
+                    {t('queue.table.empty')}
                   </td>
                 </tr>
               ) : (
                 jobs.map((j) => {
-                  const meta = GENERATION_STATUS_META[j.status] ?? GENERATION_STATUS_META.queued;
+                  const statusKey = j.status in GENERATION_STATUS_META ? j.status : 'queued';
+                  const meta = getGenerationStatusMeta(statusKey, locale);
                   const qIdx = j.status === 'queued' ? queuedJobs.findIndex((q) => q.id === j.id) : -1;
                   const loraPath =
                     typeof j.snapshot?.lora_adapter === 'string' ? j.snapshot.lora_adapter : null;
                   const strategy =
                     typeof j.snapshot?.order_strategy === 'string'
-                      ? ORDER_STRATEGY_LABELS[j.snapshot.order_strategy] ?? j.snapshot.order_strategy
+                      ? td(`queue.strategy.${j.snapshot.order_strategy}`, j.snapshot.order_strategy)
                       : null;
                   return (
                     <tr key={j.id}>
@@ -186,15 +187,15 @@ export function QueueView({ summary, queueRevision, onNotify }: QueueViewProps) 
                       <td>
                         {j.status === 'queued' ? (
                           <select
-                            aria-label="ジョブ優先度"
+                            aria-label={t('queue.priority.aria')}
                             disabled={busyJobId === j.id}
                             value={j.priority <= 30 ? '10' : j.priority >= 150 ? '200' : '100'}
                             onChange={(e) => void handleChangePriority(j.id, Number(e.target.value))}
                             style={{ fontSize: 11 }}
                           >
-                            <option value="10">高 (10)</option>
-                            <option value="100">通常 (100)</option>
-                            <option value="200">低 (200)</option>
+                            <option value="10">{t('queue.priority.high')}</option>
+                            <option value="100">{t('queue.priority.normal')}</option>
+                            <option value="200">{t('queue.priority.low')}</option>
                           </select>
                         ) : (
                           <span className="mono muted" style={{ fontSize: 11 }}>
@@ -208,7 +209,7 @@ export function QueueView({ summary, queueRevision, onNotify }: QueueViewProps) 
                         <div>{String(j.snapshot?.resolved_tts_text ?? '-')}</div>
                         {j.num_candidates > 1 && (
                           <span className="badge badge-info" style={{ marginTop: 2 }}>
-                            {j.num_candidates}候補
+                            {t('queue.candidatesBadge', { count: j.num_candidates })}
                           </span>
                         )}
                       </td>
@@ -228,7 +229,7 @@ export function QueueView({ summary, queueRevision, onNotify }: QueueViewProps) 
                         {(j.error_code === 'LORA_MODEL_MISMATCH' ||
                           j.error_code === 'SI_MODEL_MISMATCH') && (
                           <div style={{ color: 'var(--warn)', marginTop: 3, fontSize: 11 }}>
-                            ※「再試行」は投入時と同じ条件を繰り返します。プリセット修正後は「セリフ・音声生成」画面から新規生成してください。
+                            {t('queue.mismatchRetryNote')}
                           </div>
                         )}
                       </td>
@@ -239,8 +240,8 @@ export function QueueView({ summary, queueRevision, onNotify }: QueueViewProps) 
                               <button
                                 type="button"
                                 className="small icon-btn"
-                                title="キュー内で1つ上へ移動"
-                                aria-label="1つ上へ移動"
+                                title={t('queue.action.moveUpTitle')}
+                                aria-label={t('queue.action.moveUpAria')}
                                 disabled={qIdx <= 0 || busyJobId === j.id}
                                 onClick={() => void handleMoveQueuedJob(j.id, -1)}
                               >
@@ -249,8 +250,8 @@ export function QueueView({ summary, queueRevision, onNotify }: QueueViewProps) 
                               <button
                                 type="button"
                                 className="small icon-btn"
-                                title="キュー内で1つ下へ移動"
-                                aria-label="1つ下へ移動"
+                                title={t('queue.action.moveDownTitle')}
+                                aria-label={t('queue.action.moveDownAria')}
                                 disabled={qIdx < 0 || qIdx >= queuedJobs.length - 1 || busyJobId === j.id}
                                 onClick={() => void handleMoveQueuedJob(j.id, 1)}
                               >
@@ -265,7 +266,7 @@ export function QueueView({ summary, queueRevision, onNotify }: QueueViewProps) 
                                   await loadJobs();
                                 }}
                               >
-                                <X size={11} /> 取消
+                                <X size={11} /> {t('queue.action.cancel')}
                               </button>
                             </>
                           )}
@@ -280,7 +281,7 @@ export function QueueView({ summary, queueRevision, onNotify }: QueueViewProps) 
                                 await loadJobs();
                               }}
                             >
-                              <RefreshCw size={11} /> 再試行
+                              <RefreshCw size={11} /> {t('common.retry')}
                             </button>
                           )}
                         </div>

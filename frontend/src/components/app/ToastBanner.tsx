@@ -1,5 +1,6 @@
 import { FolderOpen } from 'lucide-react';
 import type { ToastState } from '../../hooks/useToast';
+import { useI18n } from '../../i18n';
 
 interface ToastBannerProps {
   toast: ToastState | null;
@@ -7,6 +8,7 @@ interface ToastBannerProps {
 }
 
 export function ToastBanner({ toast, onDismiss }: ToastBannerProps) {
+  const { t } = useI18n();
   if (!toast) return null;
   return (
     <div
@@ -28,7 +30,7 @@ export function ToastBanner({ toast, onDismiss }: ToastBannerProps) {
           </button>
         )}
         <button type="button" className="small ghost" onClick={onDismiss}>
-          閉じる
+          {t('common.dismiss')}
         </button>
       </div>
     </div>

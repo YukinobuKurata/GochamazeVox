@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { AudioLines, BookPlus, Link2, Mic, Play, RefreshCw } from 'lucide-react';
 import type { NotifyFn } from '../../hooks/useToast';
+import { useI18n } from '../../i18n';
 import type {
   AudioTake,
   AudioVariant,
@@ -73,6 +74,8 @@ export function InspectorTakesTab({
   loadInspector,
   onNotify,
 }: InspectorTakesTabProps) {
+  const { locale, t } = useI18n();
+
   return (
     <>
       {/* Quick Action Header */}
@@ -82,43 +85,44 @@ export function InspectorTakesTab({
         </div>
         <div className="row-wrap">
           <select
-            aria-label="リテイク候補数"
+            aria-label={t('workspace.takes.retakeCandidatesAria')}
             value={retakeCandidates}
             onChange={(e) => onRetakeCandidatesChange(Number(e.target.value))}
           >
-            <option value={1}>1候補</option>
-            <option value={2}>2候補</option>
-            <option value={3}>3候補</option>
+            <option value={1}>{t('workspace.candidateSingle')}</option>
+            <option value={2}>{t('workspace.candidatePlural', { count: 2 })}</option>
+            <option value={3}>{t('workspace.candidatePlural', { count: 3 })}</option>
           </select>
           <button
             type="button"
             className="primary small"
             onClick={() => void onRetake(activeRow.assignment.id, 'new')}
           >
-            <RefreshCw size={12} /> 新Seedでリテイク
+            <RefreshCw size={12} /> {t('workspace.retakeNewSeed')}
           </button>
           <button type="button" className="small" onClick={onOpenReadingModal}>
             <BookPlus size={12} />{' '}
             {activeRowRubyPairsCount > 0
-              ? `ルビを辞書登録 (${activeRowRubyPairsCount}件)`
-              : '読み修正＆リテイク'}
+              ? t('workspace.registerRubyToDict', { count: activeRowRubyPairsCount })
+              : t('workspace.fixReadingAndRetake')}
           </button>
           <button
             type="button"
             className="small"
-            title="別プロジェクトの生成音声や外部音声台帳から確認付きで再利用"
+            title={t('workspace.takes.reuseTitle')}
             onClick={onOpenReuseModal}
           >
-            <Link2 size={12} /> 既存音声を再利用
+            <Link2 size={12} /> {t('workspace.takes.reuseButton')}
           </button>
           {takes.length > 0 && (
             <button
               type="button"
               className="small"
-              title="複数 Take・派生音声を波形付きで並列比較＆詳細品質評価 (ショートカット: C)"
+              title={t('workspace.takes.compareTitle')}
               onClick={onOpenCompareModal}
             >
-              <AudioLines size={12} /> 並列比較 ({takes.length + variants.length})
+              <AudioLines size={12} />{' '}
+              {t('workspace.takes.compareButton', { count: takes.length + variants.length })}
             </button>
           )}
         </div>
@@ -130,10 +134,10 @@ export function InspectorTakesTab({
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <div className="row-wrap" style={{ gap: 6 }}>
                 <span className="badge badge-adopted">
-                  <Link2 size={11} /> 再利用音声を採用中
+                  <Link2 size={11} /> {t('workspace.takes.reuseAdoptedBadge')}
                 </span>
                 <span className="mono muted">
-                  {formatDurationMs(activeRow.assignment.playable_duration_ms ?? 0)}
+                  {formatDurationMs(activeRow.assignment.playable_duration_ms ?? 0, locale)}
                 </span>
               </div>
               <div className="row" style={{ gap: 4 }}>
@@ -149,21 +153,22 @@ export function InspectorTakesTab({
                     onSetPlayCommand({ ...ref, seq: Date.now() });
                   }}
                 >
-                  <Play size={11} /> 試聴
+                  <Play size={11} /> {t('workspace.audition')}
                 </button>
                 <button
                   type="button"
                   className="small"
                   onClick={() => void onClearReuse(activeRow.assignment.id)}
                 >
-                  再利用を解除
+                  {t('workspace.takes.clearReuseButton')}
                 </button>
               </div>
             </div>
             <div className="muted" style={{ fontSize: 11.5 }}>
-              再利用元:{' '}
+              {t('workspace.takes.reuseSourceLabel')}{' '}
               <strong>
-                {activeRow.assignment.reused_source_project_name || '外部素材'}
+                {activeRow.assignment.reused_source_project_name ||
+                  t('workspace.takes.externalAsset')}
               </strong>
               {activeRow.assignment.reused_source_character_name
                 ? ` / ${activeRow.assignment.reused_source_character_name}`
@@ -174,7 +179,7 @@ export function InspectorTakesTab({
 
       {takes.length === 0 ? (
         <div className="card-subtle muted" style={{ padding: 18, textAlign: 'center' }}>
-          <div style={{ marginBottom: 10 }}>まだ音声が生成されていません。</div>
+          <div style={{ marginBottom: 10 }}>{t('workspace.takes.emptyMessage')}</div>
           {(effective?.errors.length ?? 0) > 0 && (
             <div className="callout-danger" role="alert">
               {effective?.errors.join(' / ')}
@@ -187,7 +192,7 @@ export function InspectorTakesTab({
               disabled={(effective?.errors.length ?? 0) > 0}
               onClick={() => void onEnqueueSelected([activeRow.assignment.id])}
             >
-              <Mic size={13} /> このセリフを生成する
+              <Mic size={13} /> {t('workspace.takes.generateThisLine')}
             </button>
             {(effective?.error_codes ?? []).includes('LORA_MODEL_MISMATCH') && (
               <button
@@ -197,19 +202,19 @@ export function InspectorTakesTab({
                   void onEnqueueSelected([activeRow.assignment.id], { useLora: false })
                 }
               >
-                LoRA なしでこの回だけ生成
+                {t('workspace.generateWithoutLoraOnce')}
               </button>
             )}
           </div>
         </div>
       ) : (
-        takes.map((t) => (
+        takes.map((take) => (
           <TakeCard
-            key={t.id}
+            key={take.id}
             selectedProjectId={selectedProjectId}
             activeRow={activeRow}
-            take={t}
-            takeVariants={variants.filter((v) => v.source_take_id === t.id)}
+            take={take}
+            takeVariants={variants.filter((v) => v.source_take_id === take.id)}
             isAudioPlaying={isAudioPlaying}
             playingAudio={playingAudio}
             effectiveTransportAudio={effectiveTransportAudio}

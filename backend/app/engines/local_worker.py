@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from app.core.i18n import bi
 from app.engines.base import (
     EngineCapabilities,
     EngineSynthesisRequest,
@@ -88,15 +89,24 @@ class LocalIrodoriWorkerAdapter:
         irodori = Path(self.irodori_tts_dir).expanduser()
         if not py.is_file():
             raise LocalIrodoriWorkerError(
-                f"Irodori-TTS 用の Python 実行ファイルが見つかりません: {py}"
+                bi(
+                    f"Irodori-TTS 用の Python 実行ファイルが見つかりません: {py}",
+                    f"Irodori-TTS Python executable not found: {py}",
+                )
             )
         if not irodori.is_dir():
             raise LocalIrodoriWorkerError(
-                f"Irodori-TTS ディレクトリが見つかりません: {irodori}"
+                bi(
+                    f"Irodori-TTS ディレクトリが見つかりません: {irodori}",
+                    f"Irodori-TTS directory not found: {irodori}",
+                )
             )
         if not self.worker_script_path.is_file():
             raise LocalIrodoriWorkerError(
-                f"ワーカースクリプトが見つかりません: {self.worker_script_path}"
+                bi(
+                    f"ワーカースクリプトが見つかりません: {self.worker_script_path}",
+                    f"Worker script not found: {self.worker_script_path}",
+                )
             )
 
         self._stderr_lines.clear()
@@ -138,13 +148,19 @@ class LocalIrodoriWorkerAdapter:
             stderr_tail = "\n".join(self._stderr_lines[-15:])
             self._force_kill()
             raise LocalIrodoriWorkerError(
-                f"Irodori-TTS ワーカーの起動に失敗しました。\n{stderr_tail}"
+                bi(
+                    f"Irodori-TTS ワーカーの起動に失敗しました。\n{stderr_tail}",
+                    f"Failed to start Irodori-TTS worker.\n{stderr_tail}",
+                )
             )
         payload = json.loads(ready_line)
         if payload.get("event") != "ready":
             self._force_kill()
             raise LocalIrodoriWorkerError(
-                f"Irodori-TTS ワーカーの初期化エラー: {payload.get('error', payload)}"
+                bi(
+                    f"Irodori-TTS ワーカーの初期化エラー: {payload.get('error', payload)}",
+                    f"Irodori-TTS worker initialization error: {payload.get('error', payload)}",
+                )
             )
         with self._state_lock:
             self._ready_info = payload
@@ -167,7 +183,10 @@ class LocalIrodoriWorkerAdapter:
         if t.is_alive():
             self._force_kill()
             raise LocalIrodoriWorkerError(
-                f"Irodori-TTS ワーカーの応答がタイムアウトしました（{timeout_sec}秒）。"
+                bi(
+                    f"Irodori-TTS ワーカーの応答がタイムアウトしました（{timeout_sec}秒）。",
+                    f"Irodori-TTS worker timed out ({timeout_sec}s).",
+                )
             )
         return result[0]
 
@@ -187,7 +206,10 @@ class LocalIrodoriWorkerAdapter:
             except OSError as exc:
                 self._force_kill()
                 raise LocalIrodoriWorkerError(
-                    f"Irodori-TTS ワーカーへの送信に失敗しました: {exc}"
+                    bi(
+                        f"Irodori-TTS ワーカーへの送信に失敗しました: {exc}",
+                        f"Failed to send command to Irodori-TTS worker: {exc}",
+                    )
                 ) from exc
 
             line = self._read_line_with_timeout(self.command_timeout_sec)
@@ -195,7 +217,10 @@ class LocalIrodoriWorkerAdapter:
                 stderr_tail = "\n".join(self._stderr_lines[-20:])
                 self._force_kill()
                 raise LocalIrodoriWorkerError(
-                    f"Irodori-TTS ワーカーが予期せず終了しました。\n{stderr_tail}"
+                    bi(
+                        f"Irodori-TTS ワーカーが予期せず終了しました。\n{stderr_tail}",
+                        f"Irodori-TTS worker exited unexpectedly.\n{stderr_tail}",
+                    )
                 )
             resp = json.loads(line)
             if not resp.get("ok"):
@@ -260,7 +285,12 @@ class LocalIrodoriWorkerAdapter:
         has_lc = bool(self._ready_info.get("has_length_check", False))
         notes = []
         if not has_lc:
-            notes.append("現在のローカル Irodori-TTS 環境には length_check モジュールが含まれていないため無効化されます。")
+            notes.append(
+                bi(
+                    "現在のローカル Irodori-TTS 環境には length_check モジュールが含まれていないため無効化されます。",
+                    "Disabled because the local Irodori-TTS environment does not include the length_check module.",
+                )
+            )
         return EngineCapabilities(
             adapter_name="local_worker",
             is_mock=False,

@@ -1,4 +1,5 @@
 import { AlertTriangle, Download, Save, Trash2, Upload } from 'lucide-react';
+import { useI18n } from '../../../i18n';
 import type {
   Character,
   ColumnMappingRule,
@@ -88,82 +89,89 @@ export function ImportStepMapping({
   onToggleDefaultChar,
   onUpdateColumnMapping,
 }: ImportStepMappingProps) {
+  const { t, td } = useI18n();
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       {/* Top controls: format, header row, mapping presets */}
       <div className="card-subtle" style={{ padding: 10, display: 'grid', gap: 8 }}>
         <div className="row-wrap" style={{ gap: 10, alignItems: 'center' }}>
           <label className="row" style={{ gap: 6, fontSize: 12 }}>
-            <span className="muted">表形式:</span>
+            <span className="muted">{t('modal.scriptImport.mapping.formatLabel')}</span>
             <select
               value={formatType === 'long' ? 'long' : 'wide'}
               onChange={(e) => void onChangeFormat(e.target.value as 'wide' | 'long')}
             >
-              <option value="wide">横持ち（Wide：1行1セリフ＋キャラ別列）</option>
-              <option value="long">縦持ち（Long：1行1セリフ×1キャラ）</option>
+              <option value="wide">{t('modal.scriptImport.mapping.formatWide')}</option>
+              <option value="long">{t('modal.scriptImport.mapping.formatLong')}</option>
             </select>
           </label>
 
           <label className="row" style={{ gap: 6, fontSize: 12 }}>
-            <span className="muted">ヘッダー行:</span>
+            <span className="muted">{t('modal.scriptImport.mapping.headerRowLabel')}</span>
             <select
               value={headerRowIndex === null ? 'none' : String(headerRowIndex)}
               onChange={(e) =>
                 void onChangeHeaderRow(e.target.value === 'none' ? null : Number(e.target.value))
               }
             >
-              <option value="0">1行目（既定）</option>
-              <option value="1">2行目</option>
-              <option value="2">3行目</option>
-              <option value="none">ヘッダーなし</option>
+              <option value="0">{t('modal.scriptImport.mapping.headerRow1')}</option>
+              <option value="1">{t('modal.scriptImport.mapping.headerRow2')}</option>
+              <option value="2">{t('modal.scriptImport.mapping.headerRow3')}</option>
+              <option value="none">{t('modal.scriptImport.mapping.headerRowNone')}</option>
             </select>
           </label>
 
           <label className="row" style={{ gap: 6, fontSize: 12 }}>
-            <span className="muted">重複IDの扱い:</span>
+            <span className="muted">{t('modal.scriptImport.mapping.duplicatePolicyLabel')}</span>
             <select
               value={duplicatePolicy}
               onChange={(e) => void onChangeDuplicatePolicy(e.target.value as DuplicatePolicy)}
             >
-              <option value="skip_existing">既存をスキップ（安全・既定）</option>
-              <option value="update_existing">既存を更新（既存Takeは保持）</option>
-              <option value="append_new">新規セリフとして追加</option>
+              <option value="skip_existing">{t('modal.scriptImport.mapping.dupSkip')}</option>
+              <option value="update_existing">{t('modal.scriptImport.mapping.dupUpdate')}</option>
+              <option value="append_new">{t('modal.scriptImport.mapping.dupAppend')}</option>
             </select>
           </label>
 
           <label
             className="row"
             style={{ gap: 5, fontSize: 12, cursor: 'pointer' }}
-            title="半角数字のみのIDを「セリフ追加」と同じ4桁ゼロ埋め形式（例: 5 → 0005）に揃えます。5桁以上や英字混じりIDはそのまま保持します。"
+            title={t('modal.scriptImport.mapping.zeroPadTitle')}
           >
             <input
               type="checkbox"
               checked={zeroPadNumericIds}
               onChange={(e) => onChangeZeroPadNumericIds(e.target.checked)}
             />
-            <span>数値IDを4桁ゼロ埋めに統一（5 → 0005）</span>
+            <span>{t('modal.scriptImport.mapping.zeroPadLabel')}</span>
           </label>
 
           {importSources.length > 0 && (
             <>
               <label className="row" style={{ gap: 6, fontSize: 12 }}>
-                <span className="muted">再インポート照合:</span>
+                <span className="muted">{t('modal.scriptImport.mapping.sourceMatchLabel')}</span>
                 <select
                   value={sourceMatchMode}
                   onChange={(e) => onChangeSourceMatchMode(e.target.value as SourceMatchMode)}
                 >
-                  <option value="prefer_same_source">同一ソース優先（別ソース一致時は警告）</option>
-                  <option value="strict_source">厳格ソース分離（別ソース同IDは新規扱い）</option>
-                  <option value="any_in_project">プロジェクト内IDで照合</option>
+                  <option value="prefer_same_source">
+                    {t('modal.scriptImport.mapping.sourceMatchPreferSame')}
+                  </option>
+                  <option value="strict_source">
+                    {t('modal.scriptImport.mapping.sourceMatchStrict')}
+                  </option>
+                  <option value="any_in_project">
+                    {t('modal.scriptImport.mapping.sourceMatchAny')}
+                  </option>
                 </select>
               </label>
               <label className="row" style={{ gap: 6, fontSize: 12 }}>
-                <span className="muted">改訂元ソース対応付:</span>
+                <span className="muted">{t('modal.scriptImport.mapping.matchSourceLabel')}</span>
                 <select
                   value={matchImportSourceId}
                   onChange={(e) => onChangeMatchImportSourceId(e.target.value)}
                 >
-                  <option value="">（自動判定）</option>
+                  <option value="">{t('modal.scriptImport.mapping.autoDetectOption')}</option>
                   {importSources.map((s) => (
                     <option key={s.id} value={s.id}>
                       [{s.source_type}] {s.sheet_name || s.source_identifier}
@@ -177,14 +185,14 @@ export function ImportStepMapping({
 
         <div className="row-wrap" style={{ gap: 8, alignItems: 'center' }}>
           <span className="muted" style={{ fontSize: 12 }}>
-            マッピングプリセット:
+            {t('modal.scriptImport.mapping.presetLabel')}
           </span>
           <select
             style={{ minWidth: 240 }}
             value={selectedPresetId}
             onChange={(e) => void onApplyPreset(e.target.value)}
           >
-            <option value="">（自動判定）</option>
+            <option value="">{t('modal.scriptImport.mapping.autoDetectOption')}</option>
             {presets.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.is_builtin ? '★ ' : ''}
@@ -196,7 +204,7 @@ export function ImportStepMapping({
             <button
               type="button"
               className="small"
-              title="選択中のカスタムプリセットを削除"
+              title={t('modal.scriptImport.mapping.deletePresetTitle')}
               onClick={() => void onDeletePreset(selectedPreset.id)}
             >
               <Trash2 size={12} />
@@ -205,7 +213,7 @@ export function ImportStepMapping({
 
           <input
             style={{ width: 170 }}
-            placeholder="現在の設定をプリセット保存..."
+            placeholder={t('modal.scriptImport.mapping.newPresetPlaceholder')}
             value={newPresetName}
             onChange={(e) => onChangeNewPresetName(e.target.value)}
           />
@@ -215,25 +223,25 @@ export function ImportStepMapping({
             disabled={savingPreset || !newPresetName.trim()}
             onClick={() => void onSavePreset()}
           >
-            <Save size={12} /> 保存
+            <Save size={12} /> {t('common.save')}
           </button>
 
           <div className="row" style={{ gap: 4, marginLeft: 'auto' }}>
             <button
               type="button"
               className="small"
-              title="現在の列マッピングを JSON で保存（既定先: user-data/exports/mappings）"
+              title={t('modal.scriptImport.mapping.exportJsonTitle')}
               onClick={() => void onExportMappingJson()}
             >
-              <Download size={12} /> JSON出力
+              <Download size={12} /> {t('modal.scriptImport.mapping.exportJsonBtn')}
             </button>
             <button
               type="button"
               className="small"
-              title="列マッピング JSON を読み込み"
+              title={t('modal.scriptImport.mapping.importJsonTitle')}
               onClick={() => void onImportMappingJson()}
             >
-              <Upload size={12} /> JSON読込
+              <Upload size={12} /> {t('modal.scriptImport.mapping.importJsonBtn')}
             </button>
           </div>
         </div>
@@ -252,7 +260,10 @@ export function ImportStepMapping({
           style={{ padding: 10, borderColor: 'var(--warn)', display: 'grid', gap: 6 }}
         >
           <div className="row" style={{ gap: 6, fontWeight: 600, fontSize: 12.5 }}>
-            <AlertTriangle size={14} /> 未登録キャラクターが {preview.unknown_characters.length} 件検出されました
+            <AlertTriangle size={14} />{' '}
+            {t('modal.scriptImport.mapping.unknownCharsTitle', {
+              count: preview.unknown_characters.length,
+            })}
           </div>
           {preview.unknown_characters.map((uc) => {
             const curAct = unknownCharActions[uc.ref] ?? {};
@@ -262,7 +273,9 @@ export function ImportStepMapping({
                 <span className="mono" style={{ minWidth: 110, fontWeight: 600 }}>
                   {uc.ref}
                 </span>
-                <span className="muted">({uc.row_count}行)</span>
+                <span className="muted">
+                  {t('modal.scriptImport.mapping.unknownCharRows', { count: uc.row_count })}
+                </span>
                 <select
                   value={actType}
                   onChange={(e) => {
@@ -283,10 +296,14 @@ export function ImportStepMapping({
                     }
                   }}
                 >
-                  <option value="">-- 対応を選択 --</option>
-                  <option value="map_existing">既存キャラへ割当</option>
-                  <option value="create_new">新規キャラとして作成</option>
-                  <option value="ignore">対象外（無視）</option>
+                  <option value="">{t('modal.scriptImport.mapping.unknownCharSelect')}</option>
+                  <option value="map_existing">
+                    {t('modal.scriptImport.mapping.unknownCharMapExisting')}
+                  </option>
+                  <option value="create_new">
+                    {t('modal.scriptImport.mapping.unknownCharCreateNew')}
+                  </option>
+                  <option value="ignore">{t('modal.scriptImport.mapping.unknownCharIgnore')}</option>
                 </select>
                 {actType === 'map_existing' && (
                   <select
@@ -307,7 +324,9 @@ export function ImportStepMapping({
                 )}
                 {actType === 'create_new' && (
                   <span className="muted mono">
-                    新規 slug: {String(curAct.slug ?? uc.suggested_slug)}
+                    {t('modal.scriptImport.mapping.unknownCharNewSlug', {
+                      slug: String(curAct.slug ?? uc.suggested_slug),
+                    })}
                   </span>
                 )}
               </div>
@@ -320,7 +339,7 @@ export function ImportStepMapping({
       {preview.format_type === 'wide' && !hasWideCharColumns && characters.length > 0 && (
         <div className="card-subtle" style={{ padding: 10, display: 'grid', gap: 6 }}>
           <div style={{ fontSize: 12, fontWeight: 600 }}>
-            キャラ別列が見つかりません — 取り込むセリフへ既定で割り当てるキャラクター（任意）
+            {t('modal.scriptImport.mapping.defaultCharTitle')}
           </div>
           <div className="row-wrap" style={{ gap: 8 }}>
             {characters.map((c) => (
@@ -342,10 +361,10 @@ export function ImportStepMapping({
         <table className="data-table">
           <thead>
             <tr>
-              <th style={{ width: 44 }}>列</th>
-              <th style={{ width: 220 }}>元の列名</th>
-              <th>サンプル値（先頭2行）</th>
-              <th style={{ width: 280 }}>取り込み先項目</th>
+              <th style={{ width: 44 }}>{t('modal.scriptImport.mapping.colNum')}</th>
+              <th style={{ width: 220 }}>{t('modal.scriptImport.mapping.colHeader')}</th>
+              <th>{t('modal.scriptImport.mapping.colSample')}</th>
+              <th style={{ width: 280 }}>{t('modal.scriptImport.mapping.colTarget')}</th>
             </tr>
           </thead>
           <tbody>
@@ -357,7 +376,9 @@ export function ImportStepMapping({
                 <tr key={col.column_index}>
                   <td className="mono muted">{col.column_index + 1}</td>
                   <td style={{ fontWeight: 500, wordBreak: 'break-word' }}>
-                    {col.header || <span className="muted">（空）</span>}
+                    {col.header || (
+                      <span className="muted">{t('modal.scriptImport.mapping.emptyHeader')}</span>
+                    )}
                   </td>
                   <td
                     className="muted"
@@ -380,22 +401,22 @@ export function ImportStepMapping({
                         void onUpdateColumnMapping(col.column_index, e.target.value)
                       }
                     >
-                      <optgroup label="標準項目（セリフ共通）">
+                      <optgroup label={t('modal.scriptImport.mapping.groupDialogue')}>
                         {Object.entries(preview.available_targets.dialogue_fields).map(
                           ([key, label]) => (
                             <option key={key} value={key}>
-                              {label}
+                              {td(`importField.dialogue.${key}`, label)}
                             </option>
                           ),
                         )}
                       </optgroup>
 
                       {preview.format_type === 'long' && (
-                        <optgroup label="縦持ち専用項目（キャラ割当）">
+                        <optgroup label={t('modal.scriptImport.mapping.groupLong')}>
                           {Object.entries(preview.available_targets.long_fields).map(
                             ([key, label]) => (
                               <option key={key} value={key}>
-                                {label}
+                                {td(`importField.long.${key}`, label)}
                               </option>
                             ),
                           )}
@@ -404,22 +425,30 @@ export function ImportStepMapping({
 
                       {preview.format_type === 'wide' &&
                         availableCharacterSlugs.map(([slug, slugLabel]) => (
-                          <optgroup key={slug} label={`キャラ別（${slugLabel}）`}>
+                          <optgroup
+                            key={slug}
+                            label={t('modal.scriptImport.mapping.groupChar', { label: slugLabel })}
+                          >
                             {Object.entries(preview.available_targets.character_fields).map(
                               ([fkey, flabel]) => (
                                 <option key={`${slug}:${fkey}`} value={`char:${slug}:${fkey}`}>
-                                  {slug}：{flabel}
+                                  {t('modal.scriptImport.mapping.charFieldOption', {
+                                    slug,
+                                    field: td(`importField.char.${fkey}`, flabel),
+                                  })}
                                 </option>
                               ),
                             )}
                           </optgroup>
                         ))}
 
-                      <optgroup label="その他">
+                      <optgroup label={t('modal.scriptImport.mapping.groupOther')}>
                         <option value="extra_metadata">
-                          追加メタデータとして保持（CSV再出力可）
+                          {t('modal.scriptImport.mapping.extraMetadata')}
                         </option>
-                        <option value="ignore">無視（取り込まない）</option>
+                        <option value="ignore">
+                          {t('modal.scriptImport.mapping.ignoreColumn')}
+                        </option>
                       </optgroup>
                     </select>
                   </td>

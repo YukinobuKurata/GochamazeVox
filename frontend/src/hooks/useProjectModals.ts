@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { api } from '../api/client';
+import { useI18n } from '../i18n';
 import type { DictionaryInfo, Project } from '../types/api';
 import { buildTimestampedExportFilename, downloadJsonFile } from '../utils/format';
 import type { NotifyFn } from './useToast';
@@ -30,6 +31,7 @@ export function useProjectModals({
   onSelectWorkspaceTab,
   notify,
 }: UseProjectModalsArgs) {
+  const { t } = useI18n();
   // New Project
   const [showNewProjModal, setShowNewProjModal] = useState(false);
   const [newProjName, setNewProjName] = useState('');
@@ -75,7 +77,7 @@ export function useProjectModals({
       setNewProjName('');
       setShowNewProjModal(false);
       onSelectWorkspaceTab();
-      notify(`プロジェクト「${created.name}」を作成しました。`);
+      notify(t('project.toast.created', { name: created.name }));
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), true);
     }
@@ -100,7 +102,7 @@ export function useProjectModals({
 
   const handleSaveProjectEdit = async () => {
     if (!selectedProject || !editProjName.trim()) {
-      notify('プロジェクト名を入力してください。', true);
+      notify(t('project.toast.enterName'), true);
       return;
     }
     try {
@@ -119,7 +121,7 @@ export function useProjectModals({
       );
       await refreshProjects();
       setShowEditProjModal(false);
-      notify(`プロジェクト「${updated.name}」と使用辞書設定を更新しました。`);
+      notify(t('project.toast.updated', { name: updated.name }));
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), true);
     }
@@ -140,15 +142,18 @@ export function useProjectModals({
           'projects',
           filename,
           data,
-          'プロジェクト JSON を保存',
+          t('project.dialog.saveJson'),
         );
         if (res.cancelled) return;
         notify(
-          `プロジェクト「${selectedProject.name}」を保存しました（${res.saved_path}）。`,
+          t('project.toast.savedJson', {
+            name: selectedProject.name,
+            path: res.saved_path ?? '',
+          }),
           false,
           res.saved_path
             ? {
-                label: 'フォルダを開く',
+                label: t('common.openFolder'),
                 onClick: () => {
                   void api.openFolder(res.saved_path!).catch((err) => {
                     notify(err instanceof Error ? err.message : String(err), true);
@@ -159,7 +164,7 @@ export function useProjectModals({
         );
       } catch {
         downloadJsonFile(data, filename);
-        notify(`プロジェクト「${selectedProject.name}」をエクスポートしました（${filename}）。`);
+        notify(t('project.toast.exportedJson', { name: selectedProject.name, filename }));
       }
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), true);
@@ -168,13 +173,13 @@ export function useProjectModals({
 
   const openDuplicateProjectModal = () => {
     if (!selectedProject) return;
-    setDupProjName(`${selectedProject.name} (コピー)`);
+    setDupProjName(`${selectedProject.name}${t('project.duplicateDefaultSuffix')}`);
     setShowDupProjModal(true);
   };
 
   const handleDuplicateProject = async () => {
     if (!selectedProject || !dupProjName.trim()) {
-      notify('複製後のプロジェクト名を入力してください。', true);
+      notify(t('project.toast.enterDuplicateName'), true);
       return;
     }
     setDuplicatingProject(true);
@@ -185,7 +190,10 @@ export function useProjectModals({
       setShowDupProjModal(false);
       onSelectWorkspaceTab();
       notify(
-        `プロジェクト「${res.project.name}」を複製しました（セリフ ${res.imported_dialogues} 件）。`,
+        t('project.toast.duplicated', {
+          name: res.project.name,
+          count: res.imported_dialogues,
+        }),
       );
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), true);
@@ -205,9 +213,7 @@ export function useProjectModals({
       setProjects(remaining);
       setSelectedProjectId(remaining[0]?.id ?? null);
       setShowDeleteProjModal(false);
-      notify(
-        `プロジェクト「${targetName}」を削除しました（生成済みの音声ファイルは user-data/outputs/takes/ に保持されています）。`,
-      );
+      notify(t('project.toast.deleted', { name: targetName }));
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -231,10 +237,10 @@ export function useProjectModals({
       });
       setShowBackupProjModal(false);
       notify(
-        `プロジェクト「${res.project_name}」をバックアップしました（${res.filename}）。`,
+        t('project.toast.backedUp', { name: res.project_name, filename: res.filename }),
         false,
         {
-          label: 'フォルダを開く',
+          label: t('common.openFolder'),
           onClick: () => {
             void api.openFolder(res.path).catch((err) => {
               notify(err instanceof Error ? err.message : String(err), true);
@@ -255,7 +261,7 @@ export function useProjectModals({
       typeof parsed.project !== 'object' ||
       !parsed.project
     ) {
-      notify('Irodori プロジェクト形式の JSON ファイルではありません。', true);
+      notify(t('project.toast.invalidJsonFormat'), true);
       return;
     }
     const projObj = parsed.project as Record<string, unknown>;
@@ -275,7 +281,7 @@ export function useProjectModals({
 
   const handleOpenImportProjectDialog = async () => {
     try {
-      const res = await api.openJsonDialog('projects', 'インポートするプロジェクト JSON を選択');
+      const res = await api.openJsonDialog('projects', t('project.dialog.openJson'));
       if (res.cancelled || !res.payload) return;
       prepareProjectImportPreview(
         res.payload,
@@ -291,7 +297,7 @@ export function useProjectModals({
     try {
       const res = await api.openProjectOutputFolder(selectedProject.id);
       if (res.is_empty) {
-        notify('出力フォルダを開きました（このプロジェクトにはまだ生成済み音声がありません）。');
+        notify(t('project.toast.outputFolderEmpty'));
       }
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), true);
@@ -308,7 +314,9 @@ export function useProjectModals({
       prepareProjectImportPreview(parsed, file.name.replace(/\.json$/i, ''));
     } catch (err) {
       notify(
-        `JSON 読込エラー: ${err instanceof Error ? err.message : String(err)}`,
+        t('project.toast.jsonReadError', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
         true,
       );
     }
@@ -325,10 +333,16 @@ export function useProjectModals({
       onSelectWorkspaceTab();
       const extra =
         res.created_characters.length > 0
-          ? ` / 自動作成キャラ: ${res.created_characters.join(', ')}`
+          ? t('project.toast.importedExtraChars', {
+              names: res.created_characters.join(', '),
+            })
           : '';
       notify(
-        `プロジェクト「${res.project.name}」をインポートしました（セリフ ${res.imported_dialogues} 件${extra}）。`,
+        t('project.toast.imported', {
+          name: res.project.name,
+          count: res.imported_dialogues,
+          extra,
+        }),
       );
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), true);

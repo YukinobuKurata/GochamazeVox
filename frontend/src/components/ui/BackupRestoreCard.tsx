@@ -8,6 +8,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api } from '../../api/client';
+import { useI18n, type TranslationKey } from '../../i18n';
 import type { BackupEntry, BackupInspectResponse, BackupListResponse } from '../../types/api';
 import { ModalDialog } from './ModalDialog';
 
@@ -19,21 +20,34 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-function backupKindLabel(entry: BackupEntry): { label: string; cls: string } {
+function backupKindMeta(
+  entry: BackupEntry,
+  t: (key: TranslationKey) => string,
+): { label: string; cls: string } {
   if (entry.backup_kind === 'auto_daily') {
-    return { label: '自動日次', cls: 'badge-info' };
+    return { label: t('settings.backup.kind.autoDaily'), cls: 'badge-info' };
   }
   if (entry.backup_type === 'project') {
-    return { label: entry.include_audio ? 'プロジェクト (WAV込)' : 'プロジェクト', cls: 'badge-ok' };
+    return {
+      label: entry.include_audio
+        ? t('settings.backup.kind.projectWithAudio')
+        : t('settings.backup.kind.project'),
+      cls: 'badge-ok',
+    };
   }
   if (entry.backup_type === 'full') {
-    return { label: entry.include_audio ? '全体 (WAV込)' : '全体 (DBのみ)', cls: 'badge-ok' };
+    return {
+      label: entry.include_audio
+        ? t('settings.backup.kind.fullWithAudio')
+        : t('settings.backup.kind.fullDbOnly'),
+      cls: 'badge-ok',
+    };
   }
   if (entry.backup_type === 'pre_restore') {
-    return { label: '復元前退避', cls: 'badge-warn' };
+    return { label: t('settings.backup.kind.preRestore'), cls: 'badge-warn' };
   }
   if (entry.backup_kind === 'pre_migrate') {
-    return { label: '移行前DB', cls: 'badge-muted' };
+    return { label: t('settings.backup.kind.preMigrate'), cls: 'badge-muted' };
   }
   return { label: entry.backup_type, cls: 'badge-muted' };
 }
@@ -49,6 +63,7 @@ export function BackupRestoreCard({
   onDataRestored,
   onNotify,
 }: BackupRestoreCardProps) {
+  const { t } = useI18n();
   const [data, setData] = useState<BackupListResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [includeAudio, setIncludeAudio] = useState(false);
@@ -89,10 +104,13 @@ export function BackupRestoreCard({
       setNote('');
       await refresh();
       onNotify(
-        `バックアップを作成しました（${res.filename} / ${formatBytes(res.file_size)}）。`,
+        t('settings.backup.notifyCreated', {
+          filename: res.filename,
+          size: formatBytes(res.file_size),
+        }),
         false,
         {
-          label: 'フォルダを開く',
+          label: t('common.openFolder'),
           onClick: () => {
             void api.openFolder(res.path).catch((e) => {
               onNotify(e instanceof Error ? e.message : String(e), true);
@@ -117,7 +135,7 @@ export function BackupRestoreCard({
         auto_backup_retention: clamped,
       });
       await refresh();
-      onNotify('自動バックアップ設定を保存しました。');
+      onNotify(t('settings.backup.notifyAutoSaved'));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -133,7 +151,11 @@ export function BackupRestoreCard({
       );
       if (res.cancelled) return;
       setConfirmFullRestore(false);
-      setProjectNameOverride(res.project_name ? `${res.project_name} (復元)` : '');
+      setProjectNameOverride(
+        res.project_name
+          ? t('settings.backup.restoredProjectName', { name: res.project_name })
+          : '',
+      );
       setInspectResult(res);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -152,7 +174,7 @@ export function BackupRestoreCard({
         await refresh();
         if (onDataRestored) await onDataRestored();
         onNotify(
-          `全体バックアップを復元しました（退避先: ${res.pre_restore_backup_dir}）。画面を再読み込みして最新データを反映します。`,
+          t('settings.backup.notifyFullRestored', { dir: res.pre_restore_backup_dir }),
         );
         window.setTimeout(() => window.location.reload(), 900);
       } else {
@@ -164,7 +186,11 @@ export function BackupRestoreCard({
         await refresh();
         if (onDataRestored) await onDataRestored(res.project.id);
         onNotify(
-          `プロジェクト「${res.project.name}」を新規プロジェクトとして復元しました（セリフ ${res.imported_dialogues} 件 / Take ${res.restored_takes} 件）。`,
+          t('settings.backup.notifyProjectRestored', {
+            name: res.project.name,
+            dialogues: res.imported_dialogues,
+            takes: res.restored_takes,
+          }),
         );
       }
     } catch (err) {
@@ -175,13 +201,13 @@ export function BackupRestoreCard({
   };
 
   const handleDelete = async (entry: BackupEntry) => {
-    if (!window.confirm(`バックアップ「${entry.filename}」を削除しますか？（元に戻せません）`)) {
+    if (!window.confirm(t('settings.backup.confirmDelete', { filename: entry.filename }))) {
       return;
     }
     try {
       await api.deleteBackup(entry.filename);
       await refresh();
-      onNotify(`バックアップを削除しました（${entry.filename}）。`);
+      onNotify(t('settings.backup.notifyDeleted', { filename: entry.filename }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
@@ -191,7 +217,7 @@ export function BackupRestoreCard({
     <div className="card">
       <div className="card-title">
         <span className="row" style={{ gap: 6 }}>
-          <Archive size={14} /> バックアップ ＆ 復元（SQLite オンラインバックアップ）
+          <Archive size={14} /> {t('settings.backup.title')}
         </span>
         <div className="row" style={{ gap: 6 }}>
           <button
@@ -200,7 +226,8 @@ export function BackupRestoreCard({
             disabled={inspecting}
             onClick={() => void handleInspectZip()}
           >
-            <RotateCcw size={12} /> {inspecting ? '検証中...' : 'ZIP を選んで復元...'}
+            <RotateCcw size={12} />{' '}
+            {inspecting ? t('settings.backup.inspecting') : t('settings.backup.restoreFromZipButton')}
           </button>
           {data?.backups_dir && (
             <button
@@ -212,14 +239,14 @@ export function BackupRestoreCard({
                 });
               }}
             >
-              <FolderOpen size={12} /> フォルダを開く
+              <FolderOpen size={12} /> {t('common.openFolder')}
             </button>
           )}
         </div>
       </div>
 
       <div className="form-grid">
-        <span className="form-label">手動バックアップ</span>
+        <span className="form-label">{t('settings.backup.manualLabel')}</span>
         <div style={{ display: 'grid', gap: 8 }}>
           <div className="row-wrap" style={{ gap: 10 }}>
             <label className="row" style={{ cursor: 'pointer', fontSize: 12.5 }}>
@@ -229,12 +256,14 @@ export function BackupRestoreCard({
                 onChange={(e) => setIncludeAudio(e.target.checked)}
               />
               <span>
-                生成済み音声（WAV）も ZIP に含める
+                {t('settings.backup.includeAudio')}
                 {data?.estimate && (
                   <span className="muted mono" style={{ marginLeft: 6, fontSize: 11.5 }}>
-                    （目安: DBのみ {formatBytes(data.estimate.db_only_estimate_bytes)} / WAV込{' '}
-                    {formatBytes(data.estimate.with_audio_estimate_bytes)}・
-                    {data.estimate.takes_files + data.estimate.variants_files} ファイル）
+                    {t('settings.backup.estimateSummary', {
+                      dbOnly: formatBytes(data.estimate.db_only_estimate_bytes),
+                      withAudio: formatBytes(data.estimate.with_audio_estimate_bytes),
+                      files: data.estimate.takes_files + data.estimate.variants_files,
+                    })}
                   </span>
                 )}
               </span>
@@ -243,7 +272,7 @@ export function BackupRestoreCard({
           <div className="row" style={{ gap: 6 }}>
             <input
               style={{ flex: 1 }}
-              placeholder="任意のメモ（例：動画第5話 生成完了時点）"
+              placeholder={t('settings.backup.notePlaceholder')}
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
@@ -254,16 +283,22 @@ export function BackupRestoreCard({
               onClick={() => void handleCreateFullBackup()}
             >
               <HardDriveDownload size={12} />{' '}
-              {creating ? '作成中...' : includeAudio ? '全体バックアップ作成 (WAV込)' : '全体バックアップ作成 (DBのみ)'}
+              {creating
+                ? t('common.creating')
+                : includeAudio
+                  ? t('settings.backup.createFullWithAudio')
+                  : t('settings.backup.createFullDbOnly')}
             </button>
           </div>
           <div className="muted" style={{ fontSize: 11.5, lineHeight: 1.5 }}>
             <ShieldCheck size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />
-            Google OAuth 認証情報（<code className="mono">config/google_oauth/</code>）・ログ・キャッシュ・外部モデル／LoRA はセキュリティと容量保護のため常に除外されます。
+            {t('settings.backup.securityNoticeBefore')}
+            <code className="mono">config/google_oauth/</code>
+            {t('settings.backup.securityNoticeAfter')}
           </div>
         </div>
 
-        <span className="form-label">自動バックアップ</span>
+        <span className="form-label">{t('settings.backup.autoLabel')}</span>
         <div className="row-wrap" style={{ gap: 10, alignItems: 'center' }}>
           <label className="row" style={{ cursor: 'pointer', fontSize: 12.5 }}>
             <input
@@ -271,10 +306,10 @@ export function BackupRestoreCard({
               checked={autoEnabled}
               onChange={(e) => setAutoEnabled(e.target.checked)}
             />
-            <span>アプリ起動時に 1 日 1 回・軽量 DB バックアップを自動作成</span>
+            <span>{t('settings.backup.autoEnabledLabel')}</span>
           </label>
           <label className="row" style={{ gap: 4, fontSize: 12 }}>
-            <span className="muted">保持世代数:</span>
+            <span className="muted">{t('settings.backup.retentionLabel')}</span>
             <input
               type="number"
               min={1}
@@ -290,35 +325,40 @@ export function BackupRestoreCard({
             disabled={savingAuto}
             onClick={() => void handleSaveAutoPolicy()}
           >
-            {savingAuto ? '保存中...' : '自動設定を保存'}
+            {savingAuto ? t('common.saving') : t('settings.backup.saveAutoButton')}
           </button>
           <span className="muted" style={{ fontSize: 11 }}>
-            ※ DB マイグレーション直前・全体復元直前にも自動退避されます。手動バックアップは自動削除されません。
+            {t('settings.backup.autoHint')}
           </span>
         </div>
 
-        <span className="form-label">保存済み一覧</span>
+        <span className="form-label">{t('settings.backup.savedListLabel')}</span>
         <div>
           {loading && !data ? (
-            <div className="muted" style={{ fontSize: 12 }}>読み込み中...</div>
+            <div className="muted" style={{ fontSize: 12 }}>
+              {t('common.loading')}
+            </div>
           ) : !data || data.backups.length === 0 ? (
-            <div className="muted" style={{ fontSize: 12 }}>まだバックアップはありません。</div>
+            <div className="muted" style={{ fontSize: 12 }}>
+              {t('settings.backup.empty')}
+            </div>
           ) : (
             <div style={{ maxHeight: 240, overflow: 'auto', border: '1px solid var(--border)', borderRadius: 6 }}>
               <table className="data-table" style={{ margin: 0 }}>
                 <thead>
                   <tr>
-                    <th style={{ width: 125 }}>種別</th>
-                    <th>ファイル名 / メモ</th>
-                    <th style={{ width: 90 }}>サイズ</th>
-                    <th style={{ width: 145 }}>日時</th>
-                    <th style={{ width: 160 }}>操作</th>
+                    <th style={{ width: 125 }}>{t('settings.backup.colKind')}</th>
+                    <th>{t('settings.backup.colFileNote')}</th>
+                    <th style={{ width: 90 }}>{t('settings.backup.colSize')}</th>
+                    <th style={{ width: 145 }}>{t('settings.backup.colDate')}</th>
+                    <th style={{ width: 160 }}>{t('settings.backup.colActions')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.backups.map((b) => {
-                    const badge = backupKindLabel(b);
-                    const canRestore = b.format === 'zip' && (b.backup_type === 'full' || b.backup_type === 'project');
+                    const badge = backupKindMeta(b, t);
+                    const canRestore =
+                      b.format === 'zip' && (b.backup_type === 'full' || b.backup_type === 'project');
                     return (
                       <tr key={b.filename}>
                         <td>
@@ -330,7 +370,9 @@ export function BackupRestoreCard({
                           </div>
                           {(b.note || b.project_name) && (
                             <div className="muted" style={{ fontSize: 11 }}>
-                              {b.project_name ? `対象: ${b.project_name}` : ''}
+                              {b.project_name
+                                ? t('settings.backup.targetPrefix', { name: b.project_name })
+                                : ''}
                               {b.project_name && b.note ? ' / ' : ''}
                               {b.note}
                             </div>
@@ -351,13 +393,14 @@ export function BackupRestoreCard({
                                 disabled={inspecting}
                                 onClick={() => void handleInspectZip(b.path)}
                               >
-                                <RotateCcw size={11} /> 検証・復元
+                                <RotateCcw size={11} /> {t('settings.backup.verifyRestoreButton')}
                               </button>
                             )}
                             <button
                               type="button"
                               className="small icon-btn"
-                              title="エクスプローラーで表示"
+                              title={t('settings.backup.revealInExplorer')}
+                              aria-label={t('settings.backup.revealInExplorer')}
                               onClick={() => {
                                 void api.openFolder(b.path).catch((e) => {
                                   onNotify(e instanceof Error ? e.message : String(e), true);
@@ -369,7 +412,8 @@ export function BackupRestoreCard({
                             <button
                               type="button"
                               className="small icon-btn"
-                              title="削除"
+                              title={t('common.delete')}
+                              aria-label={t('common.delete')}
                               onClick={() => void handleDelete(b)}
                             >
                               <Trash2 size={11} />
@@ -390,8 +434,8 @@ export function BackupRestoreCard({
         open={Boolean(inspectResult)}
         title={
           inspectResult?.backup_type === 'project'
-            ? 'プロジェクトバックアップの復元確認'
-            : '全体バックアップの復元確認（ドライラン検証）'
+            ? t('settings.backup.modal.titleProject')
+            : t('settings.backup.modal.titleFull')
         }
         onClose={() => {
           if (!restoring) setInspectResult(null);
@@ -400,7 +444,7 @@ export function BackupRestoreCard({
         footer={
           <>
             <button type="button" disabled={restoring} onClick={() => setInspectResult(null)}>
-              キャンセル
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -414,10 +458,10 @@ export function BackupRestoreCard({
             >
               <RotateCcw size={12} />{' '}
               {restoring
-                ? '復元中...'
+                ? t('settings.backup.modal.restoring')
                 : inspectResult?.backup_type === 'project'
-                  ? '新規プロジェクトとして復元'
-                  : '退避して全体復元を実行'}
+                  ? t('settings.backup.modal.confirmProject')
+                  : t('settings.backup.modal.confirmFull')}
             </button>
           </>
         }
@@ -427,23 +471,38 @@ export function BackupRestoreCard({
             <div className="card-subtle" style={{ padding: '10px 12px', display: 'grid', gap: 4 }}>
               <div className="row-wrap" style={{ gap: 6 }}>
                 <span className={`badge ${inspectResult.valid ? 'badge-ok' : 'badge-danger'}`}>
-                  {inspectResult.valid ? '✓ 検証合格（SHA-256 一致）' : '✕ 検証エラー'}
+                  {inspectResult.valid
+                    ? t('settings.backup.modal.validBadge')
+                    : t('settings.backup.modal.invalidBadge')}
                 </span>
                 <span className="badge badge-info">
-                  種別: {inspectResult.backup_type === 'project' ? 'プロジェクト単位' : 'アプリ全体'}
+                  {inspectResult.backup_type === 'project'
+                    ? t('settings.backup.modal.typeProject')
+                    : t('settings.backup.modal.typeFull')}
                 </span>
                 <span className="badge badge-muted">
-                  スキーマ v{inspectResult.db_schema_version} / アプリ v{inspectResult.app_version || '?'}
+                  {t('settings.backup.modal.schemaBadge', {
+                    schema: inspectResult.db_schema_version,
+                    app: inspectResult.app_version || '?',
+                  })}
                 </span>
               </div>
               <div className="mono" style={{ fontSize: 11.5, marginTop: 4, wordBreak: 'break-all' }}>
-                {inspectResult.filename}（{formatBytes(inspectResult.file_size)} / 検証済ファイル {inspectResult.verified_files} 件）
+                {t('settings.backup.modal.fileSummary', {
+                  filename: inspectResult.filename,
+                  size: formatBytes(inspectResult.file_size),
+                  files: inspectResult.verified_files,
+                })}
               </div>
               <div className="muted" style={{ fontSize: 11.5 }}>
-                作成日時: {inspectResult.created_at}
                 {inspectResult.include_audio
-                  ? ` ・ 音声ファイル ${inspectResult.audio_file_count} 件同梱`
-                  : ' ・ DB／メタデータのみ（音声ファイルなし）'}
+                  ? t('settings.backup.modal.createdWithAudio', {
+                      date: inspectResult.created_at,
+                      count: inspectResult.audio_file_count,
+                    })
+                  : t('settings.backup.modal.createdDbOnly', {
+                      date: inspectResult.created_at,
+                    })}
               </div>
               <div className="row-wrap" style={{ gap: 8, marginTop: 4, fontSize: 11.5 }}>
                 {Object.entries(inspectResult.counts).map(([k, v]) => (
@@ -472,11 +531,11 @@ export function BackupRestoreCard({
 
             {inspectResult.valid && inspectResult.backup_type === 'project' && (
               <div style={{ display: 'grid', gap: 6 }}>
-                <span className="form-label">復元先の新規プロジェクト名（既存プロジェクトは上書きされません）</span>
+                <span className="form-label">{t('settings.backup.modal.newProjectNameLabel')}</span>
                 <input
                   value={projectNameOverride}
                   onChange={(e) => setProjectNameOverride(e.target.value)}
-                  placeholder="空欄の場合は自動命名されます"
+                  placeholder={t('settings.backup.modal.newProjectNamePlaceholder')}
                 />
               </div>
             )}
@@ -485,13 +544,13 @@ export function BackupRestoreCard({
               <>
                 {activeJobsCount > 0 && (
                   <div className="callout-danger" role="alert">
-                    現在 {activeJobsCount} 件の生成ジョブが進行中または待機中です。完了・停止してから実行してください。
+                    {t('settings.backup.modal.activeJobsWarning', { count: activeJobsCount })}
                   </div>
                 )}
                 <div className="callout-info">
-                  復元開始の直前に、現在のデータベースは{' '}
-                  <code className="mono">user-data/backups/pre-restore_&lt;日時&gt;/</code>{' '}
-                  へ自動退避されます。途中でエラーが発生した場合は自動で元の状態へ戻ります。
+                  {t('settings.backup.modal.preRestoreNoticeBefore')}
+                  <code className="mono">{t('settings.backup.modal.preRestorePath')}</code>
+                  {t('settings.backup.modal.preRestoreNoticeAfter')}
                 </div>
                 <label className="row" style={{ cursor: 'pointer' }}>
                   <input
@@ -499,7 +558,7 @@ export function BackupRestoreCard({
                     checked={confirmFullRestore}
                     onChange={(e) => setConfirmFullRestore(e.target.checked)}
                   />
-                  <span>現在のデータベースをこのバックアップで復元することに同意します</span>
+                  <span>{t('settings.backup.modal.confirmCheckbox')}</span>
                 </label>
               </>
             )}

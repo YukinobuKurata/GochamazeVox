@@ -18,7 +18,8 @@ This guide covers all features of **GochamazeVox** — from character presets an
 | One-click environment & DB diagnostics | `scripts\diagnose.bat` | `.\scripts\diagnose.ps1` |
 
 - Your existing `Irodori-TTS` environment, `.venv`, and pretrained/fine-tuned models (Speaker Inversion / LoRA) are used **read-only** and are never modified.
-- You can also restart the server safely from the **Settings & Diagnostics** tab using the **Restart App** button.
+- You can also restart the server safely from the **Settings** tab using the **Restart App** button.
+- **UI Language & Theme**: Click **`JA / EN`** in the top-right bar to switch between Japanese and English (browser language is auto-detected on first visit and synced across tabs), or pick **Browser Auto / 日本語 / English** and **System / Light / Dark** under **Settings → Appearance & Language**.
 
 ---
 

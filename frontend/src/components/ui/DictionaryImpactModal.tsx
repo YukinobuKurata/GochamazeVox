@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Check, Mic, RefreshCw } from 'lucide-react';
 import { api } from '../../api/client';
+import { useI18n } from '../../i18n';
 import type { DictionaryImpactReport } from '../../types/api';
 import { ModalDialog } from './ModalDialog';
 
@@ -19,6 +20,7 @@ export function DictionaryImpactModal({
   onChanged,
   onNotify,
 }: DictionaryImpactModalProps) {
+  const { t } = useI18n();
   const [report, setReport] = useState<DictionaryImpactReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -63,7 +65,10 @@ export function DictionaryImpactModal({
       const res = await api.enqueueJobs(ids, 1, true);
       if (onChanged) await onChanged();
       onNotify(
-        `辞書変更の影響を受けた ${res.enqueued.length} 件を再生成キューへ登録しました（スキップ ${res.skipped.length} 件）。`,
+        t('dict.impact.toast.enqueued', {
+          enqueued: res.enqueued.length,
+          skipped: res.skipped.length,
+        }),
       );
       onClose();
     } catch (err) {
@@ -83,7 +88,7 @@ export function DictionaryImpactModal({
       }
       await loadScan();
       if (onChanged) await onChanged();
-      onNotify(`${ids.length} 件を「警告確認済み（既存の音声を採用維持）」にしました。`);
+      onNotify(t('dict.impact.toast.acknowledged', { count: ids.length }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -94,21 +99,21 @@ export function DictionaryImpactModal({
   return (
     <ModalDialog
       open={open}
-      title="辞書変更の影響範囲レポート（実テキスト差分のみ検出）"
+      title={t('dict.impact.title')}
       onClose={onClose}
       maxWidth={860}
       footer={
         <>
           <button type="button" onClick={onClose} disabled={busy}>
-            閉じる
+            {t('common.close')}
           </button>
           <button
             type="button"
             disabled={busy || selectedIds.size === 0}
-            title="既存音声のまま採用を維持し、再生成推奨マークを外します"
+            title={t('dict.impact.ackTitle')}
             onClick={() => void handleAcknowledgeSelected()}
           >
-            <Check size={12} /> 選択を「確認済み・現採用維持」({selectedIds.size}件)
+            <Check size={12} /> {t('dict.impact.ackSelected', { count: selectedIds.size })}
           </button>
           <button
             type="button"
@@ -116,7 +121,7 @@ export function DictionaryImpactModal({
             disabled={busy || selectedIds.size === 0}
             onClick={() => void handleEnqueueSelected()}
           >
-            <Mic size={12} /> 影響を受けた選択音声を再生成 ({selectedIds.size}件)
+            <Mic size={12} /> {t('dict.impact.regenSelected', { count: selectedIds.size })}
           </button>
         </>
       }
@@ -125,16 +130,17 @@ export function DictionaryImpactModal({
         <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
           <div className="row-wrap" style={{ gap: 6 }}>
             <span className="badge badge-info">
-              スキャン対象: {report?.scanned_count ?? 0} 件（生成済み音声）
+              {t('dict.impact.scannedCount', { count: report?.scanned_count ?? 0 })}
             </span>
             <span
               className={`badge ${(report?.affected_count ?? 0) > 0 ? 'badge-warn' : 'badge-ok'}`}
             >
-              <AlertTriangle size={11} /> 未確認の影響: {report?.affected_count ?? 0} 件
+              <AlertTriangle size={11} />{' '}
+              {t('dict.impact.affectedCount', { count: report?.affected_count ?? 0 })}
             </span>
             {(report?.acknowledged_count ?? 0) > 0 && (
               <span className="badge badge-muted">
-                確認済み維持: {report?.acknowledged_count ?? 0} 件
+                {t('dict.impact.acknowledgedCount', { count: report?.acknowledged_count ?? 0 })}
               </span>
             )}
           </div>
@@ -145,7 +151,7 @@ export function DictionaryImpactModal({
                 checked={showAcknowledged}
                 onChange={(e) => setShowAcknowledged(e.target.checked)}
               />
-              確認済みも表示
+              {t('dict.impact.showAcknowledged')}
             </label>
             <button
               type="button"
@@ -153,34 +159,36 @@ export function DictionaryImpactModal({
               disabled={loading}
               onClick={() => void loadScan()}
             >
-              <RefreshCw size={11} /> 再スキャン
+              <RefreshCw size={11} /> {t('dict.impact.rescan')}
             </button>
           </div>
         </div>
 
         {report && report.affected_characters.length > 0 && (
           <div className="row-wrap" style={{ gap: 6 }}>
-            <span className="muted" style={{ fontSize: 11.5 }}>影響キャラクター:</span>
+            <span className="muted" style={{ fontSize: 11.5 }}>
+              {t('dict.impact.affectedChars')}
+            </span>
             {report.affected_characters.map((c) => (
               <span key={c.character_id} className="char-count-chip">
                 <span>{c.character_name}</span>
-                <strong className="mono">{c.count}件</strong>
+                <strong className="mono">{t('dict.impact.charCount', { count: c.count })}</strong>
               </span>
             ))}
           </div>
         )}
 
         <div className="muted" style={{ fontSize: 11.5 }}>
-          ※ 実際の読み上げ用テキスト（resolved_tts_text）が変化した音声のみを抽出しています。メモ変更や未使用単語の編集では再生成対象になりません。
+          {t('dict.impact.diffNote')}
         </div>
 
         {loading ? (
           <div className="muted" style={{ padding: 24, textAlign: 'center' }}>
-            影響範囲をスキャン中...
+            {t('dict.impact.scanning')}
           </div>
         ) : visibleItems.length === 0 ? (
           <div className="card-subtle muted" style={{ padding: 20, textAlign: 'center' }}>
-            辞書変更によって読み上げ文が変化した生成済み音声はありません。
+            {t('dict.impact.empty')}
           </div>
         ) : (
           <div style={{ maxHeight: 400, overflow: 'auto', border: '1px solid var(--border)', borderRadius: 8 }}>
@@ -190,7 +198,7 @@ export function DictionaryImpactModal({
                   <th style={{ width: 30 }}>
                     <input
                       type="checkbox"
-                      aria-label="すべて選択"
+                      aria-label={t('dict.impact.selectAllAria')}
                       checked={
                         visibleItems.length > 0 &&
                         visibleItems.every((i) => selectedIds.has(i.dialogue_character_id))
@@ -204,10 +212,10 @@ export function DictionaryImpactModal({
                       }}
                     />
                   </th>
-                  <th style={{ width: 130 }}>プロジェクト / キャラ</th>
-                  <th>変更前 → 変更後の読み上げ文</th>
-                  <th style={{ width: 150 }}>原因辞書項目</th>
-                  <th style={{ width: 85 }}>状態</th>
+                  <th style={{ width: 130 }}>{t('dict.impact.col.projectChar')}</th>
+                  <th>{t('dict.impact.col.readingDiff')}</th>
+                  <th style={{ width: 150 }}>{t('dict.impact.col.causeEntries')}</th>
+                  <th style={{ width: 85 }}>{t('dict.impact.col.status')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -232,7 +240,7 @@ export function DictionaryImpactModal({
                       <td>
                         <div style={{ fontWeight: 600, fontSize: 11.5 }}>{it.project_name}</div>
                         <div className="muted" style={{ fontSize: 11 }}>
-                          #{it.order_index} ({it.external_id || '-'}) ・ {it.character_name}
+                          #{it.order_index} ({it.external_id || '-'}) · {it.character_name}
                         </div>
                       </td>
                       <td style={{ fontSize: 11.5 }}>
@@ -248,7 +256,8 @@ export function DictionaryImpactModal({
                           <div key={idx}>
                             <strong>{c.surface}</strong>:{' '}
                             <span className="mono">
-                              {c.before_reading || '(元表記)'} → {c.after_reading || '(解除)'}
+                              {c.before_reading || t('dict.impact.originalSurface')} →{' '}
+                              {c.after_reading || t('dict.impact.removedReading')}
                             </span>
                             <div className="muted" style={{ fontSize: 10 }}>
                               {c.dictionary_name}
@@ -259,16 +268,16 @@ export function DictionaryImpactModal({
                       <td>
                         <div style={{ display: 'grid', gap: 3 }}>
                           <span className="mono muted" style={{ fontSize: 10.5 }}>
-                            {it.take_count} Take
+                            {t('dict.impact.takeCount', { count: it.take_count })}
                           </span>
                           {it.has_adopted && (
                             <span className="badge badge-adopted" style={{ fontSize: 10 }}>
-                              ★ 採用あり
+                              {t('dict.impact.hasAdopted')}
                             </span>
                           )}
                           {it.acknowledged && (
                             <span className="badge badge-muted" style={{ fontSize: 10 }}>
-                              確認済
+                              {t('dict.impact.acknowledgedBadge')}
                             </span>
                           )}
                         </div>

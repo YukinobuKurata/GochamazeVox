@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AudioLines, Check, Pause, Play, Plus, Save, Star, Trash2 } from 'lucide-react';
 import { api, audioStreamUrl, audioWaveformUrl } from '../../api/client';
+import { useI18n, type I18nContextValue } from '../../i18n';
 import type { AudioTake, AudioVariant, Dialogue, DialogueAssignment } from '../../types/api';
-import { ISSUE_TAG_OPTIONS, REVIEW_STATUS_META, formatDurationMs } from '../../utils/format';
+import {
+  ISSUE_TAG_OPTIONS,
+  formatDurationMs,
+  getIssueTagLabel,
+  getReviewStatusMeta,
+} from '../../utils/format';
 import { ModalDialog } from './ModalDialog';
 import { RubyText } from './RubyText';
 import { WaveformScrubber } from './WaveformScrubber';
@@ -41,15 +47,27 @@ interface CompareEntry {
 
 const PLAYBACK_RATES = [0.85, 1.0, 1.15, 1.3];
 
-function summarizeVariantParams(v: AudioVariant): string {
+function summarizeVariantParams(v: AudioVariant, t: I18nContextValue['t']): string {
   const p = v.params ?? {};
   const parts: string[] = [];
-  if (v.post_speed != null) parts.push(`話速 ${v.post_speed.toFixed(2)}x`);
-  if (typeof p.gain_db === 'number') parts.push(`ゲイン ${p.gain_db >= 0 ? '+' : ''}${p.gain_db}dB`);
-  if (typeof p.normalize_lufs === 'number') parts.push(`正規化 ${p.normalize_lufs}LUFS`);
-  if (p.trim_silence) parts.push('無音トリム');
-  if (typeof p.pad_start_ms === 'number' && p.pad_start_ms > 0) parts.push(`前余白 +${p.pad_start_ms}ms`);
-  if (typeof p.pad_end_ms === 'number' && p.pad_end_ms > 0) parts.push(`後余白 +${p.pad_end_ms}ms`);
+  if (v.post_speed != null) {
+    parts.push(t('modal.compare.paramSpeed', { speed: v.post_speed.toFixed(2) }));
+  }
+  if (typeof p.gain_db === 'number') {
+    parts.push(
+      t('modal.compare.paramGain', { gain: `${p.gain_db >= 0 ? '+' : ''}${p.gain_db}` }),
+    );
+  }
+  if (typeof p.normalize_lufs === 'number') {
+    parts.push(t('modal.compare.paramNormalize', { lufs: p.normalize_lufs }));
+  }
+  if (p.trim_silence) parts.push(t('modal.compare.paramTrimSilence'));
+  if (typeof p.pad_start_ms === 'number' && p.pad_start_ms > 0) {
+    parts.push(t('modal.compare.paramPadStart', { ms: p.pad_start_ms }));
+  }
+  if (typeof p.pad_end_ms === 'number' && p.pad_end_ms > 0) {
+    parts.push(t('modal.compare.paramPadEnd', { ms: p.pad_end_ms }));
+  }
   if (typeof p.target_sample_rate === 'number') parts.push(`${Math.round(p.target_sample_rate / 1000)}kHz`);
   return parts.join(' / ') || v.variant_type;
 }
@@ -64,6 +82,7 @@ export function AudioCompareModal({
   onChanged,
   onNotify,
 }: AudioCompareModalProps) {
+  const { locale, t } = useI18n();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [activeSrc, setActiveSrc] = useState('');
@@ -81,34 +100,34 @@ export function AudioCompareModal({
     const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
     let idx = 0;
 
-    for (const t of takes) {
-      const snap = t.snapshot ?? {};
+    for (const tk of takes) {
+      const snap = tk.snapshot ?? {};
       const isAdopted =
         (assignment.selected_audio_type ?? 'take') === 'take' &&
-        assignment.selected_audio_id === t.id;
+        assignment.selected_audio_id === tk.id;
       const spd = typeof snap.speed === 'number' ? snap.speed : 1.0;
       list.push({
-        key: `take:${t.id}`,
+        key: `take:${tk.id}`,
         slotLabel: letters[idx % letters.length] ?? String(idx + 1),
         audioType: 'take',
-        audioId: t.id,
-        title: `Take ${String(t.take_number).padStart(3, '0')}`,
-        subtitle: `オリジナル生成音声`,
-        durationMs: t.duration_ms,
-        sampleRate: t.sample_rate,
+        audioId: tk.id,
+        title: `Take ${String(tk.take_number).padStart(3, '0')}`,
+        subtitle: t('modal.compare.originalAudio'),
+        durationMs: tk.duration_ms,
+        sampleRate: tk.sample_rate,
         isAdopted,
-        reviewStatus: t.review_status,
-        issueTags: t.issue_tags ?? [],
-        notes: t.notes ?? '',
-        seed: t.used_seed,
+        reviewStatus: tk.review_status,
+        issueTags: tk.issue_tags ?? [],
+        notes: tk.notes ?? '',
+        seed: tk.used_seed,
         caption: typeof snap.caption === 'string' ? snap.caption : '',
         speedLabel: `${spd.toFixed(2)}x`,
         processSummary: '',
-        take: t,
+        take: tk,
       });
       idx += 1;
 
-      const tVars = variants.filter((v) => v.source_take_id === t.id);
+      const tVars = variants.filter((v) => v.source_take_id === tk.id);
       for (const v of tVars) {
         const isVarAdopted =
           assignment.selected_audio_type === 'variant' && assignment.selected_audio_id === v.id;
@@ -117,25 +136,28 @@ export function AudioCompareModal({
           slotLabel: letters[idx % letters.length] ?? String(idx + 1),
           audioType: 'variant',
           audioId: v.id,
-          title: `Take ${String(t.take_number).padStart(3, '0')} → V${String(v.variant_number).padStart(2, '0')}`,
-          subtitle: '非破壊加工（AudioVariant）',
+          title: `Take ${String(tk.take_number).padStart(3, '0')} → V${String(v.variant_number).padStart(2, '0')}`,
+          subtitle: t('modal.compare.processedAudio'),
           durationMs: v.duration_ms,
           sampleRate: v.sample_rate,
           isAdopted: isVarAdopted,
           reviewStatus: v.review_status,
           issueTags: v.issue_tags ?? [],
           notes: v.notes ?? '',
-          seed: t.used_seed,
+          seed: tk.used_seed,
           caption: typeof snap.caption === 'string' ? snap.caption : '',
-          speedLabel: v.post_speed != null ? `加工 ${v.post_speed.toFixed(2)}x` : `${spd.toFixed(2)}x`,
-          processSummary: summarizeVariantParams(v),
+          speedLabel:
+            v.post_speed != null
+              ? t('modal.compare.processedSpeed', { speed: v.post_speed.toFixed(2) })
+              : `${spd.toFixed(2)}x`,
+          processSummary: summarizeVariantParams(v, t),
           variant: v,
         });
         idx += 1;
       }
     }
     return list;
-  }, [assignment, takes, variants]);
+  }, [assignment, takes, variants, t]);
 
   useEffect(() => {
     if (!open) {
@@ -218,7 +240,7 @@ export function AudioCompareModal({
         await api.adoptVariant(assignment.id, entry.audioId);
       }
       await onChanged();
-      onNotify(`${entry.title} を採用音声に確定しました。`);
+      onNotify(t('modal.compare.adoptedNotify', { title: entry.title }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -256,7 +278,10 @@ export function AudioCompareModal({
   const handleAddCustomTag = (entry: CompareEntry) => {
     const raw = (customTagDraft[entry.key] ?? '').trim();
     if (!raw) return;
-    const tag = raw.startsWith('その他:') ? raw : `その他: ${raw}`;
+    const tag =
+      raw.startsWith('その他:') || raw.startsWith('Other:')
+        ? raw
+        : `その他: ${raw}`;
     if (!entry.issueTags.includes(tag)) {
       void handleUpdateReview(entry, { issue_tags: [...entry.issueTags, tag] });
     }
@@ -265,12 +290,12 @@ export function AudioCompareModal({
 
   const handleDeleteVariant = async (entry: CompareEntry) => {
     if (entry.audioType !== 'variant') return;
-    if (!window.confirm(`${entry.title} を削除しますか？（元の Take は保持されます）`)) return;
+    if (!window.confirm(t('modal.compare.deleteVariantConfirm', { title: entry.title }))) return;
     setBusyKey(entry.key);
     try {
       await api.deleteVariant(entry.audioId, true);
       await onChanged();
-      onNotify(`${entry.title} を削除しました。`);
+      onNotify(t('modal.compare.deleteVariantNotify', { title: entry.title }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -281,7 +306,10 @@ export function AudioCompareModal({
   return (
     <ModalDialog
       open={open}
-      title={`音声候補の並列比較・品質評価（${assignment?.character_name ?? ''} / ${entries.length}件）`}
+      title={t('modal.compare.title', {
+        character: assignment?.character_name ?? '',
+        count: entries.length,
+      })}
       onClose={onClose}
       maxWidth={1020}
       maxHeight="92vh"
@@ -289,7 +317,7 @@ export function AudioCompareModal({
         <div className="row" style={{ justifyContent: 'space-between', width: '100%' }}>
           <div className="row" style={{ gap: 8 }}>
             <span className="muted" style={{ fontSize: 12 }}>
-              比較試聴速度（非破壊）:
+              {t('modal.compare.playbackRateLabel')}
             </span>
             <div className="speed-pills">
               {PLAYBACK_RATES.map((r) => (
@@ -305,7 +333,7 @@ export function AudioCompareModal({
             </div>
           </div>
           <button type="button" onClick={onClose}>
-            閉じる
+            {t('common.close')}
           </button>
         </div>
       }
@@ -329,7 +357,7 @@ export function AudioCompareModal({
               <AudioLines size={14} />
               <strong style={{ fontSize: 12.5 }}>{assignment.character_name}</strong>
               <span className="mono muted" style={{ fontSize: 11.5 }}>
-                {dialogue.external_id || '(IDなし)'}
+                {dialogue.external_id || t('modal.compare.noId')}
               </span>
             </div>
             <div style={{ fontSize: 13 }}>
@@ -339,7 +367,7 @@ export function AudioCompareModal({
 
           {entries.length === 0 ? (
             <div className="empty-state" style={{ padding: 32 }}>
-              <span className="muted">比較対象の音声がありません。先に音声を生成してください。</span>
+              <span className="muted">{t('modal.compare.empty')}</span>
             </div>
           ) : (
             <div
@@ -352,10 +380,7 @@ export function AudioCompareModal({
               {entries.map((entry) => {
                 const isCurrent = activeKey === entry.key;
                 const isCardPlaying = isCurrent && playing;
-                const rev = REVIEW_STATUS_META[entry.reviewStatus] ?? {
-                  label: entry.reviewStatus,
-                  badgeClass: 'badge-muted',
-                };
+                const rev = getReviewStatusMeta(entry.reviewStatus, locale);
                 const cardDurSec = isCurrent && duration > 0 ? duration : entry.durationMs / 1000;
                 const cardTimeSec = isCurrent ? currentTime : 0;
                 const customTags = entry.issueTags.filter(
@@ -379,7 +404,7 @@ export function AudioCompareModal({
                         <span className={`badge ${rev.badgeClass}`}>{rev.label}</span>
                         {entry.isAdopted && (
                           <span className="badge badge-adopted">
-                            <Star size={10} /> 採用中
+                            <Star size={10} /> {t('modal.compare.adoptedBadge')}
                           </span>
                         )}
                       </div>
@@ -390,13 +415,16 @@ export function AudioCompareModal({
                           disabled={entry.isAdopted || busyKey === entry.key}
                           onClick={() => void handleAdopt(entry)}
                         >
-                          <Star size={11} /> {entry.isAdopted ? '採用済' : '採用'}
+                          <Star size={11} />{' '}
+                          {entry.isAdopted
+                            ? t('modal.compare.adoptedBtn')
+                            : t('modal.compare.adoptBtn')}
                         </button>
                         {entry.audioType === 'variant' && (
                           <button
                             type="button"
                             className="small icon-btn danger"
-                            title="派生音声を削除（元 Take は保持）"
+                            title={t('modal.compare.deleteVariantTitle')}
                             disabled={busyKey === entry.key}
                             onClick={() => void handleDeleteVariant(entry)}
                           >
@@ -411,7 +439,11 @@ export function AudioCompareModal({
                       <button
                         type="button"
                         className={`small icon-btn ${isCardPlaying ? 'primary' : ''}`}
-                        aria-label={isCardPlaying ? `${entry.title}を一時停止` : `${entry.title}を再生`}
+                        aria-label={
+                          isCardPlaying
+                            ? t('modal.compare.pauseAria', { title: entry.title })
+                            : t('modal.compare.playAria', { title: entry.title })
+                        }
                         onClick={() => handleTogglePlay(entry)}
                       >
                         {isCardPlaying ? <Pause size={13} /> : <Play size={13} />}
@@ -427,7 +459,7 @@ export function AudioCompareModal({
                         onSeek={(sec) => handleSeek(entry, sec)}
                       />
                       <span className="mono muted" style={{ fontSize: 11, flexShrink: 0 }}>
-                        {formatDurationMs(entry.durationMs)}
+                        {formatDurationMs(entry.durationMs, locale)}
                       </span>
                     </div>
 
@@ -451,7 +483,7 @@ export function AudioCompareModal({
                     {/* Quality Review Status + Issue Tags */}
                     <div className="row-wrap" style={{ gap: 6, alignItems: 'center' }}>
                       <select
-                        aria-label={`${entry.title}の評価ステータス`}
+                        aria-label={t('modal.compare.reviewStatusAria', { title: entry.title })}
                         value={entry.reviewStatus}
                         disabled={busyKey === entry.key}
                         onChange={(e) =>
@@ -459,11 +491,11 @@ export function AudioCompareModal({
                         }
                         style={{ fontSize: 11.5 }}
                       >
-                        <option value="unreviewed">未確認</option>
-                        <option value="adopted">採用</option>
-                        <option value="hold">保留</option>
-                        <option value="needs_retake">要リテイク</option>
-                        <option value="rejected">不採用</option>
+                        <option value="unreviewed">{t('status.review.unreviewed')}</option>
+                        <option value="adopted">{t('status.review.adopted')}</option>
+                        <option value="hold">{t('status.review.hold')}</option>
+                        <option value="needs_retake">{t('status.review.needs_retake')}</option>
+                        <option value="rejected">{t('status.review.rejected')}</option>
                       </select>
 
                       <div className="row-wrap" style={{ gap: 4 }}>
@@ -479,7 +511,7 @@ export function AudioCompareModal({
                               onClick={() => handleToggleIssueTag(entry, tag)}
                             >
                               {on && <Check size={9} style={{ marginRight: 2 }} />}
-                              {tag}
+                              {getIssueTagLabel(tag, locale)}
                             </button>
                           );
                         })}
@@ -489,10 +521,10 @@ export function AudioCompareModal({
                             type="button"
                             className="speed-pill active"
                             style={{ fontSize: 10.5, padding: '2px 6px' }}
-                            title="クリックで削除"
+                            title={t('modal.compare.removeCustomTagTitle')}
                             onClick={() => handleToggleIssueTag(entry, tg)}
                           >
-                            {tg} ×
+                            {getIssueTagLabel(tg, locale)} ×
                           </button>
                         ))}
                       </div>
@@ -512,13 +544,13 @@ export function AudioCompareModal({
                             handleAddCustomTag(entry);
                           }
                         }}
-                        placeholder="その他タグ追加…"
+                        placeholder={t('modal.compare.customTagPlaceholder')}
                         style={{ width: 135, fontSize: 11.5 }}
                       />
                       <button
                         type="button"
                         className="small icon-btn"
-                        title="カスタム問題タグを追加"
+                        title={t('modal.compare.addCustomTagTitle')}
                         onClick={() => handleAddCustomTag(entry)}
                       >
                         <Plus size={11} />
@@ -529,7 +561,7 @@ export function AudioCompareModal({
                         onChange={(e) =>
                           setNotesDraft((prev) => ({ ...prev, [entry.key]: e.target.value }))
                         }
-                        placeholder="評価メモ…"
+                        placeholder={t('modal.compare.notesPlaceholder')}
                         style={{ flex: 1, fontSize: 11.5 }}
                       />
                       <button
@@ -544,7 +576,7 @@ export function AudioCompareModal({
                           })
                         }
                       >
-                        <Save size={11} /> 保存
+                        <Save size={11} /> {t('common.save')}
                       </button>
                     </div>
                   </div>

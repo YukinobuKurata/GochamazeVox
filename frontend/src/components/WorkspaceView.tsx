@@ -9,6 +9,7 @@ import { useWorkspaceInspector } from '../hooks/useWorkspaceInspector';
 import { useWorkspacePlayback } from '../hooks/useWorkspacePlayback';
 import { useWorkspaceSelection } from '../hooks/useWorkspaceSelection';
 import { useWorkspaceShortcuts } from '../hooks/useWorkspaceShortcuts';
+import { useI18n } from '../i18n';
 import type { Dialogue } from '../types/api';
 import { extractRubyPairs } from '../utils/format';
 import { BottomTransportDock } from './ui/BottomTransportDock';
@@ -36,6 +37,7 @@ export function WorkspaceView({
   queueRevision,
   onNotify,
 }: WorkspaceViewProps) {
+  const { t } = useI18n();
   const [dialogues, setDialogues] = useState<Dialogue[]>([]);
   const [activeDcId, setActiveDcId] = useState<string | null>(null);
   const [skipLoraOnce, setSkipLoraOnce] = useState(false);
@@ -390,8 +392,8 @@ export function WorkspaceView({
           className={`split-resizer ${inspector.resizing ? 'dragging' : ''}`}
           role="separator"
           aria-orientation="vertical"
-          aria-label="右インスペクターの幅を調整"
-          title="ドラッグして左右の幅を調整"
+          aria-label={t('workspace.resizer.aria')}
+          title={t('workspace.resizer.title')}
           onPointerDown={inspector.startResize}
         />
 
@@ -444,21 +446,26 @@ export function WorkspaceView({
         audioRef={playback.effectiveTransportAudio}
         title={
           activeRow
-            ? `#${filters.dialogueOrderMap.get(activeRow.dialogue.id) ?? 1} ${activeRow.assignment.character_name}${
-                playback.transportVariantObj
-                  ? ` ・ 加工 ${playback.transportVariantObj.post_speed?.toFixed(2) ?? ''}x (元T${String(
-                      playback.transportVariantObj.source_take_number ?? 1,
-                    ).padStart(3, '0')})`
-                  : playback.transportTakeObj
-                    ? ` ・ Take ${String(playback.transportTakeObj.take_number).padStart(3, '0')}`
-                    : ''
-              }`
-            : 'セリフを選択して試聴'
+            ? playback.transportVariantObj
+              ? t('workspace.transport.titleVariant', {
+                  order: filters.dialogueOrderMap.get(activeRow.dialogue.id) ?? 1,
+                  character: activeRow.assignment.character_name,
+                  speed: playback.transportVariantObj.post_speed?.toFixed(2) ?? '',
+                  sourceTake: String(
+                    playback.transportVariantObj.source_take_number ?? 1,
+                  ).padStart(3, '0'),
+                })
+              : playback.transportTakeObj
+                ? t('workspace.transport.titleTake', {
+                    order: filters.dialogueOrderMap.get(activeRow.dialogue.id) ?? 1,
+                    character: activeRow.assignment.character_name,
+                    take: String(playback.transportTakeObj.take_number).padStart(3, '0'),
+                  })
+                : `#${filters.dialogueOrderMap.get(activeRow.dialogue.id) ?? 1} ${activeRow.assignment.character_name}`
+            : t('workspace.transport.emptyTitle')
         }
         subtitle={
-          activeRow
-            ? activeRow.dialogue.text
-            : 'Space: 再生/停止 ・ ↑↓: 行移動 ・ A: 採用 ・ R: リテイク'
+          activeRow ? activeRow.dialogue.text : t('workspace.transport.emptySubtitle')
         }
         isAdopted={playback.transportIsAdopted}
         canActOnRow={Boolean(activeRow)}

@@ -1,8 +1,101 @@
+import { translate, translateDynamic, type Locale } from '../i18n';
 import type { AppliedReplacement, FilenamePlaceholderInfo } from '../types/api';
 
-export function formatDurationMs(ms: number | null | undefined): string {
+export function formatDurationMs(
+  ms: number | null | undefined,
+  locale: Locale = 'ja',
+): string {
   if (!ms || ms <= 0) return '-';
-  return `${(ms / 1000).toFixed(2)}秒`;
+  const unit = locale === 'en' ? 's' : '秒';
+  return `${(ms / 1000).toFixed(2)}${unit}`;
+}
+
+export function getGenerationStatusMeta(
+  status: string,
+  locale: Locale = 'ja',
+): { label: string; badgeClass: string; symbol: string } {
+  const base = GENERATION_STATUS_META[status] ?? {
+    label: status,
+    badgeClass: 'badge-muted',
+    symbol: '・',
+  };
+  return {
+    ...base,
+    label: translateDynamic(locale, `status.gen.${status}`, base.label),
+  };
+}
+
+export function getReviewStatusMeta(
+  status: string,
+  locale: Locale = 'ja',
+): { label: string; badgeClass: string; symbol: string } {
+  const base = REVIEW_STATUS_META[status] ?? {
+    label: status,
+    badgeClass: 'badge-muted',
+    symbol: '・',
+  };
+  return {
+    ...base,
+    label: translateDynamic(locale, `status.review.${status}`, base.label),
+  };
+}
+
+export function getStalenessFlagMeta(
+  flag: string,
+  locale: Locale = 'ja',
+): { label: string; shortLabel: string; badgeClass: string; description: string } {
+  const base = STALENESS_FLAG_META[flag] ?? {
+    label: flag,
+    shortLabel: flag,
+    badgeClass: 'badge-warn',
+    description: '',
+  };
+  return {
+    ...base,
+    label: translateDynamic(locale, `staleness.${flag}.label`, base.label),
+    shortLabel: translateDynamic(locale, `staleness.${flag}.short`, base.shortLabel),
+    description: translateDynamic(locale, `staleness.${flag}.desc`, base.description),
+  };
+}
+
+export function getSpeakerModeLabel(mode: string, locale: Locale = 'ja'): string {
+  const fallback = SPEAKER_MODE_LABELS[mode] ?? mode;
+  return translateDynamic(locale, `speakerMode.${mode}`, fallback);
+}
+
+export function getIssueTagLabel(tag: string, locale: Locale = 'ja'): string {
+  if (tag.startsWith('その他: ')) {
+    const rest = tag.slice('その他: '.length);
+    return `${translate(locale, 'issueTag.otherPrefix')}${rest}`;
+  }
+  if (tag.startsWith('Other: ')) {
+    const rest = tag.slice('Other: '.length);
+    return `${translate(locale, 'issueTag.otherPrefix')}${rest}`;
+  }
+  return translateDynamic(locale, `issueTag.${tag}`, tag);
+}
+
+export function getModelPresetLabel(
+  modelId: string,
+  fallbackLabel: string,
+  locale: Locale = 'ja',
+): string {
+  return translateDynamic(locale, `model.${modelId}`, fallbackLabel);
+}
+
+export function localizeFilenamePlaceholders(
+  placeholders: FilenamePlaceholderInfo[],
+  locale: Locale = 'ja',
+): FilenamePlaceholderInfo[] {
+  return placeholders.map((p) => ({
+    ...p,
+    label: translateDynamic(locale, `placeholder.${p.token}.label`, p.label),
+    description: translateDynamic(locale, `placeholder.${p.token}.desc`, p.description),
+    example:
+      p.token === '{text}'
+        ? translateDynamic(locale, 'placeholder.{text}.example', p.example)
+        : p.example,
+  }));
 }
 
 export function speedToDurationScale(speed: number): number {

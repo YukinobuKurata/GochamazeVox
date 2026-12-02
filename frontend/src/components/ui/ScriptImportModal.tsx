@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { ModalDialog } from './ModalDialog';
 import { ImportStepMapping } from './scriptImport/ImportStepMapping';
 import { ImportStepPreview } from './scriptImport/ImportStepPreview';
@@ -15,6 +16,7 @@ export function ScriptImportModal({
   onGoSettings,
   onNotify,
 }: ScriptImportModalProps) {
+  const { t } = useI18n();
   const s = useScriptImportState({
     open,
     projectId,
@@ -27,7 +29,7 @@ export function ScriptImportModal({
   return (
     <ModalDialog
       open={open}
-      title="台本インポート（CSV / TSV / Google スプレッドシート）"
+      title={t('modal.scriptImport.title')}
       onClose={onClose}
       maxWidth={940}
       footer={
@@ -38,12 +40,12 @@ export function ScriptImportModal({
               disabled={s.loadingPreview || s.committing}
               onClick={() => s.setStep((prev) => (prev === 3 ? 2 : 1))}
             >
-              <ArrowLeft size={13} /> 戻る
+              <ArrowLeft size={13} /> {t('common.back')}
             </button>
           )}
           <div style={{ flex: 1 }} />
           <button type="button" disabled={s.committing} onClick={onClose}>
-            キャンセル
+            {t('common.cancel')}
           </button>
           {s.step === 1 && (
             <button
@@ -52,7 +54,9 @@ export function ScriptImportModal({
               disabled={s.loadingPreview || s.fetchingSheet}
               onClick={() => void s.handleProceedFromStep1()}
             >
-              {s.loadingPreview || s.fetchingSheet ? '読み込み中...' : '列マッピングへ進む'}{' '}
+              {s.loadingPreview || s.fetchingSheet
+                ? t('common.loading')
+                : t('modal.scriptImport.toMappingBtn')}{' '}
               <ArrowRight size={13} />
             </button>
           )}
@@ -63,7 +67,7 @@ export function ScriptImportModal({
               disabled={s.loadingPreview || !s.preview}
               onClick={() => s.setStep(3)}
             >
-              検証プレビューへ進む <ArrowRight size={13} />
+              {t('modal.scriptImport.toPreviewBtn')} <ArrowRight size={13} />
             </button>
           )}
           {s.step === 3 && (
@@ -75,8 +79,11 @@ export function ScriptImportModal({
             >
               <Check size={13} />{' '}
               {s.committing
-                ? 'インポート実行中...'
-                : `インポートを実行（新規 ${s.preview?.summary.create_count ?? 0} / 更新 ${s.preview?.summary.update_count ?? 0}）`}
+                ? t('modal.scriptImport.committing')
+                : t('modal.scriptImport.commitBtn', {
+                    create: s.preview?.summary.create_count ?? 0,
+                    update: s.preview?.summary.update_count ?? 0,
+                  })}
             </button>
           )}
         </>
@@ -102,7 +109,7 @@ export function ScriptImportModal({
             const parsed = JSON.parse(await file.text()) as Record<string, unknown>;
             await s.applyImportedMappingJson(parsed);
           } catch (err) {
-            onNotify(`JSON 読込エラー: ${String(err)}`, true);
+            onNotify(t('modal.scriptImport.jsonReadError', { error: String(err) }), true);
           }
         }}
       />
@@ -110,9 +117,9 @@ export function ScriptImportModal({
       {/* Stepper indicator */}
       <div className="row" style={{ gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
         {[
-          { num: 1 as WizardStep, label: '1. ソース選択・読込' },
-          { num: 2 as WizardStep, label: '2. 列マッピング＆取込設定' },
-          { num: 3 as WizardStep, label: '3. 検証プレビュー＆実行' },
+          { num: 1 as WizardStep, label: t('modal.scriptImport.step1') },
+          { num: 2 as WizardStep, label: t('modal.scriptImport.step2') },
+          { num: 3 as WizardStep, label: t('modal.scriptImport.step3') },
         ].map((st) => (
           <span
             key={st.num}
@@ -124,9 +131,15 @@ export function ScriptImportModal({
         ))}
         {s.preview && (
           <span className="muted mono" style={{ marginLeft: 'auto', fontSize: 11.5 }}>
-            {s.preview.format_type === 'wide' ? '横持ち (Wide)' : '縦持ち (Long)'} ・{' '}
-            {s.preview.total_input_rows}行 / {s.preview.headers.length}列 ・ 文字コード:{' '}
-            {s.preview.detected_encoding}
+            {t('modal.scriptImport.previewMeta', {
+              format:
+                s.preview.format_type === 'wide'
+                  ? t('modal.scriptImport.formatWideShort')
+                  : t('modal.scriptImport.formatLongShort'),
+              rows: s.preview.total_input_rows,
+              cols: s.preview.headers.length,
+              encoding: s.preview.detected_encoding,
+            })}
           </span>
         )}
       </div>

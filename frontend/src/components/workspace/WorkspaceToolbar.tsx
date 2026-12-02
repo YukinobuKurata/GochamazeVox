@@ -16,6 +16,7 @@ import {
   Plus,
   Upload,
 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import type { Character, OrderStrategy } from '../../types/api';
 import { AdvancedFiltersBar, SelectionMenuDropdown } from './WorkspaceToolbarMenus';
 import type { FlatRow, VisibleCols, WorkspaceSortBy } from './types';
@@ -139,6 +140,7 @@ export function WorkspaceToolbar({
   onEnqueueSelected,
   onEnqueueUngenerated,
 }: WorkspaceToolbarProps) {
+  const { t } = useI18n();
   const [csvExportMenuOpen, setCsvExportMenuOpen] = useState(false);
   const csvExportMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -173,39 +175,39 @@ export function WorkspaceToolbar({
     <>
       <div className="toolbar">
         {/* View Switch: List / Matrix */}
-        <div className="segmented-toggle" role="group" aria-label="表示形式切替">
+        <div className="segmented-toggle" role="group" aria-label={t('workspace.toolbar.viewModeAria')}>
           <button
             type="button"
             className={viewMode === 'list' ? 'active' : ''}
-            title="一覧形式（1行＝1セリフ×1キャラ）"
+            title={t('workspace.toolbar.viewListTitle')}
             onClick={() => onSetViewMode('list')}
           >
-            <List size={12} /> 一覧
+            <List size={12} /> {t('workspace.toolbar.viewList')}
           </button>
           <button
             type="button"
             className={viewMode === 'matrix' ? 'active' : ''}
-            title="マトリックス形式（行＝セリフ、列＝キャラクター）"
+            title={t('workspace.toolbar.viewMatrixTitle')}
             onClick={() => onSetViewMode('matrix')}
           >
-            <LayoutGrid size={12} /> マトリックス
+            <LayoutGrid size={12} /> {t('workspace.toolbar.viewMatrix')}
           </button>
         </div>
 
         <input
           type="search"
-          aria-label="セリフ検索"
-          placeholder="セリフ・ID・Caption検索..."
+          aria-label={t('workspace.toolbar.searchAria')}
+          placeholder={t('workspace.toolbar.searchPlaceholder')}
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           style={{ width: 170 }}
         />
         <select
-          aria-label="キャラクター絞り込み"
+          aria-label={t('workspace.toolbar.charFilterAria')}
           value={charFilter}
           onChange={(e) => onCharFilterChange(e.target.value)}
         >
-          <option value="all">全キャラ</option>
+          <option value="all">{t('workspace.toolbar.allCharacters')}</option>
           {characters.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name} ({c.slug})
@@ -215,11 +217,11 @@ export function WorkspaceToolbar({
         {availableCategories.length > 0 && (
           <div className="row" style={{ gap: 2 }}>
             <select
-              aria-label="カテゴリー絞り込み"
+              aria-label={t('workspace.toolbar.categoryFilterAria')}
               value={categoryFilter}
               onChange={(e) => onCategoryFilterChange(e.target.value)}
             >
-              <option value="all">全カテゴリ</option>
+              <option value="all">{t('workspace.toolbar.allCategories')}</option>
               {availableCategories.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
@@ -229,8 +231,8 @@ export function WorkspaceToolbar({
             <button
               type="button"
               className="icon-only small"
-              title="カテゴリー名を一括変更"
-              aria-label="カテゴリー名を一括変更"
+              title={t('workspace.categoryRename.title')}
+              aria-label={t('workspace.categoryRename.title')}
               onClick={onOpenCategoryRename}
             >
               <Pencil size={12} />
@@ -238,62 +240,62 @@ export function WorkspaceToolbar({
           </div>
         )}
         <select
-          aria-label="状態絞り込み"
+          aria-label={t('workspace.toolbar.statusFilterAria')}
           value={statusFilter}
           onChange={(e) => onStatusFilterChange(e.target.value)}
         >
-          <option value="all">全状態</option>
-          <option value="not_generated">未生成</option>
-          <option value="generated">生成済み</option>
-          <option value="failed">生成失敗</option>
-          <option value="needs_retake">要リテイク</option>
-          <option value="stale">再生成推奨</option>
-          <option value="adopted">採用済み</option>
+          <option value="all">{t('workspace.toolbar.allStatuses')}</option>
+          <option value="not_generated">{t('status.gen.not_generated')}</option>
+          <option value="generated">{t('status.gen.generated')}</option>
+          <option value="failed">{t('status.gen.failed')}</option>
+          <option value="needs_retake">{t('status.review.needs_retake')}</option>
+          <option value="stale">{t('workspace.toolbar.statusStale')}</option>
+          <option value="adopted">{t('workspace.toolbar.statusAdopted')}</option>
         </select>
 
         <button
           type="button"
           className={`small ${hasAdvancedFilterActive ? 'primary' : ''}`}
-          title="詳細絞り込み（シーンID・タグ・評価・辞書適用・不整合種別）"
+          title={t('workspace.toolbar.advancedFilterTitle')}
           onClick={onToggleAdvancedFilters}
         >
-          <Filter size={12} /> 詳細絞込
+          <Filter size={12} /> {t('workspace.toolbar.advancedFilterButton')}
         </button>
 
         {viewMode === 'list' && (
           <>
             <select
-              aria-label="並び替え"
-              title="一覧表示の並び替え（台本順自体は変更しません）"
+              aria-label={t('workspace.toolbar.sortAria')}
+              title={t('workspace.toolbar.sortTitle')}
               value={sortBy}
               onChange={(e) => onSortByChange(e.target.value as WorkspaceSortBy)}
             >
-              <option value="order">並び順: 台本順</option>
-              <option value="external_id">並び順: ID昇順</option>
-              <option value="character">並び順: キャラ順</option>
-              <option value="status">並び順: 状態順</option>
-              <option value="duration_desc">並び順: 音声長(長→短)</option>
-              <option value="duration_asc">並び順: 音声長(短→長)</option>
+              <option value="order">{t('workspace.toolbar.sortOrder')}</option>
+              <option value="external_id">{t('workspace.toolbar.sortExternalId')}</option>
+              <option value="character">{t('workspace.toolbar.sortCharacter')}</option>
+              <option value="status">{t('workspace.toolbar.sortStatus')}</option>
+              <option value="duration_desc">{t('workspace.toolbar.sortDurationDesc')}</option>
+              <option value="duration_asc">{t('workspace.toolbar.sortDurationAsc')}</option>
             </select>
             <div className="popover-anchor">
               <button
                 type="button"
                 className="small icon-btn"
-                title="一覧テーブルの列表示設定"
-                aria-label="列表示設定"
+                title={t('workspace.toolbar.colMenuTitle')}
+                aria-label={t('workspace.toolbar.colMenuAria')}
                 onClick={onToggleColMenu}
               >
                 <Columns size={12} />
               </button>
               {colMenuOpen && (
                 <div className="studio-menu-dropdown" style={{ minWidth: 170, padding: 8 }}>
-                  <div className="studio-menu-section">表示列</div>
+                  <div className="studio-menu-section">{t('workspace.toolbar.visibleColsHeading')}</div>
                   {(
                     [
-                      ['captionSpeed', 'Caption / 話速'],
-                      ['status', '状態 / 確認'],
-                      ['takeCount', 'Take数'],
-                      ['duration', '音声長'],
+                      ['captionSpeed', t('workspace.table.colCaptionSpeed')],
+                      ['status', t('workspace.table.colStatus')],
+                      ['takeCount', t('workspace.toolbar.colTakeCount')],
+                      ['duration', t('workspace.table.colDuration')],
                     ] as const
                   ).map(([key, label]) => (
                     <label
@@ -318,8 +320,8 @@ export function WorkspaceToolbar({
         <button
           type="button"
           className="small icon-btn"
-          title="キーボードショートカット一覧 (?)"
-          aria-label="ショートカット一覧"
+          title={t('workspace.toolbar.shortcutHelpTitle')}
+          aria-label={t('workspace.toolbar.shortcutHelpAria')}
           onClick={onOpenShortcutHelp}
         >
           <HelpCircle size={12} />
@@ -340,7 +342,7 @@ export function WorkspaceToolbar({
           disabled={!selectedProjectId}
           onClick={onOpenAddModal}
         >
-          <Plus size={12} /> セリフ追加
+          <Plus size={12} /> {t('workspace.toolbar.addDialogue')}
         </button>
 
         <button
@@ -349,17 +351,17 @@ export function WorkspaceToolbar({
           disabled={!selectedProjectId}
           onClick={onOpenBulkModal}
         >
-          <FileText size={12} /> 台本を一括貼付
+          <FileText size={12} /> {t('workspace.toolbar.bulkPaste')}
         </button>
 
         <button
           type="button"
           className="small"
           disabled={!selectedProjectId}
-          title="CSVファイル / TSVコピペ / Google スプレッドシートから列マッピング付きで台本をインポート"
+          title={t('workspace.toolbar.importScriptTitle')}
           onClick={onOpenImportModal}
         >
-          <Upload size={12} /> 台本インポート
+          <Upload size={12} /> {t('workspace.toolbar.importScript')}
         </button>
 
         <div className="dropdown-anchor" ref={csvExportMenuRef}>
@@ -369,10 +371,10 @@ export function WorkspaceToolbar({
             disabled={!selectedProjectId}
             aria-haspopup="menu"
             aria-expanded={csvExportMenuOpen}
-            title="現在のプロジェクト台本を UTF-8 BOM 付き CSV で出力（未知列も保持）"
+            title={t('workspace.toolbar.exportCsvTitle')}
             onClick={() => setCsvExportMenuOpen((v) => !v)}
           >
-            <FileSpreadsheet size={12} /> CSV出力 <ChevronDown size={11} />
+            <FileSpreadsheet size={12} /> {t('workspace.toolbar.exportCsv')} <ChevronDown size={11} />
           </button>
           {csvExportMenuOpen && (
             <div className="studio-menu" role="menu">
@@ -385,7 +387,7 @@ export function WorkspaceToolbar({
                   onExportCsv('wide');
                 }}
               >
-                横持ち CSV で保存（A〜P互換）
+                {t('workspace.toolbar.exportCsvWide')}
               </button>
               <button
                 type="button"
@@ -396,7 +398,7 @@ export function WorkspaceToolbar({
                   onExportCsv('long');
                 }}
               >
-                縦持ち CSV で保存（Long）
+                {t('workspace.toolbar.exportCsvLong')}
               </button>
             </div>
           )}
@@ -406,10 +408,10 @@ export function WorkspaceToolbar({
           type="button"
           className="small"
           disabled={!selectedProjectId}
-          title="採用音声を連番WAV＋CSV/JSONマニフェストで一括書き出し"
+          title={t('workspace.toolbar.exportAudioTitle')}
           onClick={onOpenAudioExportModal}
         >
-          <Download size={12} /> 音声一括書き出し
+          <Download size={12} /> {t('workspace.toolbar.exportAudio')}
         </button>
 
         <button
@@ -421,10 +423,11 @@ export function WorkspaceToolbar({
               : undefined
           }
           disabled={!selectedProjectId}
-          title="台本・設定・辞書・参照素材の変更による過去音声との差分を確認"
+          title={t('workspace.toolbar.stalenessTitle')}
           onClick={onOpenStalenessModal}
         >
-          <AlertTriangle size={12} /> 差分確認{staleCount > 0 ? ` (${staleCount})` : ''}
+          <AlertTriangle size={12} /> {t('workspace.staleness.checkDiff')}
+          {staleCount > 0 ? ` (${staleCount})` : ''}
         </button>
 
         <div style={{ marginLeft: 'auto' }} className="row">
@@ -435,61 +438,67 @@ export function WorkspaceToolbar({
               cursor: 'pointer',
               color: skipLoraOnce ? 'var(--accent)' : 'var(--text-muted)',
             }}
-            title="プリセット設定を変更せず、今回の生成・リテイクだけ LoRA を外します"
+            title={t('workspace.toolbar.skipLoraOnceTitle')}
           >
             <input
               type="checkbox"
               checked={skipLoraOnce}
               onChange={(e) => onSkipLoraOnceChange(e.target.checked)}
             />
-            今回だけLoRAなし
+            {t('workspace.toolbar.skipLoraOnce')}
           </label>
           <span className="muted tabular" style={{ fontSize: 11.5 }}>
-            {filteredRowsCount} / {flatRowsCount} 件
+            {t('workspace.toolbar.rowCount', {
+              filtered: filteredRowsCount,
+              total: flatRowsCount,
+            })}
           </span>
           <select
-            aria-label="一括生成の実行順"
-            title="複数件の生成実行順（モデル・LoRA最適化はVRAM切替回数を最小化します。台本順は変更しません）"
+            aria-label={t('workspace.toolbar.orderStrategyAria')}
+            title={t('workspace.toolbar.orderStrategyTitle')}
             value={orderStrategy}
             onChange={(e) => onOrderStrategyChange(e.target.value as OrderStrategy)}
             style={{ fontSize: 11.5 }}
           >
-            <option value="script_order">実行順: 台本順</option>
-            <option value="optimize_model_lora">実行順: モデル・LoRA最適化</option>
-            <option value="by_character">実行順: キャラ別まとめ</option>
+            <option value="script_order">{t('workspace.toolbar.orderScript')}</option>
+            <option value="optimize_model_lora">{t('workspace.toolbar.orderOptimizeModelLora')}</option>
+            <option value="by_character">{t('workspace.toolbar.orderByCharacter')}</option>
           </select>
           <select
-            aria-label="一括生成の候補数"
-            title="一括生成時の候補数（1〜4候補を連続生成して比較できます）"
+            aria-label={t('workspace.toolbar.batchCandidatesAria')}
+            title={t('workspace.toolbar.batchCandidatesTitle')}
             value={batchCandidates}
             onChange={(e) => onBatchCandidatesChange(Number(e.target.value))}
             style={{ fontSize: 11.5 }}
           >
-            <option value={1}>1候補</option>
-            <option value={2}>2候補</option>
-            <option value={3}>3候補</option>
-            <option value={4}>4候補</option>
+            <option value={1}>{t('workspace.candidateSingle')}</option>
+            <option value={2}>{t('workspace.candidatePlural', { count: 2 })}</option>
+            <option value={3}>{t('workspace.candidatePlural', { count: 3 })}</option>
+            <option value={4}>{t('workspace.candidatePlural', { count: 4 })}</option>
           </select>
           {checkedCount > 0 ? (
             <>
               <button
                 type="button"
                 className="small"
-                title="チェック選択中のセリフのプリセット・Caption・話速・カテゴリー・タグ等を一括編集"
+                title={t('workspace.toolbar.bulkEditTitle')}
                 onClick={onOpenBulkEditModal}
               >
-                <Pencil size={12} /> 一括編集 ({checkedCount}件)
+                <Pencil size={12} />{' '}
+                {t('workspace.toolbar.bulkEditButton', { count: checkedCount })}
               </button>
               <button
                 type="button"
                 className="small"
-                title="チェック選択中の生成済み音声へ FFmpeg 音声加工（話速・音量・無音・SR）を一括適用"
+                title={t('workspace.toolbar.batchPostSpeedTitle')}
                 onClick={onOpenBatchPostSpeedModal}
               >
-                <Gauge size={12} /> 音声加工 ({checkedCount}件)
+                <Gauge size={12} />{' '}
+                {t('workspace.toolbar.batchPostSpeedButton', { count: checkedCount })}
               </button>
               <button type="button" className="primary small" onClick={onEnqueueSelected}>
-                <Mic size={12} /> 選択を生成 ({checkedCount}件)
+                <Mic size={12} />{' '}
+                {t('workspace.toolbar.generateSelectedButton', { count: checkedCount })}
               </button>
             </>
           ) : (
@@ -497,10 +506,11 @@ export function WorkspaceToolbar({
               type="button"
               className="primary small"
               disabled={ungeneratedCount === 0}
-              title="未生成のセリフをすべて生成キューへ登録"
+              title={t('workspace.toolbar.generateUngeneratedTitle')}
               onClick={onEnqueueUngenerated}
             >
-              <Mic size={12} /> 未生成を一括生成 ({ungeneratedCount}件)
+              <Mic size={12} />{' '}
+              {t('workspace.toolbar.generateUngeneratedButton', { count: ungeneratedCount })}
             </button>
           )}
         </div>

@@ -13,6 +13,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { audioStreamUrl, audioWaveformUrl } from '../../api/client';
+import { useI18n } from '../../i18n';
 import type { PlayableAudioRef } from '../../types/api';
 import { WaveformScrubber } from './WaveformScrubber';
 
@@ -78,6 +79,7 @@ export function BottomTransportDock({
   onFixReading,
   onOpenFolder,
 }: BottomTransportDockProps) {
+  const { t } = useI18n();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -155,7 +157,7 @@ export function BottomTransportDock({
   } as CSSProperties;
 
   return (
-    <div className="transport-dock" role="toolbar" aria-label="スタジオ試聴トランスポート">
+    <div className="transport-dock" role="toolbar" aria-label={t('dock.toolbarAria')}>
       <audio
         ref={audioRef}
         src={src || undefined}
@@ -180,13 +182,13 @@ export function BottomTransportDock({
       />
 
       {/* Playback Transport Group */}
-      <div className="row" role="group" aria-label="再生コントロール">
+      <div className="row" role="group" aria-label={t('dock.controlsAria')}>
         <button
           type="button"
           className="ghost icon-btn"
           disabled={!hasPrev}
-          title="前のセリフ (↑ / K)"
-          aria-label="前のセリフ"
+          title={t('dock.prevTitle')}
+          aria-label={t('dock.prevAria')}
           onClick={onPrev}
         >
           <SkipBack size={14} />
@@ -196,8 +198,8 @@ export function BottomTransportDock({
           className="primary icon-btn"
           style={{ width: 32, height: 32, borderRadius: '50%' }}
           disabled={!activeAudio}
-          title="再生 / 一時停止 (Space)"
-          aria-label={playing ? '一時停止' : '再生'}
+          title={t('audio.playWithSpace')}
+          aria-label={playing ? t('audio.pause') : t('audio.play')}
           onClick={handleTogglePlay}
         >
           {playing ? <Pause size={15} /> : <Play size={15} />}
@@ -206,8 +208,8 @@ export function BottomTransportDock({
           type="button"
           className="ghost icon-btn"
           disabled={!hasNext}
-          title="次のセリフ (↓ / J)"
-          aria-label="次のセリフ"
+          title={t('dock.nextTitle')}
+          aria-label={t('dock.nextAria')}
           onClick={onNext}
         >
           <SkipForward size={14} />
@@ -216,10 +218,10 @@ export function BottomTransportDock({
           type="button"
           className="small"
           aria-pressed={continuousPlay}
-          title="再生終了後に次の生成済みセリフへ自動で進む"
+          title={t('dock.continuousTitle')}
           onClick={onToggleContinuous}
         >
-          <Repeat size={12} /> 連続再生
+          <Repeat size={12} /> {t('dock.continuous')}
         </button>
       </div>
 
@@ -248,8 +250,8 @@ export function BottomTransportDock({
       </div>
 
       {/* Non-destructive Playback Speed & Volume */}
-      <div className="row" role="group" aria-label="試聴速度と音量">
-        <div className="speed-pills" title="非破壊の試聴速度（生成済み音声ファイル自体は変更しません）">
+      <div className="row" role="group" aria-label={t('dock.speedAndVolumeAria')}>
+        <div className="speed-pills" title={t('dock.speedTitle')}>
           {RATES.map((r) => (
             <button
               key={r}
@@ -264,7 +266,7 @@ export function BottomTransportDock({
         <button
           type="button"
           className="ghost icon-btn"
-          aria-label={muted ? 'ミュート解除' : 'ミュート'}
+          aria-label={muted ? t('player.unmute') : t('player.mute')}
           onClick={() => setMuted((m) => !m)}
         >
           {muted || volume === 0 ? <VolumeX size={13} /> : <Volume2 size={13} />}
@@ -272,7 +274,7 @@ export function BottomTransportDock({
         <input
           type="range"
           className="studio-range"
-          aria-label="音量"
+          aria-label={t('player.volume')}
           min={0}
           max={1}
           step={0.05}
@@ -289,44 +291,40 @@ export function BottomTransportDock({
       <span className="divider" role="separator" aria-orientation="vertical" />
 
       {/* Fast Decision Actions */}
-      <div className="transport-actions" role="group" aria-label="判定と修正アクション">
+      <div className="transport-actions" role="group" aria-label={t('dock.actionsAria')}>
         <button
           type="button"
           className={`small ${isAdopted ? 'adopted-action' : ''}`}
           disabled={!activeAudio || isAdopted}
-          title="この音声を採用音声に確定 (A)"
+          title={t('dock.adoptTitle')}
           onClick={onAdopt}
         >
-          <Star size={12} /> {isAdopted ? '採用済' : '採用'} <kbd className="studio-kbd">A</kbd>
+          <Star size={12} /> {isAdopted ? t('dock.adopted') : t('dock.adopt')} <kbd className="studio-kbd">A</kbd>
         </button>
         <button
           type="button"
           className="small"
           disabled={!canActOnRow}
-          title="新しいSeedでリテイク (R)"
+          title={t('dock.retakeTitle')}
           onClick={onRetake}
         >
-          <RefreshCw size={12} /> リテイク <kbd className="studio-kbd">R</kbd>
+          <RefreshCw size={12} /> {t('dock.retake')} <kbd className="studio-kbd">R</kbd>
         </button>
         <button
           type="button"
           className="small"
           disabled={!canActOnRow}
-          title="誤読した単語の読みを登録してすぐリテイク"
+          title={t('dock.fixReadingTitle')}
           onClick={onFixReading}
         >
-          <BookPlus size={12} /> 読み修正
+          <BookPlus size={12} /> {t('dock.fixReading')}
         </button>
         <button
           type="button"
           className="small icon-btn"
           disabled={!canOpenFolder}
-          title={
-            canOpenFolder
-              ? '試聴中Takeの保存フォルダをエクスプローラーで開く'
-              : '未生成のため開けません'
-          }
-          aria-label="試聴中Takeの保存フォルダを開く"
+          title={canOpenFolder ? t('dock.openFolderTitle') : t('dock.openFolderDisabledTitle')}
+          aria-label={t('dock.openFolderAria')}
           onClick={onOpenFolder}
         >
           <FolderOpen size={12} />

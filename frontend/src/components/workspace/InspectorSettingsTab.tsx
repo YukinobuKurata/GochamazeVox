@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import type { NotifyFn } from '../../hooks/useToast';
 import type { useWorkspaceInspector } from '../../hooks/useWorkspaceInspector';
+import { useI18n } from '../../i18n';
 import type {
   Character,
   DiagnosticsResponse,
@@ -59,6 +60,7 @@ export function InspectorSettingsTab({
   loadInspector,
   onNotify,
 }: InspectorSettingsTabProps) {
+  const { t } = useI18n();
   const [categoryComboOpen, setCategoryComboOpen] = useState(false);
   const categoryComboRef = useRef<HTMLDivElement | null>(null);
   const editTextRef = useRef<HTMLTextAreaElement | null>(null);
@@ -93,7 +95,7 @@ export function InspectorSettingsTab({
     <>
       <div className="card">
         <div className="form-grid">
-          <span className="form-label">台本ID（固定）</span>
+          <span className="form-label">{t('workspace.settings.scriptIdLabel')}</span>
           <div className="row-wrap" style={{ gap: 6 }}>
             <input
               type="text"
@@ -106,7 +108,9 @@ export function InspectorSettingsTab({
               }}
             />
             <span className="muted" style={{ fontSize: 11 }}>
-              現在の順番: #{dialogueOrderMap.get(activeRow.dialogue.id) ?? 1}
+              {t('workspace.settings.currentOrder', {
+                order: dialogueOrderMap.get(activeRow.dialogue.id) ?? 1,
+              })}
             </span>
             {dialogues.some(
               (d) =>
@@ -116,21 +120,21 @@ export function InspectorSettingsTab({
               <button
                 type="button"
                 className="small"
-                title="このプロジェクト内の4桁未満の数値ID（例: 3, 12）をすべて4桁ゼロ埋め（0003, 0012）へ揃えます"
+                title={t('workspace.settings.normalizeIdsTitle')}
                 onClick={() => void onNormalizeDialogueIds()}
               >
-                数値IDを4桁統一
+                {t('workspace.settings.normalizeIdsButton')}
               </button>
             )}
           </div>
 
-          <span className="form-label">カテゴリー</span>
+          <span className="form-label">{t('workspace.field.category')}</span>
           <div className="category-combo" ref={categoryComboRef}>
             <div className="category-combo-input-wrap">
               <input
                 type="text"
-                aria-label="セリフカテゴリー"
-                placeholder="例：導入・解説・セリフ（任意）"
+                aria-label={t('workspace.settings.categoryAria')}
+                placeholder={t('workspace.settings.categoryPlaceholder')}
                 style={{ width: '100%', paddingRight: 26 }}
                 value={inspector.editCategory}
                 onFocus={() => setCategoryComboOpen(true)}
@@ -144,7 +148,7 @@ export function InspectorSettingsTab({
               <button
                 type="button"
                 className="category-combo-toggle"
-                aria-label="カテゴリー候補を表示"
+                aria-label={t('workspace.settings.categoryToggleAria')}
                 aria-expanded={categoryComboOpen}
                 tabIndex={-1}
                 onMouseDown={(e) => e.preventDefault()}
@@ -155,7 +159,11 @@ export function InspectorSettingsTab({
             </div>
             {categoryComboOpen &&
               (availableCategories.length > 0 || inspector.editCategory.trim() !== '') && (
-                <div className="category-combo-menu" role="listbox" aria-label="既存カテゴリー候補">
+                <div
+                  className="category-combo-menu"
+                  role="listbox"
+                  aria-label={t('workspace.settings.categoryMenuAria')}
+                >
                   {availableCategories.map((cat) => {
                     const isCurrent = inspector.editCategory.trim() === cat;
                     return (
@@ -181,7 +189,9 @@ export function InspectorSettingsTab({
                           <span className="truncate">{cat}</span>
                         </span>
                         <span className="muted" style={{ fontSize: 10.5 }}>
-                          {categoryCounts.get(cat) ?? 0}件
+                          {t('workspace.countItemsCompact', {
+                            count: categoryCounts.get(cat) ?? 0,
+                          })}
                         </span>
                       </button>
                     );
@@ -199,14 +209,14 @@ export function InspectorSettingsTab({
                         setCategoryComboOpen(false);
                       }}
                     >
-                      <span>（カテゴリーを解除）</span>
+                      <span>{t('workspace.settings.clearCategoryOption')}</span>
                     </button>
                   )}
                 </div>
               )}
           </div>
 
-          <span className="form-label">プリセット</span>
+          <span className="form-label">{t('workspace.settings.presetLabel')}</span>
           <select
             value={inspector.editPresetId}
             onChange={(e) => {
@@ -221,7 +231,7 @@ export function InspectorSettingsTab({
             ))}
           </select>
 
-          <span className="form-label">字幕・表示本文</span>
+          <span className="form-label">{t('workspace.settings.subtitleTextLabel')}</span>
           <div>
             <textarea
               ref={editTextRef}
@@ -235,7 +245,9 @@ export function InspectorSettingsTab({
             />
             <div className="row" style={{ justifyContent: 'space-between', marginTop: 4, gap: 6 }}>
               <span className="muted" style={{ fontSize: 10.5 }}>
-                ルビ記法：<code className="mono">|赤い花《レッドフラワー》</code>（音声は《》内のみ発話）
+                {t('workspace.settings.rubyNotePrefix')}
+                <code className="mono">{t('workspace.settings.rubyExample')}</code>
+                {t('workspace.settings.rubyNoteSuffix')}
               </span>
               <div className="row" style={{ gap: 4, flexShrink: 0 }}>
                 <button
@@ -248,7 +260,7 @@ export function InspectorSettingsTab({
                     })
                   }
                 >
-                  |ルビ挿入《》
+                  {t('workspace.ruby.insertButton')}
                 </button>
                 <EmojiPalettePicker
                   emojis={diagnostics?.style_emojis}
@@ -264,13 +276,13 @@ export function InspectorSettingsTab({
             </div>
           </div>
 
-          <span className="form-label">手動読み上げ文</span>
+          <span className="form-label">{t('workspace.settings.manualTtsLabel')}</span>
           <div className="row" style={{ gap: 4 }}>
             <input
               ref={editTtsTextRef}
               type="text"
               style={{ flex: 1 }}
-              placeholder="空欄なら字幕本文を使用（字幕に絵文字を出したくない場合はこちらへ挿入）"
+              placeholder={t('workspace.settings.manualTtsPlaceholder')}
               value={inspector.editTtsText}
               onChange={(e) => {
                 inspector.setEditTtsText(e.target.value);
@@ -289,7 +301,7 @@ export function InspectorSettingsTab({
             />
           </div>
 
-          <span className="form-label">ユーザー辞書</span>
+          <span className="form-label">{t('workspace.settings.userDictLabel')}</span>
           <div className="row-wrap">
             <label className="row" style={{ cursor: 'pointer' }}>
               <input
@@ -300,7 +312,7 @@ export function InspectorSettingsTab({
                   inspector.markDirty();
                 }}
               />
-              辞書適用ON
+              {t('workspace.settings.dictEnabled')}
             </label>
             <label className="row" style={{ cursor: 'pointer' }}>
               <input
@@ -311,11 +323,11 @@ export function InspectorSettingsTab({
                   inspector.markDirty();
                 }}
               />
-              手動読み文にも適用
+              {t('workspace.settings.applyToManualTts')}
             </label>
           </div>
 
-          <span className="form-label">Caption方式</span>
+          <span className="form-label">{t('workspace.settings.captionModeLabel')}</span>
           <select
             value={inspector.editCaptionMode}
             onChange={(e) => {
@@ -323,17 +335,21 @@ export function InspectorSettingsTab({
               inspector.markDirty();
             }}
           >
-            <option value="preset_plus_character_line">基本 + セリフ固有を追加</option>
-            <option value="preset_only">キャラクター基本Captionのみ</option>
-            <option value="preset_plus_dialogue">基本 + セリフ共通を追加</option>
-            <option value="override">セリフ固有で完全上書き</option>
-            <option value="none">Captionを使用しない</option>
+            <option value="preset_plus_character_line">
+              {t('workspace.settings.captionMode.presetPlusLine')}
+            </option>
+            <option value="preset_only">{t('workspace.settings.captionMode.presetOnly')}</option>
+            <option value="preset_plus_dialogue">
+              {t('workspace.settings.captionMode.presetPlusDialogue')}
+            </option>
+            <option value="override">{t('workspace.settings.captionMode.override')}</option>
+            <option value="none">{t('workspace.settings.captionMode.none')}</option>
           </select>
 
-          <span className="form-label">セリフ固有Caption</span>
+          <span className="form-label">{t('workspace.field.lineCaption')}</span>
           <textarea
             rows={2}
-            placeholder="例：驚きながら、少し早口で話す。"
+            placeholder={t('workspace.settings.captionPlaceholder')}
             value={inspector.editCaption}
             onChange={(e) => {
               inspector.setEditCaption(e.target.value);
@@ -341,7 +357,7 @@ export function InspectorSettingsTab({
             }}
           />
 
-          <span className="form-label">長さ制御（生成時）</span>
+          <span className="form-label">{t('workspace.settings.durationControlLabel')}</span>
           <div>
             <select
               value={inspector.editDurationMode}
@@ -351,26 +367,31 @@ export function InspectorSettingsTab({
               }}
             >
               <option value="">
-                プリセット継承（実効:{' '}
-                {effective?.duration_mode === 'seconds'
-                  ? `目標${effective.seconds ?? '-'}s`
-                  : effective?.duration_mode === 'speed'
-                    ? `話速${effective.speed.toFixed(2)}x`
-                    : '自動'}
-                ）
+                {t('workspace.settings.durationInherit', {
+                  effective:
+                    effective?.duration_mode === 'seconds'
+                      ? t('workspace.settings.durationEffectiveSeconds', {
+                          seconds: effective.seconds ?? '-',
+                        })
+                      : effective?.duration_mode === 'speed'
+                        ? t('workspace.settings.durationEffectiveSpeed', {
+                            speed: effective.speed.toFixed(2),
+                          })
+                        : t('common.auto'),
+                })}
               </option>
-              <option value="auto">自動（モデル推定）</option>
-              <option value="speed">生成時話速倍率 (duration_scale)</option>
-              <option value="seconds">生成時目標音声長（秒）で固定指定</option>
+              <option value="auto">{t('workspace.settings.durationAuto')}</option>
+              <option value="speed">{t('workspace.settings.durationSpeed')}</option>
+              <option value="seconds">{t('workspace.settings.durationSeconds')}</option>
             </select>
             <div className="muted" style={{ fontSize: 10.5, marginTop: 3 }}>
-              ※ 生成時設定は Take 生成に適用されます。生成済み音声の調整は Take 一覧の「話速加工」、試聴のみの変更は下部ドックの再生速度で行えます。
+              {t('workspace.settings.durationHint')}
             </div>
           </div>
 
           {inspector.editDurationMode === 'speed' && (
             <>
-              <span className="form-label">生成時話速倍率</span>
+              <span className="form-label">{t('workspace.field.genSpeed')}</span>
               <div>
                 <div className="row">
                   <input
@@ -421,7 +442,7 @@ export function InspectorSettingsTab({
 
           {inspector.editDurationMode === 'seconds' && (
             <>
-              <span className="form-label">目標音声長（秒）</span>
+              <span className="form-label">{t('workspace.settings.targetSecondsLabel')}</span>
               <div>
                 <div className="row" style={{ gap: 6 }}>
                   <input
@@ -437,23 +458,22 @@ export function InspectorSettingsTab({
                     }}
                   />
                   <span className="muted" style={{ fontSize: 11 }}>
-                    秒（推奨目安:{' '}
-                    {Math.max(
-                      0.6,
-                      Math.round((inspector.editText.replace(/\s+/g, '').length / 8) * 10) / 10,
-                    ).toFixed(1)}
-                    〜
-                    {Math.max(
-                      1.2,
-                      Math.round((inspector.editText.replace(/\s+/g, '').length / 4) * 10) / 10,
-                    ).toFixed(1)}
-                    秒）
+                    {t('workspace.settings.targetSecondsGuide', {
+                      min: Math.max(
+                        0.6,
+                        Math.round((inspector.editText.replace(/\s+/g, '').length / 8) * 10) / 10,
+                      ).toFixed(1),
+                      max: Math.max(
+                        1.2,
+                        Math.round((inspector.editText.replace(/\s+/g, '').length / 4) * 10) / 10,
+                      ).toFixed(1),
+                    })}
                   </span>
                 </div>
                 {diagnostics?.worker_probe &&
                   diagnostics.worker_probe.has_length_check === false && (
                     <div className="muted" style={{ fontSize: 10.5, marginTop: 3 }}>
-                      ※ 現在のローカル Irodori-TTS には自動音声長検証（length_check）が未収録のため、生成後に実測秒数と聴感でご確認ください。
+                      {t('workspace.settings.noLengthCheckNote')}
                     </div>
                   )}
               </div>

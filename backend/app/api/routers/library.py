@@ -15,6 +15,7 @@ from app.api.schemas import (
     PromoteReferenceAssetRequest,
     ReuseAudioRequest,
 )
+from app.core.i18n import bi
 from app.services.library_service import (
     apply_audio_reuse,
     clear_audio_reuse,
@@ -138,10 +139,16 @@ def get_reused_audio_file(request: Request, link_id: str):
     ctx = studio_ctx(request)
     link = get_reuse_link(ctx.repo, link_id)
     if not link:
-        raise HTTPException(status_code=404, detail="再利用音声リンクが見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("再利用音声リンクが見つかりません。", "Reused audio link not found."),
+        )
     p = Path(link["file_path"])
     if not p.is_file():
-        raise HTTPException(status_code=404, detail="再利用元の音声ファイルがディスク上に存在しません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("再利用元の音声ファイルがディスク上に存在しません。", "Reused source audio file does not exist on disk."),
+        )
     return FileResponse(str(p), media_type="audio/wav", filename=p.name)
 
 
@@ -154,7 +161,10 @@ def get_reused_audio_waveform(
     ctx = studio_ctx(request)
     link = get_reuse_link(ctx.repo, link_id)
     if not link:
-        raise HTTPException(status_code=404, detail="再利用音声リンクが見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("再利用音声リンクが見つかりません。", "Reused audio link not found."),
+        )
     return compute_waveform_response(ctx, Path(link["file_path"]), points=points)
 
 
@@ -259,10 +269,13 @@ def promote_reference_asset_route(
 def get_audio_asset_file(request: Request, asset_id: str):
     asset = get_audio_asset(studio_ctx(request).repo, asset_id)
     if not asset:
-        raise HTTPException(status_code=404, detail="音声素材が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("音声素材が見つかりません。", "Audio asset not found."))
     p = Path(asset["file_path"])
     if not p.is_file():
-        raise HTTPException(status_code=404, detail="音声素材ファイルがディスク上に存在しません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("音声素材ファイルがディスク上に存在しません。", "Audio asset file does not exist on disk."),
+        )
     return FileResponse(str(p), filename=p.name)
 
 
@@ -275,7 +288,7 @@ def get_audio_asset_waveform(
     ctx = studio_ctx(request)
     asset = get_audio_asset(ctx.repo, asset_id)
     if not asset:
-        raise HTTPException(status_code=404, detail="音声素材が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("音声素材が見つかりません。", "Audio asset not found."))
     return compute_waveform_response(ctx, Path(asset["file_path"]), points=points)
 
 
@@ -290,12 +303,12 @@ def update_audio_asset_route(
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     if not updated:
-        raise HTTPException(status_code=404, detail="音声素材が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("音声素材が見つかりません。", "Audio asset not found."))
     return updated
 
 
 @router.delete("/audio-assets/{asset_id}")
 def delete_audio_asset_route(request: Request, asset_id: str) -> dict[str, Any]:
     if not delete_audio_asset(studio_ctx(request).repo, asset_id):
-        raise HTTPException(status_code=404, detail="音声素材が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("音声素材が見つかりません。", "Audio asset not found."))
     return {"deleted": True}

@@ -20,6 +20,7 @@ from app.api.schemas import (
     ReadingOverrideCreate,
     StalenessScanRequest,
 )
+from app.core.i18n import bi
 from app.services.staleness_service import acknowledge_staleness_flags, scan_staleness
 
 router = APIRouter()
@@ -98,7 +99,7 @@ def update_dialogue(request: Request, dialogue_id: str, body: DialogueUpdate) ->
     patch = body.model_dump(exclude_unset=True)
     updated = repo.update_dialogue(dialogue_id, patch)
     if not updated:
-        raise HTTPException(status_code=404, detail="セリフが見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("セリフが見つかりません。", "Dialogue line not found."))
     if {"text", "tts_text", "common_caption", "common_speed"}.intersection(patch.keys()):
         scan_staleness(
             repo,
@@ -113,7 +114,7 @@ def update_dialogue(request: Request, dialogue_id: str, body: DialogueUpdate) ->
 @router.delete("/dialogues/{dialogue_id}")
 def delete_dialogue(request: Request, dialogue_id: str) -> dict[str, Any]:
     if not studio_ctx(request).repo.delete_dialogue(dialogue_id):
-        raise HTTPException(status_code=404, detail="セリフが見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("セリフが見つかりません。", "Dialogue line not found."))
     return {"deleted": True}
 
 
@@ -145,7 +146,10 @@ def update_dialogue_character(
     patch = body.model_dump(exclude_unset=True)
     updated = repo.update_dialogue_character(dc_id, patch)
     if not updated:
-        raise HTTPException(status_code=404, detail="セリフ×キャラクター割当が見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("セリフ×キャラクター割当が見つかりません。", "Dialogue-character assignment not found."),
+        )
     if _DC_GEN_AFFECTING_FIELDS.intersection(patch.keys()):
         scan_staleness(repo, dialogue_character_ids=[dc_id], sync_flags=True)
         updated = repo.get_dialogue_character(dc_id) or updated
@@ -155,7 +159,10 @@ def update_dialogue_character(
 @router.delete("/dialogue-characters/{dc_id}")
 def delete_dialogue_character(request: Request, dc_id: str) -> dict[str, Any]:
     if not studio_ctx(request).repo.delete_dialogue_character(dc_id):
-        raise HTTPException(status_code=404, detail="セリフ×キャラクター割当が見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("セリフ×キャラクター割当が見つかりません。", "Dialogue-character assignment not found."),
+        )
     return {"deleted": True}
 
 
@@ -163,7 +170,10 @@ def delete_dialogue_character(request: Request, dc_id: str) -> dict[str, Any]:
 def list_dc_reading_overrides(request: Request, dc_id: str) -> list[dict[str, Any]]:
     repo = studio_ctx(request).repo
     if not repo.get_dialogue_character(dc_id):
-        raise HTTPException(status_code=404, detail="セリフ×キャラクター割当が見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("セリフ×キャラクター割当が見つかりません。", "Dialogue-character assignment not found."),
+        )
     return repo.list_reading_overrides_for_dc(dc_id)
 
 
@@ -174,11 +184,17 @@ def create_dc_reading_override(
     repo = studio_ctx(request).repo
     dc = repo.get_dialogue_character(dc_id)
     if not dc:
-        raise HTTPException(status_code=404, detail="セリフ×キャラクター割当が見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("セリフ×キャラクター割当が見つかりません。", "Dialogue-character assignment not found."),
+        )
 
     if body.override_type == "exclude_entry":
         if not body.excluded_entry_id:
-            raise HTTPException(status_code=400, detail="除外する辞書項目 ID を指定してください。")
+            raise HTTPException(
+                status_code=400,
+                detail=bi("除外する辞書項目 ID を指定してください。", "Specify the dictionary entry ID to exclude."),
+            )
         target_type = "dialogue" if body.scope == "dialogue" else "dialogue_character"
         target_id = dc["dialogue_id"] if target_type == "dialogue" else dc_id
         ov = repo.add_exclude_entry_override(
@@ -191,18 +207,24 @@ def create_dc_reading_override(
     surface = body.surface.strip()
     reading = body.reading.strip()
     if not surface or not reading:
-        raise HTTPException(status_code=400, detail="表記と読み上げ用表記を入力してください。")
+        raise HTTPException(
+            status_code=400,
+            detail=bi("表記と読み上げ用表記を入力してください。", "Enter both surface text and reading text."),
+        )
 
     if body.scope in {"global", "dictionary"}:
         dict_id = body.dictionary_id
         if body.scope == "dictionary":
             if not dict_id or not repo.get_dictionary(dict_id):
-                raise HTTPException(status_code=404, detail="登録先の辞書が見つかりません。")
+                raise HTTPException(
+                    status_code=404,
+                    detail=bi("登録先の辞書が見つかりません。", "Target dictionary not found."),
+                )
         elif not dict_id:
             dicts = repo.list_dictionaries()
             global_dict = next((d for d in dicts if d["scope"] == "global"), dicts[0] if dicts else None)
             if not global_dict:
-                global_dict = repo.create_dictionary({"name": "共通辞書", "scope": "global"})
+                global_dict = repo.create_dictionary({"name": bi("共通辞書", "Global Dictionary"), "scope": "global"})
             dict_id = global_dict["id"]
         entry = repo.create_dictionary_entry(
             dict_id,
@@ -210,7 +232,7 @@ def create_dc_reading_override(
                 "surface": surface,
                 "reading": reading,
                 "match_type": body.match_type,
-                "notes": "試聴画面からクイック登録",
+                "notes": bi("試聴画面からクイック登録", "Quick-added from audition view"),
             },
         )
         return {
@@ -235,7 +257,10 @@ def create_dc_reading_override(
 @router.delete("/reading-overrides/{override_id}")
 def delete_reading_override(request: Request, override_id: str) -> dict[str, Any]:
     if not studio_ctx(request).repo.delete_reading_override(override_id):
-        raise HTTPException(status_code=404, detail="個別読み方指定が見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("個別読み方指定が見つかりません。", "Reading override not found."),
+        )
     return {"deleted": True}
 
 

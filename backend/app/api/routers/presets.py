@@ -15,6 +15,7 @@ from app.api.schemas import (
     PresetUpdate,
     PreviewSynthesisRequest,
 )
+from app.core.i18n import bi
 from app.services.staleness_service import scan_staleness
 
 router = APIRouter()
@@ -59,14 +60,14 @@ def reorder_characters(request: Request, body: CharacterReorderRequest) -> list[
 def update_character(request: Request, character_id: str, body: CharacterUpdate) -> dict[str, Any]:
     updated = studio_ctx(request).repo.update_character(character_id, body.model_dump(exclude_unset=True))
     if not updated:
-        raise HTTPException(status_code=404, detail="キャラクターが見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("キャラクターが見つかりません。", "Character not found."))
     return updated
 
 
 @router.post("/characters/{character_id}/presets", status_code=201)
 def create_preset(request: Request, character_id: str, body: PresetCreate) -> dict[str, Any]:
     if not studio_ctx(request).repo.get_character(character_id):
-        raise HTTPException(status_code=404, detail="キャラクターが見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("キャラクターが見つかりません。", "Character not found."))
     return studio_ctx(request).repo.create_preset(character_id, body.model_dump())
 
 
@@ -76,7 +77,7 @@ def update_preset(request: Request, preset_id: str, body: PresetUpdate) -> dict[
     patch = body.model_dump(exclude_unset=True)
     updated = repo.update_preset(preset_id, patch)
     if not updated:
-        raise HTTPException(status_code=404, detail="プリセットが見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("プリセットが見つかりません。", "Preset not found."))
     if _PRESET_GEN_AFFECTING_FIELDS.intersection(patch.keys()):
         scan_staleness(repo, preset_id=preset_id, sync_flags=True)
     return updated
@@ -86,14 +87,14 @@ def update_preset(request: Request, preset_id: str, body: PresetUpdate) -> dict[
 def duplicate_preset(request: Request, preset_id: str) -> dict[str, Any]:
     dup = studio_ctx(request).repo.duplicate_preset(preset_id)
     if not dup:
-        raise HTTPException(status_code=404, detail="プリセットが見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("プリセットが見つかりません。", "Preset not found."))
     return dup
 
 
 @router.delete("/presets/{preset_id}")
 def delete_preset(request: Request, preset_id: str) -> dict[str, Any]:
     if not studio_ctx(request).repo.delete_preset(preset_id):
-        raise HTTPException(status_code=404, detail="プリセットが見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("プリセットが見つかりません。", "Preset not found."))
     return {"deleted": True}
 
 
@@ -101,7 +102,7 @@ def delete_preset(request: Request, preset_id: str) -> dict[str, Any]:
 def export_preset(request: Request, preset_id: str) -> dict[str, Any]:
     exported = studio_ctx(request).repo.export_preset(preset_id)
     if not exported:
-        raise HTTPException(status_code=404, detail="プリセットが見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("プリセットが見つかりません。", "Preset not found."))
     return exported
 
 
@@ -109,7 +110,7 @@ def export_preset(request: Request, preset_id: str) -> dict[str, Any]:
 def export_character_presets(request: Request, character_id: str) -> dict[str, Any]:
     exported = studio_ctx(request).repo.export_character_presets(character_id)
     if not exported:
-        raise HTTPException(status_code=404, detail="キャラクターが見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("キャラクターが見つかりません。", "Character not found."))
     return exported
 
 

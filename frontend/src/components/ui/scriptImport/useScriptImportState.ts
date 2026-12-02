@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { api } from '../../../api/client';
+import { useI18n } from '../../../i18n';
 import type {
   Character,
   ColumnMappingRule,
@@ -40,6 +41,7 @@ export function useScriptImportState({
   onImported,
   onNotify,
 }: UseScriptImportStateArgs) {
+  const { t } = useI18n();
   const [step, setStep] = useState<WizardStep>(1);
   const [sourceTab, setSourceTab] = useState<SourceTab>('csv');
 
@@ -227,7 +229,7 @@ export function useScriptImportState({
       setCsvFileName(file.name);
       setCsvBase64(b64);
     } catch (err) {
-      onNotify(`ファイルの読み込みに失敗しました: ${String(err)}`, true);
+      onNotify(t('modal.scriptImport.state.fileReadError', { error: String(err) }), true);
     }
   };
 
@@ -247,7 +249,7 @@ export function useScriptImportState({
   const handleInspectSheet = async (urlOverride?: string) => {
     const target = (urlOverride ?? sheetsUrl).trim();
     if (!target) {
-      onNotify('Google スプレッドシートの URL または ID を入力してください。', true);
+      onNotify(t('modal.scriptImport.state.enterSheetsUrl'), true);
       return;
     }
     setInspectingSheet(true);
@@ -255,7 +257,12 @@ export function useScriptImportState({
       const res = await api.inspectGoogleSheet(target);
       setSheetsInspect(res);
       setSelectedSheetName(res.default_sheet_name ?? res.sheets[0]?.title ?? '');
-      onNotify(`「${res.title}」のシート一覧（${res.sheets.length}件）を取得しました。`);
+      onNotify(
+        t('modal.scriptImport.state.sheetsInspectedNotify', {
+          title: res.title,
+          count: res.sheets.length,
+        }),
+      );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -279,7 +286,7 @@ export function useScriptImportState({
     if (!projectId) return;
     if (sourceTab === 'csv') {
       if (!csvBase64) {
-        onNotify('CSV / TSV ファイルを選択してください。', true);
+        onNotify(t('modal.scriptImport.state.selectCsvFile'), true);
         return;
       }
       await loadInitialPreviewForSource({
@@ -292,7 +299,7 @@ export function useScriptImportState({
 
     if (sourceTab === 'tsv') {
       if (!tsvText.trim()) {
-        onNotify('貼り付け欄に TSV / CSV データを入力してください。', true);
+        onNotify(t('modal.scriptImport.state.enterTsvData'), true);
         return;
       }
       await loadInitialPreviewForSource({
@@ -306,7 +313,7 @@ export function useScriptImportState({
     // Google Sheets
     const targetUrl = sheetsUrl.trim();
     if (!targetUrl) {
-      onNotify('Google スプレッドシートの URL または ID を入力してください。', true);
+      onNotify(t('modal.scriptImport.state.enterSheetsUrl'), true);
       return;
     }
     setFetchingSheet(true);
@@ -453,7 +460,7 @@ export function useScriptImportState({
   const handleSavePreset = async () => {
     const name = newPresetName.trim();
     if (!name || !columnMappings) {
-      onNotify('保存するプリセット名を入力してください。', true);
+      onNotify(t('modal.scriptImport.state.enterPresetName'), true);
       return;
     }
     setSavingPreset(true);
@@ -469,7 +476,7 @@ export function useScriptImportState({
       setPresets((prev) => [...prev, created]);
       setSelectedPresetId(created.id);
       setNewPresetName('');
-      onNotify(`列マッピングプリセット「${created.name}」を保存しました。`);
+      onNotify(t('modal.scriptImport.state.presetSavedNotify', { name: created.name }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -482,7 +489,7 @@ export function useScriptImportState({
       await api.deleteImportMapping(pid);
       setPresets((prev) => prev.filter((p) => p.id !== pid));
       if (selectedPresetId === pid) setSelectedPresetId('');
-      onNotify('マッピングプリセットを削除しました。');
+      onNotify(t('modal.scriptImport.state.presetDeletedNotify'));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
@@ -503,14 +510,19 @@ export function useScriptImportState({
       'import-mapping',
     );
     try {
-      const res = await api.saveJsonDialog('mappings', filename, payload, '列マッピング JSON を保存');
+      const res = await api.saveJsonDialog(
+        'mappings',
+        filename,
+        payload,
+        t('modal.scriptImport.state.saveMappingDialogTitle'),
+      );
       if (res.cancelled) return;
       onNotify(
-        `列マッピングを保存しました（${res.saved_path}）。`,
+        t('modal.scriptImport.state.mappingSavedNotify', { path: res.saved_path ?? '' }),
         false,
         res.saved_path
           ? {
-              label: 'フォルダを開く',
+              label: t('common.openFolder'),
               onClick: () => {
                 void api.openFolder(res.saved_path!).catch((err) => {
                   onNotify(err instanceof Error ? err.message : String(err), true);
@@ -521,7 +533,7 @@ export function useScriptImportState({
       );
     } catch {
       downloadJsonFile(payload, filename);
-      onNotify(`列マッピングをエクスポートしました（${filename}）。`);
+      onNotify(t('modal.scriptImport.state.mappingExportedNotify', { filename }));
     }
   };
 
@@ -530,7 +542,7 @@ export function useScriptImportState({
       parsed.export_type !== 'irodori_import_mapping' ||
       !Array.isArray(parsed.column_mappings)
     ) {
-      onNotify('Irodori 列マッピング JSON ファイルではありません。', true);
+      onNotify(t('modal.scriptImport.state.invalidMappingJson'), true);
       return;
     }
     const nextFmt: 'wide' | 'long' = parsed.format_type === 'long' ? 'long' : 'wide';
@@ -549,12 +561,15 @@ export function useScriptImportState({
         columnMappings: nextCols,
       });
     }
-    onNotify('列マッピング JSON を読み込みました。');
+    onNotify(t('modal.scriptImport.state.mappingLoadedNotify'));
   };
 
   const handleImportMappingJson = async () => {
     try {
-      const res = await api.openJsonDialog('mappings', '列マッピング JSON を選択');
+      const res = await api.openJsonDialog(
+        'mappings',
+        t('modal.scriptImport.state.openMappingDialogTitle'),
+      );
       if (res.cancelled || !res.payload) return;
       await applyImportedMappingJson(res.payload);
     } catch {
@@ -594,10 +609,18 @@ export function useScriptImportState({
       await onImported();
       const staleNote =
         res.staleness_summary && res.staleness_summary.stale_count > 0
-          ? ` / 差分検出 ${res.staleness_summary.stale_count} 件`
+          ? t('modal.scriptImport.state.commitStaleNote', {
+              count: res.staleness_summary.stale_count,
+            })
           : '';
       onNotify(
-        `台本インポート完了: 新規 ${res.created_dialogues} 件 / 更新 ${res.updated_dialogues} 件 / スキップ ${res.skipped_dialogues} 件（割当 ${res.upserted_assignments} 件${staleNote}・自動生成なし）`,
+        t('modal.scriptImport.state.commitDoneNotify', {
+          created: res.created_dialogues,
+          updated: res.updated_dialogues,
+          skipped: res.skipped_dialogues,
+          assignments: res.upserted_assignments,
+          staleNote,
+        }),
       );
       onClose();
     } catch (err) {
@@ -615,11 +638,14 @@ export function useScriptImportState({
     }
     for (const m of columnMappings ?? []) {
       if (m.character_slug && !map.has(m.character_slug)) {
-        map.set(m.character_slug, `${m.character_slug} (未登録)`);
+        map.set(
+          m.character_slug,
+          t('modal.scriptImport.state.unregisteredSlug', { slug: m.character_slug }),
+        );
       }
     }
     return Array.from(map.entries());
-  }, [characters, columnMappings]);
+  }, [characters, columnMappings, t]);
 
   const hasWideCharColumns = useMemo(
     () => (columnMappings ?? []).some((m) => m.target === 'character_field'),

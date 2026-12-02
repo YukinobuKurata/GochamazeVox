@@ -2,6 +2,20 @@
 
 All notable public releases of **GochamazeVox** will be documented in this file.
 
+## [0.6.0] - 2026-12-02
+
+### Added: Bilingual Web UI (English / Japanese) & `Accept-Language` Backend Support
+
+- **English / Japanese Web UI Switching (`JA / EN`)**:
+  - Added a lightweight, zero-dependency, type-safe i18n architecture (`frontend/src/i18n/`) with full English and Japanese coverage across all 6 main tabs (Dialogues, Library, Presets, Dictionary, Queue, Settings), modals, tooltips, toast notifications, onboarding, official 45 style emojis (searchable in both English and Japanese), filename placeholders, and error boundaries.
+  - Automatically detects your browser language (`navigator.language`) on first launch, persists manual overrides in `localStorage` with automatic cross-tab synchronization, and updates `<html lang>` dynamically.
+  - Added a quick **`JA / EN`** toggle button in the top bar next to the theme toggle, plus a 3-state selector (**Browser Auto / 日本語 / English**) in **Settings → Appearance & Language**.
+- **Backend `Accept-Language` Localization**:
+  - Frontend API requests automatically send `Accept-Language`, enabling bilingual validation warnings, LoRA / Speaker Inversion compatibility errors, staleness diff details, diagnostics notes, and API error messages from the backend while keeping full backward compatibility (`ja` default when no header is sent) and unchanged OpenAPI contracts.
+- **Tests & Documentation**:
+  - Added automated frontend & backend i18n tests (key parity, placeholder consistency, browser language auto-detection, live toggling, cross-tab sync, and `Accept-Language` API verification).
+  - Updated English and Japanese documentation (`README`, `GETTING_STARTED`, `USER_GUIDE`, `ARCHITECTURE`, `API`, `MAINTENANCE`) for `v0.6.0`.
+
 ## [0.5.1] - 2026-12-02
 
 ### Initial Public Release (MIT License)

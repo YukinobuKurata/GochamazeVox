@@ -60,13 +60,14 @@ git clone https://github.com/YukinobuKurata/GochamazeVox.git
 2. A black window will appear — **please leave this window open while using GochamazeVox** (it is the local engine running on your PC).
 3. After a few seconds, your web browser will automatically open `http://127.0.0.1:8765`.
    - Everything runs locally on your PC; your scripts and voices are not sent to external servers.
+   - **Switching UI Language**: GochamazeVox automatically matches your browser language on first launch (English or Japanese). You can switch anytime by clicking **`JA / EN`** in the top-right corner (or in **Settings → Appearance & Language**).
 
 ---
 
 ## Step 4: Connect Your Existing Irodori-TTS Folder (First Time Only)
 
-1. Click the **Settings & Diagnostics** tab (`設定・診断`) at the top of the screen.
-2. Check the **Irodori-TTS Folder** (`Irodori-TTS フォルダ`) and **Python Path** (`Python パス`) fields.
+1. Click the **Settings** tab at the top of the screen.
+2. Check the **Irodori-TTS Folder** and **Python Path** fields.
    - If they are already filled in automatically, you are good to go!
    - If they are empty, select your existing `Irodori-TTS` folder and its `.venv\Scripts\python.exe` file, then click **Save**.
 3. Click the **Diagnostics** button to confirm your GPU, Irodori-TTS, and FFmpeg show green checkmarks.
@@ -75,8 +76,8 @@ git clone https://github.com/YukinobuKurata/GochamazeVox.git
 
 ## Step 5: Register Your First Character
 
-1. Open the **Presets** tab (`プリセット`).
-2. Click **`+ Add`** (`+ 追加`) in the left sidebar.
+1. Open the **Presets** tab.
+2. Click **`+ Add`** in the left sidebar.
 3. Enter:
    - **Character ID**: Short English letters/numbers (e.g., `speaker_a` — used in exported filenames)
    - **Display Name**: Any name you like (e.g., `Character A`)
@@ -90,32 +91,32 @@ git clone https://github.com/YukinobuKurata/GochamazeVox.git
 
 ## Step 6: Create a Project & Add Dialogue Lines
 
-1. Open the **Dialogues & Generation** tab (`セリフ・音声生成`).
-2. Click **`+ New Project`** (`+ 新規プロジェクト`) and give it a name (e.g., `Episode 01`).
+1. Open the **Dialogues** tab.
+2. Click the **`+`** button next to the project selector in the top bar and give your project a name (e.g., `Episode 01`).
 3. Add dialogue lines using any of these easy ways:
    - **Quick Add Bar** at the bottom: Type a line and press `Enter`.
-   - **Bulk Paste** (`一括貼付`): Paste multiple lines at once (you can write `speaker_a: Hello!` to auto-assign characters).
-   - **Import Script** (`台本インポート`): Import a CSV file, paste from Excel/Sheets, or connect Google Sheets.
+   - **Bulk Paste**: Paste multiple lines at once (you can write `speaker_a: Hello!` to auto-assign characters).
+   - **Import Script**: Import a CSV file, paste from Excel/Sheets, or connect Google Sheets.
 
 ---
 
 ## Step 7: Generate, Listen, Compare & Pick Your Favorite
 
-1. Check the lines you want to generate (or click **Generate All Ungenerated** / `未生成を一括生成`).
+1. Check the lines you want to generate (or click **Generate All Ungenerated**).
 2. GochamazeVox generates voices one by one in the background while keeping the model loaded in GPU memory.
 3. Click any generated line to play it from the bottom audio bar:
    - Press **`Space`** to play/pause.
-   - If you want another take, click **Retake** (`リテイク`, or press `R`). Previous takes are **never overwritten**.
-   - If a word is mispronounced, click **Fix Reading & Retake** (`読み修正`) to register the reading in your dictionary without changing your subtitle text.
-   - When you like a take, click **Adopt** (`採用`, or press `A`).
+   - If you want another take, click **Retake** (or press `R`). Previous takes are **never overwritten**.
+   - If a word is mispronounced, click **Fix Reading** to register the reading in your dictionary without changing your subtitle text.
+   - When you like a take, click **Adopt** (or press `A`).
 
 ---
 
 ## Step 8: Export Your Adopted Voices
 
-1. Click **Batch Export Audio** (`音声一括書き出し`) on the toolbar.
+1. Click **Batch Export Audio** on the toolbar.
 2. Choose whether to export only adopted takes and pick your preferred filename pattern.
-3. Click **Export**, then click **Open Folder** (`フォルダを開く`) in the notification to immediately see your WAV files along with `manifest.csv` and `manifest.json`!
+3. Click **Export**, then click **Open Folder** in the notification to immediately see your WAV files along with `manifest.csv` and `manifest.json`!
 
 ---
 

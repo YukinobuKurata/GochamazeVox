@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n';
 import { ModalDialog } from '../ui/ModalDialog';
 
 interface CategoryRenameModalProps {
@@ -25,15 +26,17 @@ export function CategoryRenameModal({
   onConfirm,
   onClose,
 }: CategoryRenameModalProps) {
+  const { t } = useI18n();
+
   return (
     <ModalDialog
       open={open}
-      title="カテゴリー名を一括変更"
+      title={t('workspace.categoryRename.title')}
       onClose={onClose}
       footer={
         <>
           <button type="button" disabled={renamingCategory} onClick={onClose}>
-            キャンセル
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -41,15 +44,17 @@ export function CategoryRenameModal({
             disabled={renamingCategory || !renameCatOld || renameCatNew.trim() === renameCatOld}
             onClick={() => void onConfirm()}
           >
-            {renamingCategory ? '変更中...' : '一括変更を実行'}
+            {renamingCategory
+              ? t('workspace.categoryRename.submitting')
+              : t('workspace.categoryRename.submit')}
           </button>
         </>
       }
     >
       <div className="form-grid" style={{ gap: 10 }}>
-        <span className="form-label">変更元カテゴリー</span>
+        <span className="form-label">{t('workspace.categoryRename.sourceLabel')}</span>
         <select
-          aria-label="変更元カテゴリー"
+          aria-label={t('workspace.categoryRename.sourceLabel')}
           value={renameCatOld}
           onChange={(e) => {
             const nextOld = e.target.value;
@@ -59,18 +64,21 @@ export function CategoryRenameModal({
         >
           {availableCategories.map((cat) => (
             <option key={cat} value={cat}>
-              {cat} ({categoryCounts.get(cat) ?? 0}件)
+              {t('workspace.categoryRename.optionWithCount', {
+                category: cat,
+                count: categoryCounts.get(cat) ?? 0,
+              })}
             </option>
           ))}
         </select>
 
-        <span className="form-label">変更後のカテゴリー名</span>
+        <span className="form-label">{t('workspace.categoryRename.targetLabel')}</span>
         <div>
           <input
             type="text"
-            aria-label="変更後のカテゴリー名"
+            aria-label={t('workspace.categoryRename.targetLabel')}
             list="rename-category-suggestions"
-            placeholder="新しいカテゴリー名（空欄で解除）"
+            placeholder={t('workspace.categoryRename.targetPlaceholder')}
             value={renameCatNew}
             onChange={(e) => onChangeRenameCatNew(e.target.value)}
             onKeyDown={(e) => {
@@ -92,20 +100,21 @@ export function CategoryRenameModal({
 
       <div className="muted" style={{ fontSize: 12, marginTop: 12, lineHeight: 1.6 }}>
         <div>
-          「<strong>{renameCatOld}</strong>」が設定された{' '}
-          <strong>{categoryCounts.get(renameCatOld) ?? 0} 件</strong> のセリフを更新します。
-          （生成済み音声 Take には影響しません）
+          {t('workspace.categoryRename.summary', {
+            category: renameCatOld,
+            count: categoryCounts.get(renameCatOld) ?? 0,
+          })}
         </div>
         {renameCatNew.trim() === '' && (
           <div style={{ color: 'var(--warn)', marginTop: 4 }}>
-            ※ 空欄にすると、該当セリフのカテゴリー設定が解除されます。
+            {t('workspace.categoryRename.clearWarning')}
           </div>
         )}
         {renameCatNew.trim() !== '' &&
           renameCatNew.trim() !== renameCatOld &&
           availableCategories.includes(renameCatNew.trim()) && (
             <div style={{ color: 'var(--accent)', marginTop: 4 }}>
-              ※ 既存のカテゴリー「<strong>{renameCatNew.trim()}</strong>」に統合されます。
+              {t('workspace.categoryRename.mergeNotice', { category: renameCatNew.trim() })}
             </div>
           )}
       </div>

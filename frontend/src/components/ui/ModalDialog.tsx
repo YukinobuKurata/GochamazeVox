@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useI18n } from '../../i18n';
 
 interface ModalDialogProps {
   open: boolean;
@@ -24,6 +25,7 @@ export function ModalDialog({
   maxWidth,
   maxHeight,
 }: ModalDialogProps) {
+  const { t } = useI18n();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const titleId = useId();
 
@@ -97,7 +99,7 @@ export function ModalDialog({
         <button
           type="button"
           className="ghost icon-btn"
-          aria-label="閉じる"
+          aria-label={t('common.closeModal')}
           onClick={() => dialogRef.current?.close()}
         >
           <X size={15} />

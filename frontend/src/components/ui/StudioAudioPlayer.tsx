@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { WaveformScrubber } from './WaveformScrubber';
 
 interface StudioAudioPlayerProps {
@@ -32,6 +33,7 @@ export function StudioAudioPlayer({
   playbackRate: controlledRate,
   onPlaybackRateChange,
 }: StudioAudioPlayerProps) {
+  const { t } = useI18n();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -124,7 +126,7 @@ export function StudioAudioPlayer({
         <button
           type="button"
           className="primary icon-btn"
-          aria-label={playing ? '一時停止' : '再生'}
+          aria-label={playing ? t('audio.pause') : t('audio.play')}
           onClick={togglePlay}
         >
           {playing ? <Pause size={13} /> : <Play size={13} />}
@@ -132,8 +134,8 @@ export function StudioAudioPlayer({
         <button
           type="button"
           className="ghost icon-btn"
-          aria-label="先頭から再生"
-          title="先頭から再生"
+          aria-label={t('player.restart')}
+          title={t('player.restart')}
           onClick={restart}
         >
           <RotateCcw size={12} />
@@ -154,7 +156,7 @@ export function StudioAudioPlayer({
           <input
             type="range"
             className="studio-range"
-            aria-label="再生位置"
+            aria-label={t('player.seekPosition')}
             aria-valuetext={`${formatTime(currentTime)} / ${formatTime(duration)}`}
             min={0}
             max={duration || 1}
@@ -178,7 +180,7 @@ export function StudioAudioPlayer({
         <button
           type="button"
           className="ghost icon-btn"
-          aria-label={muted ? 'ミュート解除' : 'ミュート'}
+          aria-label={muted ? t('player.unmute') : t('player.mute')}
           onClick={() => setMuted((m) => !m)}
         >
           {muted || volume === 0 ? <VolumeX size={13} /> : <Volume2 size={13} />}
@@ -186,7 +188,7 @@ export function StudioAudioPlayer({
         <input
           type="range"
           className="studio-range"
-          aria-label="音量"
+          aria-label={t('player.volume')}
           min={0}
           max={1}
           step={0.05}
@@ -202,7 +204,7 @@ export function StudioAudioPlayer({
 
       {showPlaybackRate && (
         <div className="studio-player-speed">
-          <span className="muted">試聴速度（非破壊・元ファイル不変）</span>
+          <span className="muted">{t('player.speedNote')}</span>
           <div className="speed-pills">
             {SPEED_OPTIONS.map((sp) => (
               <button

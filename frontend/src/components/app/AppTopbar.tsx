@@ -15,8 +15,10 @@ import {
   Upload,
   Users,
 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import type { DiagnosticsResponse, Project, QueueSummary } from '../../types/api';
 import type { ResolvedTheme, ThemePreference } from '../../utils/theme';
+import { QuickLanguageToggle } from '../ui/LanguageToggle';
 import { QuickThemeToggle } from '../ui/ThemeToggle';
 
 export type TabKey = 'workspace' | 'library' | 'presets' | 'dictionary' | 'queue' | 'settings';
@@ -72,6 +74,7 @@ export function AppTopbar({
   onOpenImportProject,
   onOpenDeleteProject,
 }: AppTopbarProps) {
+  const { t } = useI18n();
   const vram = queueSummary?.engine?.vram;
 
   return (
@@ -90,7 +93,7 @@ export function AppTopbar({
         {/* Integrated Project Switcher + Rename / Export / Import in Topbar */}
         <div className="topbar-project">
           <select
-            aria-label="プロジェクト切替"
+            aria-label={t('topbar.projectSwitcherAria')}
             value={selectedProjectId ?? ''}
             onChange={(e) => {
               onSelectProject(e.target.value);
@@ -98,7 +101,7 @@ export function AppTopbar({
             }}
           >
             {projects.length === 0 ? (
-              <option value="">プロジェクトなし</option>
+              <option value="">{t('topbar.noProjects')}</option>
             ) : (
               projects.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -110,8 +113,8 @@ export function AppTopbar({
           <button
             type="button"
             className="small icon-btn"
-            title="新規プロジェクト作成"
-            aria-label="新規プロジェクト作成"
+            title={t('topbar.newProject')}
+            aria-label={t('topbar.newProject')}
             onClick={onOpenNewProject}
           >
             <Plus size={13} />
@@ -120,8 +123,8 @@ export function AppTopbar({
             type="button"
             className="small icon-btn"
             disabled={!selectedProject}
-            title="プロジェクト名・情報を変更"
-            aria-label="プロジェクト名・情報を変更"
+            title={t('topbar.editProject')}
+            aria-label={t('topbar.editProject')}
             onClick={onOpenEditProject}
           >
             <Pencil size={12} />
@@ -130,8 +133,8 @@ export function AppTopbar({
             type="button"
             className="small icon-btn"
             disabled={!selectedProject}
-            title="このプロジェクトを複製（セリフ・設定を引き継いで新規作成）"
-            aria-label="プロジェクトを複製"
+            title={t('topbar.duplicateProjectTitle')}
+            aria-label={t('topbar.duplicateProjectAria')}
             onClick={onOpenDuplicateProject}
           >
             <Copy size={12} />
@@ -140,8 +143,8 @@ export function AppTopbar({
             type="button"
             className="small icon-btn"
             disabled={!selectedProject}
-            title="このプロジェクトの音声出力フォルダをエクスプローラーで開く"
-            aria-label="プロジェクトの音声出力フォルダを開く"
+            title={t('topbar.openOutputFolderTitle')}
+            aria-label={t('topbar.openOutputFolderAria')}
             onClick={onOpenOutputFolder}
           >
             <FolderOpen size={12} />
@@ -150,8 +153,8 @@ export function AppTopbar({
             type="button"
             className="small icon-btn"
             disabled={!selectedProject}
-            title="このプロジェクトを ZIP バックアップ（メタデータ／生成 WAV 選択可）"
-            aria-label="プロジェクトを ZIP バックアップ"
+            title={t('topbar.backupProjectTitle')}
+            aria-label={t('topbar.backupProjectAria')}
             onClick={onOpenBackupProject}
           >
             <Archive size={12} />
@@ -160,8 +163,8 @@ export function AppTopbar({
             type="button"
             className="small icon-btn"
             disabled={!selectedProject}
-            title="このプロジェクトを JSON エクスポート"
-            aria-label="プロジェクトをエクスポート"
+            title={t('topbar.exportProjectTitle')}
+            aria-label={t('topbar.exportProjectAria')}
             onClick={onExportProject}
           >
             <Download size={12} />
@@ -169,8 +172,8 @@ export function AppTopbar({
           <button
             type="button"
             className="small icon-btn"
-            title="JSON ファイルからプロジェクトをインポート"
-            aria-label="プロジェクトをインポート"
+            title={t('topbar.importProjectTitle')}
+            aria-label={t('topbar.importProjectAria')}
             onClick={onOpenImportProject}
           >
             <Upload size={12} />
@@ -179,8 +182,8 @@ export function AppTopbar({
             type="button"
             className="small icon-btn"
             disabled={!selectedProject}
-            title="このプロジェクトを削除（生成済み音声ファイルは保持されます）"
-            aria-label="プロジェクトを削除"
+            title={t('topbar.deleteProjectTitle')}
+            aria-label={t('topbar.deleteProjectAria')}
             onClick={onOpenDeleteProject}
           >
             <Trash2 size={12} />
@@ -188,45 +191,50 @@ export function AppTopbar({
         </div>
       </div>
 
-      <nav className="nav-tabs" aria-label="メインナビゲーション">
+      <nav className="nav-tabs" aria-label={t('topbar.mainNavAria')}>
         <button
           type="button"
           className={`nav-tab ${tab === 'workspace' ? 'active' : ''}`}
           onClick={() => onChangeTab('workspace')}
         >
-          <Mic2 size={13} /> セリフ・音声生成
+          <Mic2 size={13} /> {t('topbar.tab.workspace')}
         </button>
         <button
           type="button"
           className={`nav-tab ${tab === 'library' ? 'active' : ''}`}
           onClick={() => onChangeTab('library')}
         >
-          <Library size={13} /> 素材ライブラリ
+          <Library size={13} /> {t('topbar.tab.library')}
         </button>
         <button
           type="button"
           className={`nav-tab ${tab === 'presets' ? 'active' : ''}`}
           onClick={() => onChangeTab('presets')}
         >
-          <Users size={13} /> プリセット ({characterCount})
+          <Users size={13} /> {t('topbar.tab.presets', { count: characterCount })}
         </button>
         <button
           type="button"
           className={`nav-tab ${tab === 'dictionary' ? 'active' : ''}`}
           onClick={() => onChangeTab('dictionary')}
         >
-          <BookOpen size={13} /> 読み上げ辞書
+          <BookOpen size={13} /> {t('topbar.tab.dictionary')}
         </button>
         <button
           type="button"
           className={`nav-tab ${tab === 'queue' ? 'active' : ''}`}
           onClick={() => onChangeTab('queue')}
         >
-          <ListOrdered size={13} /> キュー
+          <ListOrdered size={13} /> {t('topbar.tab.queue')}
           {activeJobs > 0 && (
             <span
               className="badge badge-running"
-              title={`現在の進捗: ${sessionCurrent} / ${sessionTotal} 件（生成中 ${queueSummary?.running ?? 0}・待機 ${queueSummary?.queued ?? 0}）`}
+              title={t('topbar.queueProgressTitle', {
+                current: sessionCurrent,
+                total: sessionTotal,
+                running: queueSummary?.running ?? 0,
+                queued: queueSummary?.queued ?? 0,
+              })}
             >
               {sessionCurrent}/{sessionTotal}
             </span>
@@ -237,12 +245,12 @@ export function AppTopbar({
           className={`nav-tab ${tab === 'settings' ? 'active' : ''}`}
           onClick={() => onChangeTab('settings')}
         >
-          <Settings size={13} /> 設定・診断
+          <Settings size={13} /> {t('topbar.tab.settings')}
         </button>
       </nav>
 
       <div className="status-strip">
-        <div className="telemetry-pill" title="音声生成エンジン・VRAM状態">
+        <div className="telemetry-pill" title={t('topbar.telemetryTitle')}>
           <span
             className={`status-dot ${queueSummary?.engine?.worker_running ? 'online' : ''}`}
             aria-hidden="true"
@@ -251,7 +259,7 @@ export function AppTopbar({
           <span>
             {queueSummary?.engine?.loaded_model
               ? queueSummary.engine.loaded_model.split('/').pop()
-              : '待機中'}
+              : t('topbar.engineIdle')}
           </span>
           {vram?.cuda_available && vram.allocated_mib != null && (
             <span className="mono muted">
@@ -259,6 +267,7 @@ export function AppTopbar({
             </span>
           )}
         </div>
+        <QuickLanguageToggle />
         <QuickThemeToggle
           preference={themePref}
           resolved={resolvedTheme}

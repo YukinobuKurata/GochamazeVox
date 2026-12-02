@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BookPlus, RefreshCw } from 'lucide-react';
 import { api } from '../../api/client';
+import { useI18n } from '../../i18n';
 import type { DictionaryInfo } from '../../types/api';
 import { extractRubyPairs } from '../../utils/format';
 import { ModalDialog } from './ModalDialog';
@@ -16,13 +17,6 @@ interface QuickDictionaryRetakeModalProps {
   onNotify: (msg: string, isError?: boolean) => void;
 }
 
-const SCOPE_LABELS: Record<string, string> = {
-  global: '共通',
-  domain: '分野別',
-  character: 'キャラ専用',
-  project: 'プロジェクト専用',
-};
-
 export function QuickDictionaryRetakeModal({
   open,
   dcId,
@@ -32,6 +26,7 @@ export function QuickDictionaryRetakeModal({
   onCompleted,
   onNotify,
 }: QuickDictionaryRetakeModalProps) {
+  const { t, td } = useI18n();
   const [surface, setSurface] = useState('');
   const [reading, setReading] = useState('');
   const [scope, setScope] = useState<'global' | 'dictionary' | 'dialogue' | 'dialogue_character'>(
@@ -82,8 +77,8 @@ export function QuickDictionaryRetakeModal({
     const r = reading.trim();
     if (!s || !r) return null;
     if (!dialogueText.includes(s)) return null;
-    return dialogueText.split(s).join(`【${r}】`);
-  }, [dialogueText, surface, reading]);
+    return dialogueText.split(s).join(t('modal.quickDict.convertedToken', { reading: r }));
+  }, [dialogueText, surface, reading, t]);
 
   const submitAllRubyToGlobal = async () => {
     if (!dcId || rubyPairs.length === 0) return;
@@ -100,7 +95,7 @@ export function QuickDictionaryRetakeModal({
       }
       await onCompleted(false);
       onClose();
-      onNotify(`セリフ内のルビ ${rubyPairs.length} 件を辞書へ登録しました。`);
+      onNotify(t('modal.quickDict.allRubyAddedNotify', { count: rubyPairs.length }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -111,11 +106,11 @@ export function QuickDictionaryRetakeModal({
   const submit = async (withRetake: boolean) => {
     if (!dcId) return;
     if (!surface.trim() || !reading.trim()) {
-      onNotify('誤読された表記と、正しい読み（ひらがな・カタカナ）を入力してください。', true);
+      onNotify(t('modal.quickDict.missingFieldsError'), true);
       return;
     }
     if (scope === 'dictionary' && !selectedDictId) {
-      onNotify('登録先の辞書を選択してください。', true);
+      onNotify(t('modal.quickDict.missingDictError'), true);
       return;
     }
     setBusy(true);
@@ -139,8 +134,14 @@ export function QuickDictionaryRetakeModal({
       onClose();
       onNotify(
         withRetake
-          ? `「${surface.trim()} → ${reading.trim()}」を登録し、リテイクをキューに追加しました。`
-          : `「${surface.trim()} → ${reading.trim()}」を登録しました。`,
+          ? t('modal.quickDict.savedWithRetakeNotify', {
+              surface: surface.trim(),
+              reading: reading.trim(),
+            })
+          : t('modal.quickDict.savedOnlyNotify', {
+              surface: surface.trim(),
+              reading: reading.trim(),
+            }),
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -152,16 +153,16 @@ export function QuickDictionaryRetakeModal({
   return (
     <ModalDialog
       open={open}
-      title={`読み修正＆即リテイク（${characterName}）`}
+      title={t('modal.quickDict.title', { character: characterName })}
       onClose={onClose}
       maxWidth={580}
       footer={
         <>
           <button type="button" onClick={onClose} disabled={busy}>
-            キャンセル
+            {t('common.cancel')}
           </button>
           <button type="button" disabled={busy} onClick={() => void submit(false)}>
-            <BookPlus size={13} /> 読みだけ保存
+            <BookPlus size={13} /> {t('modal.quickDict.saveOnlyBtn')}
           </button>
           <button
             type="button"
@@ -169,7 +170,7 @@ export function QuickDictionaryRetakeModal({
             disabled={busy}
             onClick={() => void submit(true)}
           >
-            <RefreshCw size={13} /> 保存してすぐリテイク
+            <RefreshCw size={13} /> {t('modal.quickDict.saveAndRetakeBtn')}
           </button>
         </>
       }
@@ -177,7 +178,7 @@ export function QuickDictionaryRetakeModal({
       <div style={{ display: 'grid', gap: 12 }}>
         <div className="dict-preview-box">
           <div className="form-label" style={{ marginBottom: 4 }}>
-            対象セリフ（字幕本文はそのまま保持されます）
+            {t('modal.quickDict.targetDialogueLabel')}
           </div>
           <div>
             <RubyText text={dialogueText} />
@@ -191,7 +192,7 @@ export function QuickDictionaryRetakeModal({
                 fontSize: 12,
               }}
             >
-              <span className="muted">登録後の変換イメージ：</span>
+              <span className="muted">{t('modal.quickDict.convertedPreviewLabel')}</span>
               <span className="mono" style={{ color: 'var(--accent)', fontWeight: 600 }}>
                 {liveConvertedPreview}
               </span>
@@ -202,9 +203,7 @@ export function QuickDictionaryRetakeModal({
         {rubyPairs.length > 0 && (
           <div className="card-subtle" style={{ padding: '8px 10px' }}>
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-              <span className="form-label">
-                このセリフ内のルビから選択（クリックで表記・読みを入力）
-              </span>
+              <span className="form-label">{t('modal.quickDict.rubySelectLabel')}</span>
               {rubyPairs.length >= 2 && (scope === 'global' || scope === 'dictionary') && (
                 <button
                   type="button"
@@ -212,7 +211,8 @@ export function QuickDictionaryRetakeModal({
                   disabled={busy}
                   onClick={() => void submitAllRubyToGlobal()}
                 >
-                  <BookPlus size={11} /> {rubyPairs.length}件すべて辞書へ登録
+                  <BookPlus size={11} />{' '}
+                  {t('modal.quickDict.addAllRubyBtn', { count: rubyPairs.length })}
                 </button>
               )}
             </div>
@@ -224,7 +224,10 @@ export function QuickDictionaryRetakeModal({
                     key={`${p.surface}-${p.reading}`}
                     type="button"
                     className={`emoji-btn ${active ? 'primary' : ''}`}
-                    title={`表記「${p.surface}」・読み「${p.reading}」を入力欄へセット`}
+                    title={t('modal.quickDict.rubyChipTitle', {
+                      surface: p.surface,
+                      reading: p.reading,
+                    })}
                     onClick={() => {
                       setSurface(p.surface);
                       setReading(p.reading);
@@ -239,19 +242,19 @@ export function QuickDictionaryRetakeModal({
         )}
 
         <div className="form-grid">
-          <span className="form-label">誤読された表記 *</span>
+          <span className="form-label">{t('modal.quickDict.surfaceLabel')}</span>
           <input
             autoFocus
             type="text"
-            placeholder="例：役小角 / 大仏殿 / LoRA"
+            placeholder={t('modal.quickDict.surfacePlaceholder')}
             value={surface}
             onChange={(e) => setSurface(e.target.value)}
           />
 
-          <span className="form-label">正しい読み *</span>
+          <span className="form-label">{t('modal.quickDict.readingLabel')}</span>
           <input
             type="text"
-            placeholder="例：えんのおづぬ / だいぶつでん / ローラ"
+            placeholder={t('modal.quickDict.readingPlaceholder')}
             value={reading}
             onChange={(e) => setReading(e.target.value)}
             onKeyDown={(e) => {
@@ -261,7 +264,7 @@ export function QuickDictionaryRetakeModal({
             }}
           />
 
-          <span className="form-label">反映範囲</span>
+          <span className="form-label">{t('modal.quickDict.scopeLabel')}</span>
           <div style={{ display: 'grid', gap: 6 }}>
             <label className="row" style={{ cursor: 'pointer' }}>
               <input
@@ -271,7 +274,8 @@ export function QuickDictionaryRetakeModal({
                 onChange={() => setScope('global')}
               />
               <span>
-                <strong>共通辞書へ登録</strong>（おすすめ・全プロジェクトに適用）
+                <strong>{t('modal.quickDict.scopeGlobalStrong')}</strong>
+                {t('modal.quickDict.scopeGlobalDesc')}
               </span>
             </label>
             {dictionaries.length > 1 && (
@@ -282,7 +286,7 @@ export function QuickDictionaryRetakeModal({
                   checked={scope === 'dictionary'}
                   onChange={() => setScope('dictionary')}
                 />
-                <span>指定の辞書へ登録（分野別・プロジェクト専用・キャラ専用）</span>
+                <span>{t('modal.quickDict.scopeSpecificDict')}</span>
               </label>
             )}
             <label className="row" style={{ cursor: 'pointer' }}>
@@ -292,7 +296,7 @@ export function QuickDictionaryRetakeModal({
                 checked={scope === 'dialogue'}
                 onChange={() => setScope('dialogue')}
               />
-              <span>このセリフだけ上書き（全キャラクター共通 / Tier 2）</span>
+              <span>{t('modal.quickDict.scopeDialogue')}</span>
             </label>
             <label className="row" style={{ cursor: 'pointer' }}>
               <input
@@ -301,20 +305,23 @@ export function QuickDictionaryRetakeModal({
                 checked={scope === 'dialogue_character'}
                 onChange={() => setScope('dialogue_character')}
               />
-              <span>このセリフの「{characterName}」だけ一時上書き（最優先 / Tier 1）</span>
+              <span>{t('modal.quickDict.scopeDialogueChar', { character: characterName })}</span>
             </label>
           </div>
 
           {scope === 'dictionary' && (
             <>
-              <span className="form-label">登録先辞書</span>
+              <span className="form-label">{t('modal.quickDict.targetDictLabel')}</span>
               <select
                 value={selectedDictId}
                 onChange={(e) => setSelectedDictId(e.target.value)}
               >
                 {dictionaries.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.name}（{SCOPE_LABELS[d.scope] ?? d.scope}）
+                    {t('modal.quickDict.dictOption', {
+                      name: d.name,
+                      scope: td(`modal.quickDict.scope.${d.scope}`, d.scope),
+                    })}
                   </option>
                 ))}
               </select>
@@ -323,16 +330,16 @@ export function QuickDictionaryRetakeModal({
 
           {(scope === 'global' || scope === 'dictionary') && (
             <>
-              <span className="form-label">一致方式</span>
+              <span className="form-label">{t('modal.quickDict.matchTypeLabel')}</span>
               <select
                 value={matchType}
                 onChange={(e) =>
                   setMatchType(e.target.value as 'exact' | 'word_boundary' | 'case_insensitive')
                 }
               >
-                <option value="exact">完全一致（日本語標準）</option>
-                <option value="word_boundary">英単語境界（AI・LoRA等の英単語向け）</option>
-                <option value="case_insensitive">大文字小文字を区別しない</option>
+                <option value="exact">{t('modal.quickDict.matchExact')}</option>
+                <option value="word_boundary">{t('modal.quickDict.matchWordBoundary')}</option>
+                <option value="case_insensitive">{t('modal.quickDict.matchCaseInsensitive')}</option>
               </select>
             </>
           )}

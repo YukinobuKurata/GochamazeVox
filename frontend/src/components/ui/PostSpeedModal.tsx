@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { ChevronDown, ChevronRight, Gauge, RotateCcw, Sliders, Star, Trash2, Wand2 } from 'lucide-react';
 import { api, audioWaveformUrl, takeAudioUrl, variantAudioUrl } from '../../api/client';
+import { useI18n, type I18nContextValue } from '../../i18n';
 import type { AudioProcessOptions, AudioTake, AudioVariant } from '../../types/api';
 import { formatDurationMs } from '../../utils/format';
 import { ModalDialog } from './ModalDialog';
@@ -26,15 +27,20 @@ interface PostSpeedModalProps {
 
 const SPEED_PRESETS = [0.8, 0.9, 0.95, 1.0, 1.05, 1.1, 1.15, 1.2, 1.35];
 
-function describeVariant(v: AudioVariant): string {
+function describeVariant(v: AudioVariant, t: I18nContextValue['t']): string {
   const parts: string[] = [];
   if (v.post_speed != null) parts.push(`${v.post_speed.toFixed(2)}x`);
   const p = v.params ?? {};
   if (typeof p.gain_db === 'number') parts.push(`${p.gain_db >= 0 ? '+' : ''}${p.gain_db}dB`);
   if (typeof p.normalize_lufs === 'number') parts.push(`${p.normalize_lufs}LUFS`);
-  if (p.trim_silence) parts.push('無音トリム');
+  if (p.trim_silence) parts.push(t('modal.postSpeed.descTrimSilence'));
   if ((typeof p.pad_start_ms === 'number' && p.pad_start_ms > 0) || (typeof p.pad_end_ms === 'number' && p.pad_end_ms > 0)) {
-    parts.push(`余白${p.pad_start_ms ?? 0}/${p.pad_end_ms ?? 0}ms`);
+    parts.push(
+      t('modal.postSpeed.descPadding', {
+        start: typeof p.pad_start_ms === 'number' ? p.pad_start_ms : 0,
+        end: typeof p.pad_end_ms === 'number' ? p.pad_end_ms : 0,
+      }),
+    );
   }
   if (typeof p.target_sample_rate === 'number') {
     parts.push(`${Math.round(p.target_sample_rate / 1000)}kHz`);
@@ -59,6 +65,7 @@ export function PostSpeedModal({
   onChanged,
   onNotify,
 }: PostSpeedModalProps) {
+  const { locale, t } = useI18n();
   const [speedInput, setSpeedInput] = useState('1.15');
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [volumeMode, setVolumeMode] = useState<'none' | 'gain' | 'loudnorm'>('none');
@@ -180,9 +187,16 @@ export function PostSpeedModal({
       const res = await api.createProcessedVariant(sourceTake.id, buildProcessBody());
       setActiveCompareVariant(res.variant);
       await onChanged();
-      const warnSuffix = res.warnings.length > 0 ? `（注意: ${res.warnings[0]}）` : '';
+      const warnSuffix =
+        res.warnings.length > 0 ? t('modal.postSpeed.warnSuffix', { warning: res.warnings[0] }) : '';
       onNotify(
-        `非破壊加工音声（${describeVariant(res.variant)}）を作成しました（${formatDurationMs(res.source_duration_ms)} → 実測 ${formatDurationMs(res.variant.duration_ms)}）${res.adopted ? '・採用済' : ''}${warnSuffix}`,
+        t('modal.postSpeed.singleCreatedNotify', {
+          desc: describeVariant(res.variant, t),
+          srcDur: formatDurationMs(res.source_duration_ms, locale),
+          outDur: formatDurationMs(res.variant.duration_ms, locale),
+          adopted: res.adopted ? t('modal.postSpeed.adoptedSuffix') : '',
+          warn: warnSuffix,
+        }),
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -208,7 +222,11 @@ export function PostSpeedModal({
       });
       await onChanged();
       onNotify(
-        `一括音声加工完了: 作成 ${res.created_count}件 / スキップ ${res.skipped_count}件 / 失敗 ${res.failed_count}件`,
+        t('modal.postSpeed.batchDoneNotify', {
+          created: res.created_count,
+          skipped: res.skipped_count,
+          failed: res.failed_count,
+        }),
         res.failed_count > 0,
       );
     } catch (err) {
@@ -224,7 +242,9 @@ export function PostSpeedModal({
     try {
       await api.adoptVariant(dcId, variant.id);
       await onChanged();
-      onNotify(`加工音声（${describeVariant(variant)}）を採用音声に設定しました。`);
+      onNotify(
+        t('modal.postSpeed.adoptedVariantNotify', { desc: describeVariant(variant, t) }),
+      );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -238,7 +258,11 @@ export function PostSpeedModal({
     try {
       await api.adoptTake(dcId, sourceTake.id);
       await onChanged();
-      onNotify(`元の生成音声 Take ${String(sourceTake.take_number).padStart(3, '0')} を採用へ戻しました。`);
+      onNotify(
+        t('modal.postSpeed.revertedNotify', {
+          takeNum: String(sourceTake.take_number).padStart(3, '0'),
+        }),
+      );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -247,7 +271,11 @@ export function PostSpeedModal({
   };
 
   const handleDeleteVariant = async (variant: AudioVariant) => {
-    if (!window.confirm(`派生音声（${describeVariant(variant)}）を削除しますか？\n※ 元の生成 Take は削除されません。`)) {
+    if (
+      !window.confirm(
+        t('modal.postSpeed.deleteVariantConfirm', { desc: describeVariant(variant, t) }),
+      )
+    ) {
       return;
     }
     setBusy(true);
@@ -259,8 +287,8 @@ export function PostSpeedModal({
       await onChanged();
       onNotify(
         res.reverted_to_take_id
-          ? '派生音声を削除し、採用音声を元の Take へ安全に戻しました。'
-          : '派生音声を削除しました（元 Take は保持されています）。',
+          ? t('modal.postSpeed.deletedRevertedNotify')
+          : t('modal.postSpeed.deletedNotify'),
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -271,8 +299,11 @@ export function PostSpeedModal({
 
   const title =
     mode === 'batch'
-      ? `選択中の音声を一括加工（FFmpeg 非破壊 / ${batchDcIds.length}件）`
-      : `音声加工・話速調整（${characterName ?? ''} ・ Take ${String(sourceTake?.take_number ?? 1).padStart(3, '0')}）`;
+      ? t('modal.postSpeed.titleBatch', { count: batchDcIds.length })
+      : t('modal.postSpeed.titleSingle', {
+          character: characterName ?? '',
+          takeNum: String(sourceTake?.take_number ?? 1).padStart(3, '0'),
+        });
 
   return (
     <ModalDialog
@@ -284,7 +315,7 @@ export function PostSpeedModal({
       footer={
         <>
           <button type="button" onClick={onClose} disabled={busy}>
-            閉じる
+            {t('common.close')}
           </button>
           {mode === 'single' ? (
             <button
@@ -293,7 +324,8 @@ export function PostSpeedModal({
               disabled={busy || !ffmpegAvailable || !canRun || !sourceTake}
               onClick={() => void handleRunSingle()}
             >
-              <Wand2 size={13} /> {busy ? '加工中...' : '派生音声を作成'}
+              <Wand2 size={13} />{' '}
+              {busy ? t('modal.postSpeed.processingSingle') : t('modal.postSpeed.createVariantBtn')}
             </button>
           ) : (
             <button
@@ -303,7 +335,9 @@ export function PostSpeedModal({
               onClick={() => void handleRunBatch()}
             >
               <Wand2 size={13} />{' '}
-              {busy ? '一括加工中...' : `${batchDcIds.length}件に一括加工を適用`}
+              {busy
+                ? t('modal.postSpeed.processingBatch')
+                : t('modal.postSpeed.runBatchBtn', { count: batchDcIds.length })}
             </button>
           )}
         </>
@@ -312,24 +346,27 @@ export function PostSpeedModal({
       <div style={{ display: 'grid', gap: 12 }}>
         {!ffmpegAvailable && (
           <div className="callout-danger" role="alert">
-            FFmpeg が見つかりません。PATH に <code>ffmpeg</code> が通っているか「設定・診断」タブで確認してください。
+            {t('modal.postSpeed.ffmpegMissingPrefix')}
+            <code>ffmpeg</code>
+            {t('modal.postSpeed.ffmpegMissingSuffix')}
           </div>
         )}
 
         <div className="card-subtle" style={{ padding: '8px 10px', fontSize: 12 }}>
           <div>
-            <strong>非破壊 FFmpeg 音声加工</strong>：元の生成音声（オリジナル Take）は一切上書きせず、常に元 Take から単一パスで派生音声（AudioVariant）を生成します。
+            <strong>{t('modal.postSpeed.infoStrong')}</strong>
+            {t('modal.postSpeed.infoDesc')}
           </div>
           {mode === 'single' && dialoguePreview && (
             <div className="muted" style={{ marginTop: 4 }}>
-              対象セリフ：{dialoguePreview}
+              {t('modal.postSpeed.targetDialogue', { text: dialoguePreview })}
             </div>
           )}
         </div>
 
         {/* Speed controls */}
         <div className="form-grid">
-          <span className="form-label">加工後の話速倍率</span>
+          <span className="form-label">{t('modal.postSpeed.speedLabel')}</span>
           <div style={{ minWidth: 0 }}>
             <div className="row" style={{ gap: 8 }}>
               <input
@@ -344,7 +381,7 @@ export function PostSpeedModal({
               />
               <input
                 type="number"
-                aria-label="加工後の話速倍率"
+                aria-label={t('modal.postSpeed.speedLabel')}
                 step="0.05"
                 min="0.25"
                 max="4.0"
@@ -356,7 +393,7 @@ export function PostSpeedModal({
               <button
                 type="button"
                 className="small"
-                title="標準速度 1.00x へ戻す（音量・無音・SR のみ加工したい場合）"
+                title={t('modal.postSpeed.resetSpeedTitle')}
                 onClick={() => setSpeedInput('1.00')}
               >
                 <RotateCcw size={11} /> 1.00x
@@ -376,12 +413,12 @@ export function PostSpeedModal({
             </div>
             {!speedActive && !hasExtraOps && (
               <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
-                ※ 話速倍率を変更するか、下の「詳細加工オプション」で音量・無音・サンプリングレートを設定してください。
+                {t('modal.postSpeed.noopHint')}
               </div>
             )}
             {isExtreme && (
               <div className="badge badge-warn" style={{ display: 'inline-block', marginTop: 6 }}>
-                極端な倍率（0.60x未満 / 1.80x超）は音質劣化や不自然な響きが生じる場合があります。
+                {t('modal.postSpeed.extremeWarn')}
               </div>
             )}
           </div>
@@ -396,24 +433,26 @@ export function PostSpeedModal({
             onClick={() => setShowAdvanced((s) => !s)}
           >
             <span className="row" style={{ gap: 6, fontWeight: 600 }}>
-              <Sliders size={13} /> 詳細加工オプション（音量・ラウドネス・無音調整・サンプリングレート）
-              {hasExtraOps && <span className="badge badge-info">設定あり</span>}
+              <Sliders size={13} /> {t('modal.postSpeed.advancedToggle')}
+              {hasExtraOps && (
+                <span className="badge badge-info">{t('modal.postSpeed.advancedActiveBadge')}</span>
+              )}
             </span>
             {showAdvanced ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </button>
 
           {showAdvanced && (
             <div className="form-grid" style={{ marginTop: 10, gap: 8 }}>
-              <span className="form-label">音量 / ラウドネス</span>
+              <span className="form-label">{t('modal.postSpeed.volumeLabel')}</span>
               <div className="row-wrap" style={{ gap: 8 }}>
                 <select
-                  aria-label="音量調整方式"
+                  aria-label={t('modal.postSpeed.volumeModeAria')}
                   value={volumeMode}
                   onChange={(e) => setVolumeMode(e.target.value as 'none' | 'gain' | 'loudnorm')}
                 >
-                  <option value="none">変更なし</option>
-                  <option value="gain">ゲイン指定 (dB)</option>
-                  <option value="loudnorm">ラウドネス正規化 (LUFS)</option>
+                  <option value="none">{t('modal.postSpeed.volumeNone')}</option>
+                  <option value="gain">{t('modal.postSpeed.volumeGain')}</option>
+                  <option value="loudnorm">{t('modal.postSpeed.volumeLoudnorm')}</option>
                 </select>
                 {volumeMode === 'gain' && (
                   <label className="row" style={{ gap: 4, fontSize: 12 }}>
@@ -440,12 +479,12 @@ export function PostSpeedModal({
                       value={lufsInput}
                       onChange={(e) => setLufsInput(e.target.value)}
                     />
-                    <span>LUFS（動画標準: -16〜-14）</span>
+                    <span>{t('modal.postSpeed.lufsHint')}</span>
                   </label>
                 )}
               </div>
 
-              <span className="form-label">無音区間調整</span>
+              <span className="form-label">{t('modal.postSpeed.silenceLabel')}</span>
               <div className="row-wrap" style={{ gap: 10 }}>
                 <label className="row" style={{ gap: 5, fontSize: 12, cursor: 'pointer' }}>
                   <input
@@ -453,11 +492,11 @@ export function PostSpeedModal({
                     checked={trimSilence}
                     onChange={(e) => setTrimSilence(e.target.checked)}
                   />
-                  前後無音トリム
+                  {t('modal.postSpeed.trimSilenceCheck')}
                 </label>
                 {trimSilence && (
                   <label className="row" style={{ gap: 4, fontSize: 12 }}>
-                    <span className="muted">しきい値</span>
+                    <span className="muted">{t('modal.postSpeed.thresholdLabel')}</span>
                     <input
                       type="number"
                       step="1"
@@ -471,7 +510,7 @@ export function PostSpeedModal({
                   </label>
                 )}
                 <label className="row" style={{ gap: 4, fontSize: 12 }}>
-                  <span className="muted">先頭余白</span>
+                  <span className="muted">{t('modal.postSpeed.padStartLabel')}</span>
                   <input
                     type="number"
                     step="50"
@@ -484,7 +523,7 @@ export function PostSpeedModal({
                   <span className="muted">ms</span>
                 </label>
                 <label className="row" style={{ gap: 4, fontSize: 12 }}>
-                  <span className="muted">末尾余白</span>
+                  <span className="muted">{t('modal.postSpeed.padEndLabel')}</span>
                   <input
                     type="number"
                     step="50"
@@ -498,17 +537,17 @@ export function PostSpeedModal({
                 </label>
               </div>
 
-              <span className="form-label">サンプリングレート</span>
+              <span className="form-label">{t('modal.postSpeed.sampleRateLabel')}</span>
               <select
-                aria-label="サンプリングレート変換"
+                aria-label={t('modal.postSpeed.sampleRateAria')}
                 value={targetSampleRate}
                 onChange={(e) => setTargetSampleRate(e.target.value)}
                 style={{ width: 220 }}
               >
-                <option value="">元を維持（既定）</option>
-                <option value="48000">48,000 Hz（動画編集標準）</option>
-                <option value="44100">44,100 Hz（CD 品質）</option>
-                <option value="24000">24,000 Hz（軽量）</option>
+                <option value="">{t('modal.postSpeed.srKeep')}</option>
+                <option value="48000">{t('modal.postSpeed.sr48k')}</option>
+                <option value="44100">{t('modal.postSpeed.sr44k')}</option>
+                <option value="24000">{t('modal.postSpeed.sr24k')}</option>
               </select>
             </div>
           )}
@@ -517,18 +556,24 @@ export function PostSpeedModal({
         <div className="form-grid">
           {mode === 'single' && sourceTake && (
             <>
-              <span className="form-label">音声長の目安</span>
+              <span className="form-label">{t('modal.postSpeed.durationEstimateLabel')}</span>
               <div className="row-wrap" style={{ gap: 10 }}>
                 <span className="badge badge-muted mono">
-                  変更前（元 Take）: {formatDurationMs(sourceTake.duration_ms)}
+                  {t('modal.postSpeed.durationBefore', {
+                    dur: formatDurationMs(sourceTake.duration_ms, locale),
+                  })}
                 </span>
                 <span className="badge badge-info mono">
-                  予想長: {expectedMs != null ? formatDurationMs(expectedMs) : '-'}
+                  {t('modal.postSpeed.durationExpected', {
+                    dur: expectedMs != null ? formatDurationMs(expectedMs, locale) : '-',
+                  })}
                 </span>
                 {activeCompareVariant && (
                   <span className="badge badge-ok mono">
-                    直近実測 ({describeVariant(activeCompareVariant)}):{' '}
-                    {formatDurationMs(activeCompareVariant.duration_ms)}
+                    {t('modal.postSpeed.durationActual', {
+                      desc: describeVariant(activeCompareVariant, t),
+                      dur: formatDurationMs(activeCompareVariant.duration_ms, locale),
+                    })}
                   </span>
                 )}
               </div>
@@ -537,7 +582,7 @@ export function PostSpeedModal({
 
           {mode === 'batch' && (
             <>
-              <span className="form-label">加工元の選択</span>
+              <span className="form-label">{t('modal.postSpeed.batchSourceLabel')}</span>
               <select
                 value={sourceMode}
                 onChange={(e) =>
@@ -545,37 +590,41 @@ export function PostSpeedModal({
                 }
               >
                 <option value="adopted_or_latest">
-                  採用中音声の元 Take 優先（未採用時は最新 Take）
+                  {t('modal.postSpeed.batchSourceAdoptedOrLatest')}
                 </option>
-                <option value="latest_only">常に最新 Take から加工</option>
+                <option value="latest_only">{t('modal.postSpeed.batchSourceLatestOnly')}</option>
               </select>
             </>
           )}
 
-          <span className="form-label">加工メモ（任意）</span>
+          <span className="form-label">{t('modal.postSpeed.notesLabel')}</span>
           <input
             type="text"
-            placeholder="例：テンポ調整・-16LUFS 正規化"
+            placeholder={t('modal.postSpeed.notesPlaceholder')}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
 
-          <span className="form-label">採用設定</span>
+          <span className="form-label">{t('modal.postSpeed.adoptSettingLabel')}</span>
           <label className="row" style={{ cursor: 'pointer' }}>
             <input
               type="checkbox"
               checked={adoptAfter}
               onChange={(e) => setAdoptAfter(e.target.checked)}
             />
-            <span>作成後にこの加工音声をそのまま採用音声（★）にする</span>
+            <span>{t('modal.postSpeed.adoptAfterCheck')}</span>
           </label>
         </div>
 
         {/* Batch Result Summary */}
         {mode === 'batch' && batchResult && (
           <div className="card-subtle" style={{ padding: '8px 10px', fontSize: 12 }}>
-            <strong>一括加工結果：</strong>作成 {batchResult.created_count} 件 / スキップ{' '}
-            {batchResult.skipped_count} 件 / 失敗 {batchResult.failed_count} 件
+            <strong>{t('modal.postSpeed.batchResultStrong')}</strong>
+            {t('modal.postSpeed.batchResultDetail', {
+              created: batchResult.created_count,
+              skipped: batchResult.skipped_count,
+              failed: batchResult.failed_count,
+            })}
           </div>
         )}
 
@@ -592,11 +641,13 @@ export function PostSpeedModal({
               <div className="card" style={{ marginBottom: 0, minWidth: 0 }}>
                 <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
                   <span style={{ fontWeight: 600, fontSize: 12 }}>
-                    加工前：元 Take {String(sourceTake.take_number).padStart(3, '0')}（
-                    {formatDurationMs(sourceTake.duration_ms)}）
+                    {t('modal.postSpeed.beforeCardTitle', {
+                      takeNum: String(sourceTake.take_number).padStart(3, '0'),
+                      dur: formatDurationMs(sourceTake.duration_ms, locale),
+                    })}
                   </span>
                   {adoptedAudioType !== 'variant' && adoptedAudioId === sourceTake.id ? (
-                    <span className="badge badge-adopted">★ 採用中</span>
+                    <span className="badge badge-adopted">{t('modal.postSpeed.adoptedBadge')}</span>
                   ) : (
                     <button
                       type="button"
@@ -604,7 +655,7 @@ export function PostSpeedModal({
                       disabled={busy}
                       onClick={() => void handleRevertToOriginalTake()}
                     >
-                      元 Take へ戻す
+                      {t('modal.postSpeed.revertToTakeBtn')}
                     </button>
                   )}
                 </div>
@@ -619,12 +670,14 @@ export function PostSpeedModal({
                 <div className="card" style={{ marginBottom: 0, minWidth: 0 }}>
                   <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
                     <span style={{ fontWeight: 600, fontSize: 12 }}>
-                      <Gauge size={12} style={{ verticalAlign: -2 }} /> 加工後：
-                      {describeVariant(activeCompareVariant)}（実測{' '}
-                      {formatDurationMs(activeCompareVariant.duration_ms)}）
+                      <Gauge size={12} style={{ verticalAlign: -2 }} />{' '}
+                      {t('modal.postSpeed.afterCardTitle', {
+                        desc: describeVariant(activeCompareVariant, t),
+                        dur: formatDurationMs(activeCompareVariant.duration_ms, locale),
+                      })}
                     </span>
                     {adoptedAudioType === 'variant' && adoptedAudioId === activeCompareVariant.id ? (
-                      <span className="badge badge-adopted">★ 採用中</span>
+                      <span className="badge badge-adopted">{t('modal.postSpeed.adoptedBadge')}</span>
                     ) : (
                       <button
                         type="button"
@@ -632,7 +685,7 @@ export function PostSpeedModal({
                         disabled={busy}
                         onClick={() => void handleAdoptVariant(activeCompareVariant)}
                       >
-                        <Star size={11} /> これを採用
+                        <Star size={11} /> {t('modal.postSpeed.adoptThisBtn')}
                       </button>
                     )}
                   </div>
@@ -652,7 +705,7 @@ export function PostSpeedModal({
             {takeVariants.length > 0 && (
               <div className="card-subtle" style={{ padding: '8px 10px' }}>
                 <div className="form-label" style={{ marginBottom: 6 }}>
-                  この Take の加工履歴（{takeVariants.length}件・クリックで比較試聴）
+                  {t('modal.postSpeed.historyTitle', { count: takeVariants.length })}
                 </div>
                 <div style={{ display: 'grid', gap: 4 }}>
                   {takeVariants.map((v) => {
@@ -676,11 +729,19 @@ export function PostSpeedModal({
                           onClick={() => setActiveCompareVariant(v)}
                         >
                           <span className="mono">
-                            V{String(v.variant_number).padStart(2, '0')} · {describeVariant(v)} ·{' '}
-                            {formatDurationMs(v.duration_ms)}
+                            V{String(v.variant_number).padStart(2, '0')} · {describeVariant(v, t)} ·{' '}
+                            {formatDurationMs(v.duration_ms, locale)}
                           </span>
-                          {v.notes && <span className="muted">（{v.notes}）</span>}
-                          {isVarAdopted && <span className="badge badge-adopted">★ 採用中</span>}
+                          {v.notes && (
+                            <span className="muted">
+                              {t('modal.postSpeed.notesParen', { notes: v.notes })}
+                            </span>
+                          )}
+                          {isVarAdopted && (
+                            <span className="badge badge-adopted">
+                              {t('modal.postSpeed.adoptedBadge')}
+                            </span>
+                          )}
                         </button>
                         <div className="row" style={{ gap: 4 }}>
                           {!isVarAdopted && (
@@ -690,13 +751,13 @@ export function PostSpeedModal({
                               disabled={busy}
                               onClick={() => void handleAdoptVariant(v)}
                             >
-                              <Star size={11} /> 採用
+                              <Star size={11} /> {t('modal.postSpeed.adoptBtn')}
                             </button>
                           )}
                           <button
                             type="button"
                             className="small icon-btn danger"
-                            title="この派生音声のみ削除（元 Take は保持）"
+                            title={t('modal.postSpeed.deleteVariantTitle')}
                             disabled={busy}
                             onClick={() => void handleDeleteVariant(v)}
                           >

@@ -19,6 +19,7 @@ from app.api.schemas import (
     RestoreFullBackupRequest,
     RestoreProjectBackupRequest,
 )
+from app.core.i18n import bi
 from app.core.security import DiskSpaceError, ZipSecurityError
 from app.services.backup_service import (
     create_full_backup,
@@ -102,7 +103,7 @@ def inspect_backup_route(request: Request, body: InspectBackupRequest) -> dict[s
     if body.use_native_dialog and not raw_path:
         res = call_open_native_picker(
             kind="open_zip",
-            title="復元するバックアップ ZIP ファイルを選択",
+            title=bi("復元するバックアップ ZIP ファイルを選択", "Select Backup ZIP File to Restore"),
             initial_dir=str(st.paths.backups_dir),
         )
         picked = list(res.get("paths") or [])
@@ -112,12 +113,21 @@ def inspect_backup_route(request: Request, body: InspectBackupRequest) -> dict[s
         # Authorize picked parent so follow-up restore call is allowed
         authorize_picked_parents(st, [raw_path])
     if not raw_path:
-        raise HTTPException(status_code=400, detail="検証するバックアップ ZIP のパスを指定してください。")
+        raise HTTPException(
+            status_code=400,
+            detail=bi(
+                "検証するバックアップ ZIP のパスを指定してください。",
+                "Specify the backup ZIP path to inspect.",
+            ),
+        )
     target = Path(raw_path).expanduser().resolve()
     if not is_allowed_or_recent_path(st, target, match_target_parent_with_recent_parent=True):
         raise HTTPException(
             status_code=403,
-            detail="許可されたディレクトリ外の ZIP ファイルは検証できません。ファイル選択ダイアログを使用するか user-data/backups 内に配置してください。",
+            detail=bi(
+                "許可されたディレクトリ外の ZIP ファイルは検証できません。ファイル選択ダイアログを使用するか user-data/backups 内に配置してください。",
+                "Cannot inspect ZIP files outside allowed directories. Use the file picker or place the file inside user-data/backups.",
+            ),
         )
     try:
         return {"cancelled": False, **inspect_backup_zip(target)}
@@ -133,16 +143,25 @@ def restore_full_backup_route(request: Request, body: RestoreFullBackupRequest) 
     if not body.confirm:
         raise HTTPException(
             status_code=400,
-            detail="全体復元を実行するには confirm=true を明示指定してください。",
+            detail=bi(
+                "全体復元を実行するには confirm=true を明示指定してください。",
+                "Full restore requires explicit confirm=true.",
+            ),
         )
     target = Path(body.zip_path).expanduser().resolve()
     if not is_allowed_or_recent_path(st, target, match_target_parent_with_recent_parent=True):
-        raise HTTPException(status_code=403, detail="許可されていないディレクトリの ZIP です。")
+        raise HTTPException(
+            status_code=403,
+            detail=bi("許可されていないディレクトリの ZIP です。", "ZIP file is outside allowed directories."),
+        )
     running = int(st.queue.get_summary().get("running", 0))
     if running > 0:
         raise HTTPException(
             status_code=409,
-            detail="音声生成ジョブが実行中のため全体復元を実行できません。生成完了後に再実行してください。",
+            detail=bi(
+                "音声生成ジョブが実行中のため全体復元を実行できません。生成完了後に再実行してください。",
+                "Cannot run full restore while voice generation jobs are running. Retry after they finish.",
+            ),
         )
     try:
         return restore_full_backup(
@@ -169,7 +188,10 @@ def restore_project_backup_route(
     st = studio_ctx(request)
     target = Path(body.zip_path).expanduser().resolve()
     if not is_allowed_or_recent_path(st, target, match_target_parent_with_recent_parent=True):
-        raise HTTPException(status_code=403, detail="許可されていないディレクトリの ZIP です。")
+        raise HTTPException(
+            status_code=403,
+            detail=bi("許可されていないディレクトリの ZIP です。", "ZIP file is outside allowed directories."),
+        )
     try:
         return restore_project_backup(
             zip_path=target,

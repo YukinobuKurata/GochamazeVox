@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { api } from '../api/client';
 import type { FlatRow, InspectorBuffer } from '../components/workspace/types';
+import { useI18n } from '../i18n';
 import type {
   AudioTake,
   AudioVariant,
@@ -46,6 +47,7 @@ export function useWorkspaceInspector({
   loadDialogues,
   onNotify,
 }: UseWorkspaceInspectorArgs) {
+  const { t } = useI18n();
   const [inspectorTab, setInspectorTab] = useState<'takes' | 'settings'>('takes');
   const [effective, setEffective] = useState<EffectiveConfig | null>(null);
   const [takes, setTakes] = useState<AudioTake[]>([]);
@@ -176,13 +178,13 @@ export function useWorkspaceInspector({
         setSaveState('saved');
         await loadDialogues(selectedProjectId);
         await loadInspector(buf.dcId);
-        if (showToast) onNotify('セリフ・生成設定を保存しました。');
+        if (showToast) onNotify(t('workspace.inspector.savedToast'));
       } catch (err) {
         setSaveState('dirty');
         onNotify(err instanceof Error ? err.message : String(err), true);
       }
     },
-    [loadDialogues, loadInspector, onNotify, selectedProjectId],
+    [loadDialogues, loadInspector, onNotify, selectedProjectId, t],
   );
 
   const flushPendingSave = useCallback(() => {

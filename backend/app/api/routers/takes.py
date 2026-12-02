@@ -16,6 +16,7 @@ from app.api.schemas import (
     TakeReviewUpdate,
     VariantReviewUpdate,
 )
+from app.core.i18n import bi
 from app.core.security import is_path_within_roots
 from app.services.staleness_service import scan_staleness
 
@@ -31,10 +32,13 @@ def list_takes(request: Request, dc_id: str) -> list[dict[str, Any]]:
 def get_take_audio(request: Request, take_id: str):
     take = studio_ctx(request).repo.get_take(take_id)
     if not take:
-        raise HTTPException(status_code=404, detail="Take が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("Take が見つかりません。", "Take not found."))
     p = Path(take["file_path"])
     if not p.is_file():
-        raise HTTPException(status_code=404, detail="音声ファイルがディスク上に存在しません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("音声ファイルがディスク上に存在しません。", "Audio file does not exist on disk."),
+        )
     return FileResponse(str(p), media_type="audio/wav", filename=p.name)
 
 
@@ -47,7 +51,7 @@ def update_take_review(request: Request, take_id: str, body: TakeReviewUpdate) -
         notes=body.notes,
     )
     if not updated:
-        raise HTTPException(status_code=404, detail="Take が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("Take が見つかりません。", "Take not found."))
     return updated
 
 
@@ -56,7 +60,7 @@ def adopt_take(request: Request, dc_id: str, take_id: str) -> dict[str, Any]:
     repo = studio_ctx(request).repo
     updated = repo.select_adopted_take(dc_id, take_id)
     if not updated:
-        raise HTTPException(status_code=404, detail="対象の Take が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("対象の Take が見つかりません。", "Target Take not found."))
     scan_staleness(repo, dialogue_character_ids=[dc_id], sync_flags=True)
     return repo.get_dialogue_character(dc_id) or updated
 
@@ -169,7 +173,7 @@ def get_take_waveform(
     ctx = studio_ctx(request)
     take = ctx.repo.get_take(take_id)
     if not take:
-        raise HTTPException(status_code=404, detail="Take が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("Take が見つかりません。", "Take not found."))
     return compute_waveform_response(
         ctx, Path(take["file_path"]), points=points, check_within_user_data=True
     )
@@ -184,7 +188,10 @@ def get_variant_waveform(
     ctx = studio_ctx(request)
     variant = ctx.repo.get_variant(variant_id)
     if not variant:
-        raise HTTPException(status_code=404, detail="派生音声（AudioVariant）が見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("派生音声（AudioVariant）が見つかりません。", "AudioVariant not found."),
+        )
     return compute_waveform_response(
         ctx, Path(variant["file_path"]), points=points, check_within_user_data=True
     )
@@ -195,12 +202,21 @@ def get_variant_audio(request: Request, variant_id: str):
     ctx = studio_ctx(request)
     variant = ctx.repo.get_variant(variant_id)
     if not variant:
-        raise HTTPException(status_code=404, detail="派生音声（AudioVariant）が見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("派生音声（AudioVariant）が見つかりません。", "AudioVariant not found."),
+        )
     p = Path(variant["file_path"])
     if not is_path_within_roots(p, [ctx.paths.user_data_dir]):
-        raise HTTPException(status_code=403, detail="許可されていないパスへのアクセスです。")
+        raise HTTPException(
+            status_code=403,
+            detail=bi("許可されていないパスへのアクセスです。", "Access to path is not allowed."),
+        )
     if not p.is_file():
-        raise HTTPException(status_code=404, detail="派生音声ファイルがディスク上に存在しません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("派生音声ファイルがディスク上に存在しません。", "AudioVariant file does not exist on disk."),
+        )
     return FileResponse(str(p), media_type="audio/wav", filename=p.name)
 
 
@@ -215,7 +231,7 @@ def update_variant_review(
         notes=body.notes,
     )
     if not updated:
-        raise HTTPException(status_code=404, detail="派生音声が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("派生音声が見つかりません。", "AudioVariant not found."))
     return updated
 
 
@@ -224,7 +240,10 @@ def adopt_variant(request: Request, dc_id: str, variant_id: str) -> dict[str, An
     repo = studio_ctx(request).repo
     updated = repo.select_adopted_variant(dc_id, variant_id)
     if not updated:
-        raise HTTPException(status_code=404, detail="対象の派生音声が見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("対象の派生音声が見つかりません。", "Target AudioVariant not found."),
+        )
     scan_staleness(repo, dialogue_character_ids=[dc_id], sync_flags=True)
     return repo.get_dialogue_character(dc_id) or updated
 
@@ -235,5 +254,5 @@ def delete_variant(
 ) -> dict[str, Any]:
     res = studio_ctx(request).repo.delete_variant(variant_id, delete_file=delete_file)
     if not res:
-        raise HTTPException(status_code=404, detail="派生音声が見つかりません。")
+        raise HTTPException(status_code=404, detail=bi("派生音声が見つかりません。", "AudioVariant not found."))
     return res

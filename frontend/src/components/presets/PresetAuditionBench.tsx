@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { ChevronDown, ChevronUp, Mic } from 'lucide-react';
 import { mediaUrl } from '../../api/client';
+import { useI18n } from '../../i18n';
 import type { Character, CharacterPreset, DiagnosticsResponse } from '../../types/api';
 import { insertTextAtCursor } from '../../utils/format';
 import { EmojiPalettePicker } from '../ui/EmojiPalettePicker';
@@ -35,25 +36,30 @@ export function PresetAuditionBench({
   previewMeta,
   onRunPreview,
 }: PresetAuditionBenchProps) {
+  const { t } = useI18n();
   const previewTextRef = useRef<HTMLTextAreaElement | null>(null);
 
   return (
     <div className={`pane presets-preview-pane ${previewCollapsed ? 'collapsed' : ''}`}>
       <div className="toolbar" style={{ justifyContent: 'space-between' }}>
-        <strong>試し読み＆参照比較ベンチ</strong>
+        <strong>{t('presets.audition.title')}</strong>
         <button
           type="button"
           className="small ghost"
-          title={previewCollapsed ? '試し読みベンチを展開' : '試し読みベンチを最小化'}
+          title={
+            previewCollapsed
+              ? t('presets.audition.expandTitle')
+              : t('presets.audition.collapseTitle')
+          }
           onClick={onToggleCollapse}
         >
           {previewCollapsed ? (
             <>
-              <ChevronUp size={12} /> 展開
+              <ChevronUp size={12} /> {t('presets.audition.expand')}
             </>
           ) : (
             <>
-              <ChevronDown size={12} /> 最小化
+              <ChevronDown size={12} /> {t('presets.audition.collapse')}
             </>
           )}
         </button>
@@ -62,13 +68,13 @@ export function PresetAuditionBench({
         <div className="scroll-area">
           {!selectedChar || !selectedPreset ? (
             <div className="muted" style={{ fontSize: 12 }}>
-              キャラクターとプリセットを選択すると、ここで参照音声の試聴と試し読み生成ができます。
+              {t('presets.audition.emptyState')}
             </div>
           ) : (
             <>
               <div className="card">
                 <div className="card-title">
-                  <span>試し読みテスト生成（ルビ対応）</span>
+                  <span>{t('presets.audition.testGenTitle')}</span>
                   <EmojiPalettePicker
                     emojis={diagnostics?.style_emojis}
                     align="right"
@@ -88,7 +94,7 @@ export function PresetAuditionBench({
                   style={{ width: '100%', marginBottom: 8 }}
                   value={previewText}
                   onChange={(e) => onPreviewTextChange(e.target.value)}
-                  placeholder="試し読みするセリフを入力...（例：|赤い花《レッドフラワー》）"
+                  placeholder={t('presets.audition.textPlaceholder')}
                 />
                 <button
                   type="button"
@@ -98,7 +104,7 @@ export function PresetAuditionBench({
                   onClick={() => void onRunPreview()}
                 >
                   <Mic size={13} />{' '}
-                  {previewRunning ? '保存して生成中...' : '設定を保存して試し読み生成'}
+                  {previewRunning ? t('presets.audition.running') : t('presets.audition.runBtn')}
                 </button>
                 {previewAudioPath && (
                   <div style={{ marginTop: 10 }}>
@@ -113,10 +119,10 @@ export function PresetAuditionBench({
               </div>
 
               <div className="card">
-                <div className="card-title">参照音声の聴き比べ</div>
+                <div className="card-title">{t('presets.audition.refCompareTitle')}</div>
                 {refAudioPaths.length === 0 ? (
                   <div className="muted" style={{ fontSize: 12 }}>
-                    参照音声が未設定です。中央の「参照...」から WAV ファイルを選択するとここで試聴できます。
+                    {t('presets.audition.refEmpty')}
                   </div>
                 ) : (
                   <div style={{ display: 'grid', gap: 8 }}>

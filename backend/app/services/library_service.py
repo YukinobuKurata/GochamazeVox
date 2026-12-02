@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.config import AppPaths
+from app.core.i18n import bi
 from app.core.security import resolve_unique_file_path, sanitize_filename_segment
 from app.db.database import dumps_json, loads_json, new_id, utc_now_iso
 from app.services.audio_service import inspect_wav
@@ -442,10 +443,12 @@ def find_reuse_candidates_for_dc(
     """Suggest reusable audio candidates for a dialogue_character (never auto-adopted)."""
     dc = repo.get_dialogue_character(dc_id)
     if not dc:
-        raise KeyError("セリフ×キャラクター割当が見つかりません。")
+        raise KeyError(
+            bi("セリフ×キャラクター割当が見つかりません。", "Dialogue-character assignment not found.")
+        )
     dlg = repo.get_dialogue(dc["dialogue_id"])
     if not dlg:
-        raise KeyError("セリフが見つかりません。")
+        raise KeyError(bi("セリフが見つかりません。", "Dialogue line not found."))
 
     target_text = (dlg.get("text") or "").strip()
     search_q = (query if query is not None else "").strip()
@@ -467,13 +470,13 @@ def find_reuse_candidates_for_dc(
             continue
         score = 0
         it_text = (it["text"] or "").strip()
-        match_reason = "キーワード一致"
+        match_reason = bi("キーワード一致", "Keyword match")
         if target_text and it_text == target_text:
             score += 100
-            match_reason = "セリフ本文が完全一致"
+            match_reason = bi("セリフ本文が完全一致", "Exact text match")
         elif target_text and (target_text in it_text or it_text in target_text):
             score += 50
-            match_reason = "セリフ本文が部分一致"
+            match_reason = bi("セリフ本文が部分一致", "Partial text match")
         if it["character_id"] == dc["character_id"]:
             score += 30
         if it["is_adopted"]:
@@ -851,7 +854,7 @@ def scan_folder_and_register_assets(
 ) -> dict[str, Any]:
     root = Path(folder_path).expanduser().resolve()
     if not root.is_dir():
-        raise FileNotFoundError(f"フォルダが見つかりません: {root}")
+        raise FileNotFoundError(bi(f"フォルダが見つかりません: {root}", f"Folder not found: {root}"))
 
     with repo.db.readonly() as conn:
         existing_paths = {
@@ -876,12 +879,20 @@ def scan_folder_and_register_assets(
     for f in files:
         norm_p = str(f.resolve()).lower()
         if norm_p in existing_paths:
-            skipped.append({"file_path": str(f), "reason": "登録済みパス"})
+            skipped.append({"file_path": str(f), "reason": bi("登録済みパス", "Already registered path")})
             continue
         try:
             sha = compute_file_sha256(f)
             if skip_duplicates and sha in existing_hashes:
-                skipped.append({"file_path": str(f), "reason": "同一内容の重複ファイル (SHA-256一致)"})
+                skipped.append(
+                    {
+                        "file_path": str(f),
+                        "reason": bi(
+                            "同一内容の重複ファイル (SHA-256一致)",
+                            "Duplicate file content (SHA-256 match)",
+                        ),
+                    }
+                )
                 continue
             res = register_audio_asset(
                 repo,
@@ -891,7 +902,7 @@ def scan_folder_and_register_assets(
                 asset_type=asset_type,
                 storage_mode=storage_mode,
                 category=category,
-                source_info=f"フォルダ一括登録 ({root.name})",
+                source_info=bi(f"フォルダ一括登録 ({root.name})", f"Folder scan ({root.name})"),
             )
             registered.append(res["asset"])
             existing_paths.add(norm_p)

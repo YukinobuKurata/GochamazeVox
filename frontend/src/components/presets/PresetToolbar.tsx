@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Copy, Download, FolderOpen, Plus, Save, Trash2, Upload } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import type { Character, CharacterPreset } from '../../types/api';
 
 interface PresetToolbarProps {
@@ -31,6 +32,7 @@ export function PresetToolbar({
   onOpenImportPresetDialog,
   onSavePreset,
 }: PresetToolbarProps) {
+  const { t } = useI18n();
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -61,21 +63,21 @@ export function PresetToolbar({
         disabled={pickingField !== null}
         onClick={onPickThumbnail}
       >
-        <FolderOpen size={12} /> サムネイル
+        <FolderOpen size={12} /> {t('presets.toolbar.thumbnail')}
       </button>
 
       <span className="divider" aria-hidden="true" />
 
       {selectedPreset && (
         <select
-          aria-label="プリセット選択"
+          aria-label={t('presets.toolbar.selectPresetAria')}
           value={selectedPreset.id}
           onChange={(e) => onSelectPreset(e.target.value)}
           style={{ maxWidth: 195 }}
         >
           {selectedChar.presets.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.name} {p.is_default ? '★既定' : ''}
+              {p.name} {p.is_default ? t('presets.toolbar.defaultBadge') : ''}
             </option>
           ))}
         </select>
@@ -84,10 +86,10 @@ export function PresetToolbar({
       <button
         type="button"
         className="small"
-        title="新しいプリセットを作成"
+        title={t('presets.toolbar.newPresetTitle')}
         onClick={onOpenNewPresetModal}
       >
-        <Plus size={12} /> 新規
+        <Plus size={12} /> {t('presets.toolbar.new')}
       </button>
 
       {selectedPreset && (
@@ -95,18 +97,18 @@ export function PresetToolbar({
           <button
             type="button"
             className="small"
-            title="選択中プリセットを複製"
+            title={t('presets.toolbar.duplicateTitle')}
             onClick={() => void onDuplicatePreset()}
           >
-            <Copy size={12} /> 複製
+            <Copy size={12} /> {t('common.duplicate')}
           </button>
           <button
             type="button"
             className="small danger"
-            title="選択中プリセットを削除"
+            title={t('presets.toolbar.deleteTitle')}
             onClick={onOpenDeletePresetModal}
           >
-            <Trash2 size={12} /> 削除
+            <Trash2 size={12} /> {t('common.delete')}
           </button>
         </>
       )}
@@ -120,7 +122,7 @@ export function PresetToolbar({
           aria-expanded={exportMenuOpen}
           onClick={() => setExportMenuOpen((o) => !o)}
         >
-          <Download size={12} /> 出力 <ChevronDown size={11} />
+          <Download size={12} /> {t('presets.toolbar.export')} <ChevronDown size={11} />
         </button>
         {exportMenuOpen && (
           <div className="studio-menu-dropdown" role="menu">
@@ -134,7 +136,7 @@ export function PresetToolbar({
                   void onExportSinglePreset();
                 }}
               >
-                <Download size={12} /> 選択中プリセットを出力
+                <Download size={12} /> {t('presets.toolbar.exportSingle')}
               </button>
             )}
             <button
@@ -146,7 +148,8 @@ export function PresetToolbar({
                 void onExportAllPresets();
               }}
             >
-              <Download size={12} /> このキャラの全プリセットを出力 ({selectedChar.presets.length}件)
+              <Download size={12} />{' '}
+              {t('presets.toolbar.exportAll', { count: selectedChar.presets.length })}
             </button>
           </div>
         )}
@@ -155,10 +158,10 @@ export function PresetToolbar({
       <button
         type="button"
         className="small"
-        title="エクスポートしたプリセット JSON をこのキャラクターへ取り込み"
+        title={t('presets.toolbar.importTitle')}
         onClick={() => void onOpenImportPresetDialog()}
       >
-        <Upload size={12} /> インポート
+        <Upload size={12} /> {t('common.import')}
       </button>
 
       {selectedPreset && (
@@ -168,7 +171,7 @@ export function PresetToolbar({
           style={{ marginLeft: 'auto' }}
           onClick={() => void onSavePreset()}
         >
-          <Save size={12} /> 保存
+          <Save size={12} /> {t('common.save')}
         </button>
       )}
     </div>

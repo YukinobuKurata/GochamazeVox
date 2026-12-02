@@ -1,12 +1,13 @@
 import type { DragEvent as ReactDragEvent } from 'react';
 import { FolderOpen, GripVertical, Mic, Pause, Play, RefreshCw, Trash2 } from 'lucide-react';
 import { mediaUrl } from '../../api/client';
+import { useI18n } from '../../i18n';
 import type { PlayableAudioRef } from '../../types/api';
 import {
-  GENERATION_STATUS_META,
-  REVIEW_STATUS_META,
-  STALENESS_FLAG_META,
   formatDurationMs,
+  getGenerationStatusMeta,
+  getReviewStatusMeta,
+  getStalenessFlagMeta,
 } from '../../utils/format';
 import { RubyText } from '../ui/RubyText';
 import {
@@ -73,6 +74,7 @@ export function DialogueListTable({
   onRowDrop,
   onRowDragEnd,
 }: DialogueListTableProps) {
+  const { locale, t } = useI18n();
   const emptyColSpan =
     7 +
     (visibleCols.captionSpeed ? 1 : 0) +
@@ -84,28 +86,28 @@ export function DialogueListTable({
     <table className="data-table">
       <thead>
         <tr>
-          <th style={{ width: 24, padding: '6px 2px' }} title="ドラッグしてセリフ順を並び替え" />
-          <th style={{ width: 28 }}>選</th>
-          <th style={{ width: 34, textAlign: 'center' }} title="クリックで即試聴">
-            聴
+          <th style={{ width: 24, padding: '6px 2px' }} title={t('workspace.table.dragReorderTitle')} />
+          <th style={{ width: 28 }}>{t('workspace.table.colSelect')}</th>
+          <th style={{ width: 34, textAlign: 'center' }} title={t('workspace.table.colPlayTitle')}>
+            {t('workspace.table.colPlay')}
           </th>
-          <th style={{ width: 52 }} title="並び順（ドラッグ＆ドロップで自動更新）">
+          <th style={{ width: 52 }} title={t('workspace.table.colOrderTitle')}>
             #
           </th>
-          <th style={{ width: 118 }}>キャラ</th>
-          <th>セリフ本文</th>
-          {visibleCols.captionSpeed && <th style={{ width: 120 }}>Caption / 話速</th>}
-          {visibleCols.status && <th style={{ width: 118 }}>状態 / 確認</th>}
-          {visibleCols.takeCount && <th style={{ width: 38, textAlign: 'center' }}>Take</th>}
-          {visibleCols.duration && <th style={{ width: 64, textAlign: 'right' }}>音声長</th>}
-          <th style={{ width: 114 }}>操作</th>
+          <th style={{ width: 118 }}>{t('workspace.table.colCharacter')}</th>
+          <th>{t('workspace.table.colText')}</th>
+          {visibleCols.captionSpeed && <th style={{ width: 120 }}>{t('workspace.table.colCaptionSpeed')}</th>}
+          {visibleCols.status && <th style={{ width: 118 }}>{t('workspace.table.colStatus')}</th>}
+          {visibleCols.takeCount && <th style={{ width: 38, textAlign: 'center' }}>{t('workspace.table.colTake')}</th>}
+          {visibleCols.duration && <th style={{ width: 64, textAlign: 'right' }}>{t('workspace.table.colDuration')}</th>}
+          <th style={{ width: 114 }}>{t('workspace.table.colActions')}</th>
         </tr>
       </thead>
       <tbody>
         {filteredRows.length === 0 ? (
           <tr>
             <td colSpan={emptyColSpan} className="muted" style={{ padding: 28, textAlign: 'center' }}>
-              セリフがまだありません。上の「セリフ追加」「台本を一括貼付」または下の入力バーから追加してください。
+              {t('workspace.table.empty')}
             </td>
           </tr>
         ) : (
@@ -123,11 +125,8 @@ export function DialogueListTable({
               : filteredRows
             ).map((row) => {
               const { dialogue, assignment } = row;
-              const gMeta =
-                GENERATION_STATUS_META[assignment.generation_status] ??
-                GENERATION_STATUS_META.not_generated;
-              const rMeta =
-                REVIEW_STATUS_META[assignment.review_status] ?? REVIEW_STATUS_META.unreviewed;
+              const gMeta = getGenerationStatusMeta(assignment.generation_status, locale);
+              const rMeta = getReviewStatusMeta(assignment.review_status, locale);
               const isSelected = activeDcId === assignment.id;
               const rowPlayRef = getRowPlayableRef(assignment);
               const canPlay = Boolean(rowPlayRef);
@@ -143,6 +142,7 @@ export function DialogueListTable({
                     ? 'drag-over-above'
                     : 'drag-over-below'
                   : '';
+              const orderNum = dialogueOrderMap.get(dialogue.id) ?? 1;
 
               return (
                 <tr
@@ -162,8 +162,8 @@ export function DialogueListTable({
                   >
                     <span
                       className="drag-handle"
-                      title="ドラッグして並び替え"
-                      aria-label="ドラッグして並び替え"
+                      title={t('workspace.table.dragHandle')}
+                      aria-label={t('workspace.table.dragHandle')}
                     >
                       <GripVertical size={13} />
                     </span>
@@ -171,7 +171,10 @@ export function DialogueListTable({
                   <td onClick={(e) => e.stopPropagation()}>
                     <input
                       type="checkbox"
-                      aria-label={`${dialogue.external_id} ${assignment.character_name} を選択`}
+                      aria-label={t('workspace.table.selectRowAria', {
+                        id: dialogue.external_id,
+                        character: assignment.character_name,
+                      })}
                       checked={checkedIds.has(assignment.id)}
                       onChange={() => onToggleChecked(assignment.id)}
                     />
@@ -184,11 +187,13 @@ export function DialogueListTable({
                       title={
                         canPlay
                           ? isRowPlaying
-                            ? '一時停止'
-                            : `この行を即試聴 (${formatDurationMs(assignment.playable_duration_ms)})`
-                          : '未生成のため試聴不可'
+                            ? t('audio.pause')
+                            : t('workspace.table.playRowTitle', {
+                                duration: formatDurationMs(assignment.playable_duration_ms, locale),
+                              })
+                          : t('workspace.table.cannotPlayTitle')
                       }
-                      aria-label={isRowPlaying ? '一時停止' : 'この行を試聴'}
+                      aria-label={isRowPlaying ? t('audio.pause') : t('workspace.table.playRowAria')}
                       onClick={() => onRowPlayClick(row)}
                     >
                       {isRowPlaying ? <Pause size={11} /> : <Play size={11} />}
@@ -197,9 +202,13 @@ export function DialogueListTable({
                   <td
                     className="mono"
                     style={{ textAlign: 'center' }}
-                    title={`順番 #${dialogueOrderMap.get(dialogue.id) ?? 1}（{order} = ${String(dialogueOrderMap.get(dialogue.id) ?? 1).padStart(4, '0')}） / 固定台本ID: ${dialogue.external_id || '-'}`}
+                    title={t('workspace.table.orderCellTitle', {
+                      num: orderNum,
+                      padded: String(orderNum).padStart(4, '0'),
+                      externalId: dialogue.external_id || '-',
+                    })}
                   >
-                    {dialogueOrderMap.get(dialogue.id) ?? 1}
+                    {orderNum}
                   </td>
                   <td>
                     <div className="row" style={{ gap: 5 }}>
@@ -232,12 +241,14 @@ export function DialogueListTable({
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap',
                         }}
-                        title={assignment.caption ?? 'プリセット継承'}
+                        title={assignment.caption ?? t('workspace.table.captionInherited')}
                       >
-                        {assignment.caption || '既定Caption'}
+                        {assignment.caption || t('workspace.table.defaultCaption')}
                       </div>
                       <div className="mono" style={{ fontSize: 10.5 }}>
-                        {assignment.speed ? `${assignment.speed.toFixed(2)}x` : '既定話速'}
+                        {assignment.speed
+                          ? `${assignment.speed.toFixed(2)}x`
+                          : t('workspace.table.defaultSpeed')}
                       </div>
                     </td>
                   )}
@@ -253,14 +264,14 @@ export function DialogueListTable({
                           </span>
                         )}
                         {(assignment.staleness_flags ?? []).map((flag) => {
-                          const fMeta = STALENESS_FLAG_META[flag];
+                          const fMeta = getStalenessFlagMeta(flag, locale);
                           return (
                             <span
                               key={flag}
-                              className={`badge ${fMeta?.badgeClass ?? 'badge-warn'}`}
-                              title={fMeta?.description ?? flag}
+                              className={`badge ${fMeta.badgeClass}`}
+                              title={fMeta.description || flag}
                             >
-                              ! {fMeta?.shortLabel ?? flag}
+                              ! {fMeta.shortLabel}
                             </span>
                           );
                         })}
@@ -275,7 +286,7 @@ export function DialogueListTable({
                   {visibleCols.duration && (
                     <td className="mono muted" style={{ textAlign: 'right', fontSize: 11 }}>
                       {assignment.playable_duration_ms
-                        ? formatDurationMs(assignment.playable_duration_ms)
+                        ? formatDurationMs(assignment.playable_duration_ms, locale)
                         : '—'}
                     </td>
                   )}
@@ -284,8 +295,8 @@ export function DialogueListTable({
                       <button
                         type="button"
                         className="small icon-btn"
-                        title="この1件を新規生成（キューに追加）"
-                        aria-label="この1件を新規生成"
+                        title={t('workspace.table.generateRowTitle')}
+                        aria-label={t('workspace.table.generateRowAria')}
                         onClick={() => onEnqueueRow(assignment.id)}
                       >
                         <Mic size={11} />
@@ -293,8 +304,8 @@ export function DialogueListTable({
                       <button
                         type="button"
                         className="small icon-btn"
-                        title="新Seedでリテイク"
-                        aria-label="新Seedでリテイク"
+                        title={t('workspace.retakeNewSeed')}
+                        aria-label={t('workspace.retakeNewSeed')}
                         onClick={() => onRetakeRow(assignment.id)}
                       >
                         <RefreshCw size={11} />
@@ -306,11 +317,11 @@ export function DialogueListTable({
                         title={
                           assignment.playable_file_path
                             ? assignment.selected_audio_id
-                              ? '採用中Takeの保存フォルダをエクスプローラーで開く'
-                              : '最新Takeの保存フォルダをエクスプローラーで開く'
-                            : '未生成のため開けません'
+                              ? t('workspace.table.openAdoptedFolderTitle')
+                              : t('workspace.table.openLatestFolderTitle')
+                            : t('workspace.table.cannotOpenFolderTitle')
                         }
-                        aria-label="保存フォルダを開く"
+                        aria-label={t('workspace.openFolderAria')}
                         onClick={() => onOpenFolder(assignment.playable_file_path)}
                       >
                         <FolderOpen size={11} />
@@ -318,8 +329,8 @@ export function DialogueListTable({
                       <button
                         type="button"
                         className="small icon-btn danger"
-                        title="削除"
-                        aria-label="割当を削除"
+                        title={t('common.delete')}
+                        aria-label={t('workspace.table.deleteAssignmentAria')}
                         onClick={() => void onDeleteAssignment(assignment.id)}
                       >
                         <Trash2 size={11} />

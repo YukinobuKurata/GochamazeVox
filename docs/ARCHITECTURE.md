@@ -30,12 +30,12 @@ flowchart TB
 ### 2-1. Frontend (`frontend/src/`)
 - Built with React 19 + TypeScript + Vite (`pnpm`, `trustPolicy: no-downgrade`).
 - 6 main views: Workspace (List/Matrix, virtual scrolling, parallel compare, waveforms, bulk edit), Audio Library, Character Presets, Dictionaries, Generation Queue, and Settings/Diagnostics/Backups.
-- Light/dark themes (`light-dark()` + `localStorage` sync), native `<dialog>` modals, and `ErrorBoundary` crash protection.
-- Organized by domain across `types/api/`, `api/`, `hooks/`, `components/{app,workspace,presets,ui,ui/scriptImport}/`, and `styles/components/`.
+- Bilingual **EN / JA** i18n (`frontend/src/i18n/`: zero-dependency typed dictionaries `ja.ts` / `en.ts`, `I18nProvider` / `useI18n()`, `navigator.language` auto-detection, `localStorage` cross-tab sync, and automatic `Accept-Language` header injection in `api/http.ts`), light/dark themes (`light-dark()` + `localStorage` sync), native `<dialog>` modals, and `ErrorBoundary` crash protection.
+- Organized by domain across `i18n/`, `types/api/`, `api/`, `hooks/`, `components/{app,workspace,presets,ui,ui/scriptImport}/`, and `styles/components/`.
 
 ### 2-2. Backend API & Services (`backend/app/`)
 - `api/`: `deps.py`, 13 domain `APIRouter` modules under `routers/`, `schemas.py`, and compatibility facade `routes.py`.
-- `core/`: `config.py` (paths, model presets, 45 official style emojis, filename placeholders, defaults) and `security.py` (Host/Origin guard, allowed-root path checks, Windows reserved-name sanitization, log redaction, Zip Slip/ZIP bomb checks, CSV formula escaping, disk-space guard).
+- `core/`: `config.py` (paths, model presets, 45 official style emojis, filename placeholders, defaults), `i18n.py` (request-scoped `ContextVar` `RequestLanguageMiddleware` parsing `Accept-Language`, defaulting to `ja` for backward compatibility), and `security.py` (Host/Origin guard, allowed-root path checks, Windows reserved-name sanitization, log redaction, Zip Slip/ZIP bomb checks, CSV formula escaping, disk-space guard).
 - `db/`: `database.py` (WAL, `foreign_keys=ON`, SQLite Online Backup API) and `migrations.py` (forward-compatible `001–005` with automatic pre-migration backups).
 - `domain/`: `config_resolver.py` (6-stage inheritance, 5 Caption modes, validation, normalized hash) and `lora_compat.py` (Safetensors header inspection for LoRA/SI compatibility).
 - `services/`: `repositories/`, `tabular/`, dictionary/impact/staleness/queue/audio/waveform/library/export/backup/maintenance/native-dialog services.

@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import HTTPException, Request
 
+from app.core.i18n import bi
 from app.core.security import collect_allowed_roots, is_path_within_roots
 from app.services.waveform_service import get_or_compute_waveform
 
@@ -24,7 +25,10 @@ def studio_ctx(request: Request):
 def ensure_project_exists(repo, project_id: str) -> dict[str, Any]:
     project = repo.get_project(project_id)
     if not project:
-        raise HTTPException(status_code=404, detail="プロジェクトが見つかりません。")
+        raise HTTPException(
+            status_code=404,
+            detail=bi("プロジェクトが見つかりません。", "Project not found."),
+        )
     return project
 
 
@@ -79,7 +83,10 @@ def compute_waveform_response(
     check_within_user_data: bool = False,
 ) -> dict[str, Any]:
     if check_within_user_data and not is_path_within_roots(file_path, [ctx.paths.user_data_dir]):
-        raise HTTPException(status_code=403, detail="許可されていないパスへのアクセスです。")
+        raise HTTPException(
+            status_code=403,
+            detail=bi("許可されていないパスへのアクセスです。", "Access to path is not allowed."),
+        )
     try:
         return get_or_compute_waveform(ctx.paths, file_path, points=points)
     except FileNotFoundError as exc:

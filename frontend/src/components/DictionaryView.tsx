@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Copy,
@@ -13,6 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { api, mediaUrl } from '../api/client';
+import { useI18n } from '../i18n';
 import type {
   Character,
   DictionaryApplyResult,
@@ -38,20 +39,6 @@ interface DictionaryViewProps {
   onNotify: (msg: string, isError?: boolean, action?: { label: string; onClick: () => void }) => void;
 }
 
-const SCOPE_LABELS: Record<string, string> = {
-  global: '共通辞書 (全プロジェクト)',
-  domain: '分野別辞書 (割当先のみ)',
-  character: 'キャラ専用辞書 (プリセット割当)',
-  project: 'プロジェクト専用辞書',
-};
-
-const SCOPE_SHORT: Record<string, string> = {
-  global: '共通',
-  domain: '分野別',
-  character: 'キャラ専用',
-  project: 'PJ専用',
-};
-
 function downloadTextFile(content: string, filename: string, mime: string) {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -70,6 +57,7 @@ export function DictionaryView({
   selectedProjectId = null,
   onNotify,
 }: DictionaryViewProps) {
+  const { locale, t, td } = useI18n();
   const [dicts, setDicts] = useState<DictionaryInfo[]>([]);
   const [includeArchived, setIncludeArchived] = useState(false);
   const [activeDictId, setActiveDictId] = useState<string | null>(null);
@@ -89,9 +77,16 @@ export function DictionaryView({
   const [checkedEntryIds, setCheckedEntryIds] = useState<Set<string>>(new Set());
 
   // Preview & context
-  const [sampleText, setSampleText] = useState(
-    '役小角は修験道の開祖とされ、上手の鏡板やLoRA・CUDAについて解説します。',
-  );
+  const defaultSampleText = t('dict.preview.defaultSample');
+  const prevDefaultSampleRef = useRef(defaultSampleText);
+  const [sampleText, setSampleText] = useState(defaultSampleText);
+
+  useEffect(() => {
+    if (sampleText === prevDefaultSampleRef.current && sampleText !== defaultSampleText) {
+      setSampleText(defaultSampleText);
+    }
+    prevDefaultSampleRef.current = defaultSampleText;
+  }, [defaultSampleText, sampleText]);
   const [previewContextMode, setPreviewContextMode] = useState<'active_dict' | 'project_preset'>(
     'active_dict',
   );
@@ -210,8 +205,8 @@ export function DictionaryView({
     for (const e of entries) {
       if (e.category?.trim()) set.add(e.category.trim());
     }
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ja'));
-  }, [entries]);
+    return Array.from(set).sort((a, b) => a.localeCompare(b, locale));
+  }, [entries, locale]);
 
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -259,7 +254,7 @@ export function DictionaryView({
 
   const handleSaveDictModal = async () => {
     if (!dictFormName.trim()) {
-      onNotify('辞書名を入力してください。', true);
+      onNotify(t('dict.toast.requireDictName'), true);
       return;
     }
     setSavingDict(true);
@@ -281,7 +276,7 @@ export function DictionaryView({
         await loadDicts();
         setActiveDictId(created.id);
         setDictModalMode(null);
-        onNotify(`辞書「${created.name}」を作成しました。`);
+        onNotify(t('dict.toast.createdDict', { name: created.name }));
       } else if (dictModalMode === 'edit' && activeDict) {
         const updated = await api.updateDictionary(activeDict.id, {
           name: dictFormName.trim(),
@@ -293,7 +288,7 @@ export function DictionaryView({
         maybeUpdateImpactBanner(updated.impact_summary?.affected_count);
         await loadDicts();
         setDictModalMode(null);
-        onNotify(`辞書「${updated.name}」を更新しました。`);
+        onNotify(t('dict.toast.updatedDict', { name: updated.name }));
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -308,7 +303,7 @@ export function DictionaryView({
       const dup = await api.duplicateDictionary(activeDict.id);
       await loadDicts();
       setActiveDictId(dup.id);
-      onNotify(`辞書を複製しました（「${dup.name}」）。`);
+      onNotify(t('dict.toast.duplicatedDict', { name: dup.name }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
@@ -316,13 +311,17 @@ export function DictionaryView({
 
   const handleDeleteDict = async () => {
     if (!activeDict) return;
-    if (!window.confirm(`辞書「${activeDict.name}」（${activeDict.entry_count}項目）を削除しますか？`)) {
+    if (
+      !window.confirm(
+        t('dict.confirm.deleteDict', { name: activeDict.name, count: activeDict.entry_count }),
+      )
+    ) {
       return;
     }
     try {
       await api.deleteDictionary(activeDict.id);
       await loadDicts(false);
-      onNotify(`辞書「${activeDict.name}」を削除しました。`);
+      onNotify(t('dict.toast.deletedDict', { name: activeDict.name }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
@@ -346,7 +345,7 @@ export function DictionaryView({
   const handleSaveEditEntry = async () => {
     if (!editingEntry) return;
     if (!editSurface.trim() || !editReading.trim()) {
-      onNotify('変換対象の表記と読み上げ用表記を入力してください。', true);
+      onNotify(t('dict.toast.requireSurfaceReading'), true);
       return;
     }
     setSavingEdit(true);
@@ -370,7 +369,7 @@ export function DictionaryView({
       setEditingEntry(null);
       await loadEntries(activeDictId);
       await loadDicts();
-      onNotify('辞書項目を更新しました。');
+      onNotify(t('dict.toast.updatedEntry'));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -380,7 +379,7 @@ export function DictionaryView({
 
   const handleAddEntry = async () => {
     if (!activeDictId || !surface.trim() || !reading.trim()) {
-      onNotify('変換対象の表記と読み上げ用表記を入力してください。', true);
+      onNotify(t('dict.toast.requireSurfaceReading'), true);
       return;
     }
     try {
@@ -398,7 +397,7 @@ export function DictionaryView({
       setNotes('');
       await loadEntries(activeDictId);
       await loadDicts();
-      onNotify('辞書項目を登録しました。');
+      onNotify(t('dict.toast.createdEntry'));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
@@ -406,7 +405,10 @@ export function DictionaryView({
 
   const handleBulkEntryAction = async (action: 'enable' | 'disable' | 'delete') => {
     if (!activeDictId || checkedEntryIds.size === 0) return;
-    if (action === 'delete' && !window.confirm(`選択した ${checkedEntryIds.size} 件の辞書項目を削除しますか？`)) {
+    if (
+      action === 'delete' &&
+      !window.confirm(t('dict.confirm.bulkDelete', { count: checkedEntryIds.size }))
+    ) {
       return;
     }
     try {
@@ -417,7 +419,7 @@ export function DictionaryView({
       maybeUpdateImpactBanner(res.impact_summary?.affected_count);
       await loadEntries(activeDictId);
       await loadDicts();
-      onNotify(`選択した ${res.updated_count} 件を一括処理しました。`);
+      onNotify(t('dict.toast.bulkUpdated', { count: res.updated_count }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
@@ -433,7 +435,9 @@ export function DictionaryView({
         apply_dictionary: true,
       });
       setPreviewAudio(res.file_path);
-      onNotify(`辞書適用テキストで試し読み音声を生成しました（${(res.duration_ms / 1000).toFixed(2)}秒）。`);
+      onNotify(
+        t('dict.toast.synthPreviewDone', { seconds: (res.duration_ms / 1000).toFixed(2) }),
+      );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -459,15 +463,15 @@ export function DictionaryView({
           'dictionaries',
           filename,
           data,
-          all ? '全読み上げ辞書 JSON を保存' : '読み上げ辞書 JSON を保存',
+          all ? t('dict.dialog.saveAllJson') : t('dict.dialog.saveJson'),
         );
         if (res.cancelled) return;
         onNotify(
-          `読み上げ辞書 JSON を保存しました（${res.saved_path}）。`,
+          t('dict.toast.savedJson', { path: res.saved_path ?? '' }),
           false,
           res.saved_path
             ? {
-                label: 'フォルダを開く',
+                label: t('common.openFolder'),
                 onClick: () => {
                   void api.openFolder(res.saved_path!).catch((err) => {
                     onNotify(err instanceof Error ? err.message : String(err), true);
@@ -478,7 +482,7 @@ export function DictionaryView({
         );
       } catch {
         downloadJsonFile(data, filename);
-        onNotify(`読み上げ辞書をエクスポートしました（${filename}）。`);
+        onNotify(t('dict.toast.exportedJson', { filename }));
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -497,10 +501,14 @@ export function DictionaryView({
       if (res.cancelled) return;
       if (res.saved_path) {
         onNotify(
-          `辞書を ${format.toUpperCase()} で保存しました（${res.entry_count}項目: ${res.filename}）。`,
+          t('dict.toast.savedTabular', {
+            format: format.toUpperCase(),
+            count: res.entry_count,
+            filename: res.filename ?? '',
+          }),
           false,
           {
-            label: 'フォルダを開く',
+            label: t('common.openFolder'),
             onClick: () => {
               void api.openFolder(res.saved_path!).catch((err) => {
                 onNotify(err instanceof Error ? err.message : String(err), true);
@@ -514,7 +522,12 @@ export function DictionaryView({
           res.filename ?? `dictionary.${format}`,
           format === 'tsv' ? 'text/tab-separated-values;charset=utf-8' : 'text/csv;charset=utf-8',
         );
-        onNotify(`辞書を ${format.toUpperCase()} で出力しました（${res.entry_count}項目）。`);
+        onNotify(
+          t('dict.toast.exportedTabular', {
+            format: format.toUpperCase(),
+            count: res.entry_count,
+          }),
+        );
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -525,34 +538,34 @@ export function DictionaryView({
     <div className="two-col-page">
       <div className="sidebar-list" style={{ width: 270 }}>
         <div className="toolbar" style={{ justifyContent: 'space-between' }}>
-          <strong>読み上げ辞書</strong>
+          <strong>{t('dict.title')}</strong>
           <button type="button" className="small primary" onClick={openCreateDictModal}>
-            <Plus size={12} /> 新規辞書
+            <Plus size={12} /> {t('dict.action.newDict')}
           </button>
         </div>
         <div className="toolbar" style={{ gap: 4, padding: '5px 8px', flexWrap: 'wrap' }}>
           <button
             type="button"
             className="small"
-            title="CSV / TSV / Google Sheets / JSON から読み上げ辞書をインポート"
+            title={t('dict.tooltip.import')}
             onClick={() => setShowImportModal(true)}
           >
-            <Upload size={11} /> インポート
+            <Upload size={11} /> {t('common.import')}
           </button>
           <button
             type="button"
             className="small"
             disabled={!activeDictId}
-            title="選択中の辞書を CSV で保存（カテゴリー絞り込みにも連動）"
+            title={t('dict.tooltip.exportCsv')}
             onClick={() => void handleExportTabular('csv', false)}
           >
-            <FileSpreadsheet size={11} /> CSV出力
+            <FileSpreadsheet size={11} /> {t('dict.action.exportCsv')}
           </button>
           <button
             type="button"
             className="small"
             disabled={!activeDictId}
-            title="選択中の辞書を JSON で保存"
+            title={t('dict.tooltip.exportJson')}
             onClick={() => void handleExportDictionaryJson(false)}
           >
             <Download size={11} /> JSON
@@ -561,10 +574,10 @@ export function DictionaryView({
             type="button"
             className="small"
             disabled={dicts.length === 0}
-            title="すべての辞書をまとめて JSON で保存"
+            title={t('dict.tooltip.exportAllJson')}
             onClick={() => void handleExportDictionaryJson(true)}
           >
-            全JSON
+            {t('dict.action.exportAllJson')}
           </button>
         </div>
         <div className="toolbar" style={{ justifyContent: 'space-between', padding: '4px 8px' }}>
@@ -573,7 +586,7 @@ export function DictionaryView({
             className={`small ${pendingAffectedCount > 0 ? 'primary' : ''}`}
             onClick={() => setShowImpactModal(true)}
           >
-            <AlertTriangle size={11} /> 影響範囲を確認
+            <AlertTriangle size={11} /> {t('dict.action.checkImpact')}
             {pendingAffectedCount > 0 ? ` (${pendingAffectedCount})` : ''}
           </button>
           <label className="row" style={{ fontSize: 11, cursor: 'pointer' }}>
@@ -582,17 +595,18 @@ export function DictionaryView({
               checked={includeArchived}
               onChange={(e) => setIncludeArchived(e.target.checked)}
             />
-            アーカイブ
+            {t('dict.filter.archived')}
           </label>
         </div>
         <div className="scroll-area" style={{ padding: 0 }}>
           {dicts.map((d) => {
+            const assignCount = (d.assigned_project_count ?? 0) + (d.assigned_preset_count ?? 0);
             const assignBadge =
               d.scope === 'global'
-                ? '全PJ適用'
-                : (d.assigned_project_count ?? 0) + (d.assigned_preset_count ?? 0) > 0
-                  ? `割当 ${(d.assigned_project_count ?? 0) + (d.assigned_preset_count ?? 0)}件`
-                  : '未割当';
+                ? t('dict.assign.allProjects')
+                : assignCount > 0
+                  ? t('dict.assign.count', { count: assignCount })
+                  : t('dict.assign.none');
             return (
               <div
                 key={d.id}
@@ -610,7 +624,7 @@ export function DictionaryView({
                     {d.name}
                   </span>
                   <span className="badge badge-muted" style={{ fontSize: 10 }}>
-                    {SCOPE_SHORT[d.scope] ?? d.scope}
+                    {td(`dict.scopeShort.${d.scope}`, d.scope)}
                   </span>
                 </div>
                 <div
@@ -618,7 +632,7 @@ export function DictionaryView({
                   style={{ fontSize: 10.5, justifyContent: 'space-between', marginTop: 2 }}
                 >
                   <span>
-                    {d.entry_count}項目 ・ 優先{d.priority}
+                    {t('dict.sidebar.meta', { count: d.entry_count, priority: d.priority })}
                   </span>
                   <span>{assignBadge}</span>
                 </div>
@@ -637,10 +651,13 @@ export function DictionaryView({
                 <div className="row-wrap" style={{ gap: 8 }}>
                   <strong style={{ fontSize: 14 }}>{activeDict.name}</strong>
                   <span className="badge badge-info">
-                    {SCOPE_LABELS[activeDict.scope] ?? activeDict.scope}
+                    {td(`dict.scope.${activeDict.scope}`, activeDict.scope)}
                   </span>
                   <span className="mono muted" style={{ fontSize: 11.5 }}>
-                    優先度 {activeDict.priority} ・ v{activeDict.version}
+                    {t('dict.header.priorityVersion', {
+                      priority: activeDict.priority,
+                      version: activeDict.version,
+                    })}
                   </span>
                   <label className="row" style={{ cursor: 'pointer', fontSize: 12 }}>
                     <input
@@ -654,7 +671,7 @@ export function DictionaryView({
                         await loadDicts();
                       }}
                     />
-                    有効
+                    {t('common.enabled')}
                   </label>
                 </div>
                 <div className="row" style={{ gap: 4 }}>
@@ -663,21 +680,21 @@ export function DictionaryView({
                     className="small"
                     onClick={() => openEditDictModal(activeDict)}
                   >
-                    <Pencil size={11} /> 辞書設定
+                    <Pencil size={11} /> {t('dict.action.dictSettings')}
                   </button>
                   <button
                     type="button"
                     className="small"
                     onClick={() => void handleDuplicateDict()}
                   >
-                    <Copy size={11} /> 複製
+                    <Copy size={11} /> {t('common.duplicate')}
                   </button>
                   <button
                     type="button"
                     className="small danger"
                     onClick={() => void handleDeleteDict()}
                   >
-                    <Trash2 size={11} /> 削除
+                    <Trash2 size={11} /> {t('common.delete')}
                   </button>
                 </div>
               </div>
@@ -690,7 +707,7 @@ export function DictionaryView({
                 (activeDict.assigned_project_count ?? 0) === 0 &&
                 (activeDict.assigned_preset_count ?? 0) === 0 && (
                   <div className="muted" style={{ fontSize: 11, marginTop: 4, color: 'var(--warn)' }}>
-                    ※ この辞書は現在どのプロジェクト／プリセットにも割り当てられていません（方針 2：割り当てたプロジェクト／プリセットでのみ適用されます）。プロジェクト編集またはプリセット画面から割り当ててください。
+                    {t('dict.header.unassignedWarning')}
                   </div>
                 )}
             </div>
@@ -711,15 +728,16 @@ export function DictionaryView({
             >
               <span style={{ fontSize: 12 }}>
                 <AlertTriangle size={13} style={{ verticalAlign: -2, color: 'var(--warn)' }} />{' '}
-                辞書の変更により、生成済み音声 <strong>{pendingAffectedCount} 件</strong>{' '}
-                の読み上げ文が変化しました（変更がない音声は影響対象外です）。
+                {t('dict.impactBanner.prefix')}
+                <strong>{t('dict.impactBanner.count', { count: pendingAffectedCount })}</strong>
+                {t('dict.impactBanner.suffix')}
               </span>
               <button
                 type="button"
                 className="small primary"
                 onClick={() => setShowImpactModal(true)}
               >
-                影響範囲を確認して再生成
+                {t('dict.impactBanner.action')}
               </button>
             </div>
           )}
@@ -730,11 +748,11 @@ export function DictionaryView({
               <div className="row-wrap" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
                 <strong style={{ fontSize: 12 }}>
                   {conflictInfo.conflict_count > 0
-                    ? `⚠ 同一優先度の読み競合が ${conflictInfo.conflict_count} 件あります`
-                    : `同表記の重複登録（優先順位で解決済み）: ${conflictInfo.duplicate_count} 件`}
+                    ? t('dict.conflict.titleConflict', { count: conflictInfo.conflict_count })
+                    : t('dict.conflict.titleDuplicate', { count: conflictInfo.duplicate_count })}
                 </strong>
                 <span className="muted" style={{ fontSize: 11 }}>
-                  項目の「優先度」（小さいほど優先）を変更すると競合を解消できます
+                  {t('dict.conflict.hint')}
                 </span>
               </div>
               <div className="row-wrap" style={{ gap: 6 }}>
@@ -749,7 +767,9 @@ export function DictionaryView({
                     onClick={() => setSearchQuery(dup.surface)}
                   >
                     {dup.surface} → {dup.winner_reading}
-                    {dup.is_conflict ? ' [競合]' : ` (${dup.entries.length}件)`}
+                    {dup.is_conflict
+                      ? t('dict.conflict.badgeConflict')
+                      : t('dict.conflict.badgeCount', { count: dup.entries.length })}
                   </span>
                 ))}
               </div>
@@ -758,22 +778,22 @@ export function DictionaryView({
 
           {/* Quick-Add Entry Card */}
           <div className="card">
-            <div className="card-title">辞書項目の追加（字幕本文は書き換えず読み上げ用テキストのみ変換）</div>
+            <div className="card-title">{t('dict.quickAdd.title')}</div>
             <div className="row-wrap">
               <input
-                placeholder="表記（例: 役小角）"
+                placeholder={t('dict.quickAdd.surfacePlaceholder')}
                 value={surface}
                 onChange={(e) => setSurface(e.target.value)}
                 style={{ width: 140 }}
               />
               <input
-                placeholder="読み（例: えんのおづぬ）"
+                placeholder={t('dict.quickAdd.readingPlaceholder')}
                 value={reading}
                 onChange={(e) => setReading(e.target.value)}
                 style={{ width: 170 }}
               />
               <input
-                placeholder="カテゴリー"
+                placeholder={t('dict.field.category')}
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 style={{ width: 105 }}
@@ -784,26 +804,26 @@ export function DictionaryView({
                   setMatchType(e.target.value as 'exact' | 'word_boundary' | 'case_insensitive')
                 }
               >
-                <option value="exact">完全一致</option>
-                <option value="word_boundary">英単語境界</option>
-                <option value="case_insensitive">大小文字無視</option>
+                <option value="exact">{t('dict.matchType.exact')}</option>
+                <option value="word_boundary">{t('dict.matchType.word_boundary')}</option>
+                <option value="case_insensitive">{t('dict.matchType.case_insensitive')}</option>
               </select>
               <input
                 type="number"
-                title="適用優先度（小さいほど優先）"
-                placeholder="優先度"
+                title={t('dict.field.priorityTitle')}
+                placeholder={t('dict.field.priority')}
                 value={priority}
                 onChange={(e) => setPriority(e.target.value)}
                 style={{ width: 64 }}
               />
               <input
-                placeholder="メモ"
+                placeholder={t('dict.field.notes')}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 style={{ flex: 1, minWidth: 100 }}
               />
               <button type="button" className="primary small" onClick={() => void handleAddEntry()}>
-                <Plus size={12} /> 登録
+                <Plus size={12} /> {t('dict.action.register')}
               </button>
             </div>
           </div>
@@ -812,28 +832,28 @@ export function DictionaryView({
           <div className="card">
             <div className="row-wrap" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
               <span className="card-title" style={{ marginBottom: 0 }}>
-                辞書適用プレビュー＆試し読み
+                {t('dict.preview.title')}
               </span>
               <div className="row-wrap" style={{ gap: 6 }}>
                 <select
-                  aria-label="プレビュー適用コンテキスト"
+                  aria-label={t('dict.preview.contextAria')}
                   value={previewContextMode}
                   onChange={(e) =>
                     setPreviewContextMode(e.target.value as 'active_dict' | 'project_preset')
                   }
                 >
-                  <option value="active_dict">選択中の辞書＋共通辞書で試す</option>
-                  <option value="project_preset">プロジェクト×プリセット（6段階実適用）</option>
+                  <option value="active_dict">{t('dict.preview.modeActiveDict')}</option>
+                  <option value="project_preset">{t('dict.preview.modeProjectPreset')}</option>
                 </select>
                 {previewContextMode === 'project_preset' && projects.length > 0 && (
                   <select
-                    aria-label="プレビュー対象プロジェクト"
+                    aria-label={t('dict.preview.projectAria')}
                     value={previewProjectId}
                     onChange={(e) => setPreviewProjectId(e.target.value)}
                   >
                     {projects.map((p) => (
                       <option key={p.id} value={p.id}>
-                        PJ: {p.name}
+                        {t('dict.preview.projectOption', { name: p.name })}
                       </option>
                     ))}
                   </select>
@@ -849,8 +869,10 @@ export function DictionaryView({
             {previewResult && (
               <div style={{ marginTop: 8 }}>
                 <div className="form-label" style={{ marginBottom: 4 }}>
-                  変換結果（適用 {previewResult.applied.length} 件 / 競合{' '}
-                  {previewResult.conflicts.length} 件）
+                  {t('dict.preview.resultHeader', {
+                    applied: previewResult.applied.length,
+                    conflicts: previewResult.conflicts.length,
+                  })}
                 </div>
                 <div className="dict-preview-box">
                   {buildDictionarySegments(previewResult.source_text, previewResult.applied).map(
@@ -875,7 +897,7 @@ export function DictionaryView({
                 value={previewPresetId}
                 onChange={(e) => setPreviewPresetId(e.target.value)}
               >
-                <option value="">既定モデル（参照なし）</option>
+                <option value="">{t('dict.preview.defaultModel')}</option>
                 {characters.flatMap((c) =>
                   c.presets.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -890,7 +912,8 @@ export function DictionaryView({
                 disabled={synthBusy}
                 onClick={() => void handleSynthesizePreview()}
               >
-                <Mic size={12} /> {synthBusy ? '生成中...' : '辞書適用で試し読み'}
+                <Mic size={12} />{' '}
+                {synthBusy ? t('dict.preview.synthesizing') : t('dict.preview.synthesize')}
               </button>
             </div>
             {previewAudio && (
@@ -908,18 +931,20 @@ export function DictionaryView({
                   <Search size={12} className="muted" />
                   <input
                     type="search"
-                    placeholder="表記・読み・タグ・メモを検索..."
+                    placeholder={t('dict.entries.searchPlaceholder')}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     style={{ width: 210 }}
                   />
                 </div>
                 <select
-                  aria-label="カテゴリー絞り込み"
+                  aria-label={t('dict.entries.categoryFilterAria')}
                   value={categoryFilter}
                   onChange={(e) => setCategoryFilter(e.target.value)}
                 >
-                  <option value="all">全カテゴリー ({entries.length})</option>
+                  <option value="all">
+                    {t('dict.entries.allCategories', { count: entries.length })}
+                  </option>
                   {entryCategories.map((c) => (
                     <option key={c} value={c}>
                       {c}
@@ -927,39 +952,44 @@ export function DictionaryView({
                   ))}
                 </select>
                 <span className="muted mono" style={{ fontSize: 11 }}>
-                  表示 {filteredEntries.length} / {entries.length} 件
+                  {t('dict.entries.shownCount', {
+                    shown: filteredEntries.length,
+                    total: entries.length,
+                  })}
                 </span>
               </div>
               {checkedEntryIds.size > 0 && (
                 <div className="row-wrap" style={{ gap: 4 }}>
-                  <span className="badge badge-info">選択 {checkedEntryIds.size}件</span>
+                  <span className="badge badge-info">
+                    {t('dict.entries.selectedCount', { count: checkedEntryIds.size })}
+                  </span>
                   <button
                     type="button"
                     className="small"
                     onClick={() => void handleBulkEntryAction('enable')}
                   >
-                    一括有効
+                    {t('dict.entries.bulkEnable')}
                   </button>
                   <button
                     type="button"
                     className="small"
                     onClick={() => void handleBulkEntryAction('disable')}
                   >
-                    一括無効
+                    {t('dict.entries.bulkDisable')}
                   </button>
                   <button
                     type="button"
                     className="small"
                     onClick={() => void handleExportTabular('csv', true)}
                   >
-                    選択CSV出力
+                    {t('dict.entries.exportSelectedCsv')}
                   </button>
                   <button
                     type="button"
                     className="small danger"
                     onClick={() => void handleBulkEntryAction('delete')}
                   >
-                    一括削除
+                    {t('dict.entries.bulkDelete')}
                   </button>
                 </div>
               )}
@@ -971,7 +1001,7 @@ export function DictionaryView({
                   <th style={{ width: 28 }}>
                     <input
                       type="checkbox"
-                      aria-label="表示中項目を全選択"
+                      aria-label={t('dict.entries.selectAllVisibleAria')}
                       checked={
                         filteredEntries.length > 0 &&
                         filteredEntries.every((e) => checkedEntryIds.has(e.id))
@@ -985,14 +1015,14 @@ export function DictionaryView({
                       }}
                     />
                   </th>
-                  <th style={{ width: 42 }}>有効</th>
-                  <th>表記</th>
-                  <th>読み上げ用表記</th>
-                  <th style={{ width: 100 }}>カテゴリー</th>
-                  <th style={{ width: 54 }}>優先</th>
-                  <th style={{ width: 105 }}>一致方式</th>
-                  <th>メモ</th>
-                  <th style={{ width: 96 }}>操作</th>
+                  <th style={{ width: 42 }}>{t('common.enabled')}</th>
+                  <th>{t('dict.col.surface')}</th>
+                  <th>{t('dict.col.reading')}</th>
+                  <th style={{ width: 100 }}>{t('dict.field.category')}</th>
+                  <th style={{ width: 54 }}>{t('dict.col.priority')}</th>
+                  <th style={{ width: 105 }}>{t('dict.col.matchType')}</th>
+                  <th>{t('dict.field.notes')}</th>
+                  <th style={{ width: 96 }}>{t('dict.col.actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1000,15 +1030,15 @@ export function DictionaryView({
                   <tr>
                     <td colSpan={9} className="muted" style={{ padding: 20, textAlign: 'center' }}>
                       {entries.length === 0
-                        ? 'まだ辞書項目が登録されていません。'
-                        : '検索条件に一致する辞書項目がありません。'}
+                        ? t('dict.entries.empty')
+                        : t('dict.entries.emptyFiltered')}
                     </td>
                   </tr>
                 ) : (
                   filteredEntries.map((e) => (
                     <tr
                       key={e.id}
-                      title="ダブルクリックで編集"
+                      title={t('dict.entries.doubleClickEdit')}
                       onDoubleClick={() => openEditEntryModal(e)}
                     >
                       <td onDoubleClick={(ev) => ev.stopPropagation()}>
@@ -1051,8 +1081,8 @@ export function DictionaryView({
                           <button
                             type="button"
                             className="small icon-btn"
-                            title="この辞書項目を編集"
-                            aria-label="編集"
+                            title={t('dict.entries.editTitle')}
+                            aria-label={t('common.edit')}
                             onClick={() => openEditEntryModal(e)}
                           >
                             <Pencil size={12} />
@@ -1060,8 +1090,8 @@ export function DictionaryView({
                           <button
                             type="button"
                             className="small icon-btn"
-                            title="この辞書項目を複製"
-                            aria-label="複製"
+                            title={t('dict.entries.duplicateTitle')}
+                            aria-label={t('common.duplicate')}
                             onClick={async () => {
                               await api.duplicateDictionaryEntry(e.id);
                               await loadEntries(activeDictId);
@@ -1073,8 +1103,8 @@ export function DictionaryView({
                           <button
                             type="button"
                             className="small icon-btn danger"
-                            title="この辞書項目を削除"
-                            aria-label="削除"
+                            title={t('dict.entries.deleteTitle')}
+                            aria-label={t('common.delete')}
                             onClick={async () => {
                               const res = await api.deleteDictionaryEntry(e.id);
                               maybeUpdateImpactBanner(res.impact_summary?.affected_count);
@@ -1098,13 +1128,15 @@ export function DictionaryView({
       {/* Create / Edit Dictionary Modal */}
       <ModalDialog
         open={dictModalMode !== null}
-        title={dictModalMode === 'create' ? '新しい読み上げ辞書を作成' : '辞書設定を編集'}
+        title={
+          dictModalMode === 'create' ? t('dict.modal.createTitle') : t('dict.modal.editTitle')
+        }
         onClose={() => setDictModalMode(null)}
         maxWidth={520}
         footer={
           <>
             <button type="button" disabled={savingDict} onClick={() => setDictModalMode(null)}>
-              キャンセル
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -1112,22 +1144,22 @@ export function DictionaryView({
               disabled={savingDict || !dictFormName.trim()}
               onClick={() => void handleSaveDictModal()}
             >
-              <Save size={12} /> {savingDict ? '保存中...' : '保存'}
+              <Save size={12} /> {savingDict ? t('common.saving') : t('common.save')}
             </button>
           </>
         }
       >
         <div className="form-grid">
-          <span className="form-label">辞書名 *</span>
+          <span className="form-label">{t('dict.modal.nameLabel')}</span>
           <input
             autoFocus
             type="text"
-            placeholder="例：能楽辞書 / 歴史・民俗学辞書 / AI・IT辞書"
+            placeholder={t('dict.modal.namePlaceholder')}
             value={dictFormName}
             onChange={(e) => setDictFormName(e.target.value)}
           />
 
-          <span className="form-label">適用スコープ</span>
+          <span className="form-label">{t('dict.modal.scopeLabel')}</span>
           <div>
             <select
               value={dictFormScope}
@@ -1135,13 +1167,13 @@ export function DictionaryView({
                 setDictFormScope(e.target.value as 'global' | 'domain' | 'character' | 'project')
               }
             >
-              <option value="domain">分野別辞書（割り当てたプロジェクト／プリセットで適用）</option>
-              <option value="project">プロジェクト専用辞書（分野別より優先）</option>
-              <option value="character">キャラ専用辞書（割り当てたプリセットで適用）</option>
-              <option value="global">共通辞書（全プロジェクトで常に適用）</option>
+              <option value="domain">{t('dict.modal.scopeDomain')}</option>
+              <option value="project">{t('dict.modal.scopeProject')}</option>
+              <option value="character">{t('dict.modal.scopeCharacter')}</option>
+              <option value="global">{t('dict.modal.scopeGlobal')}</option>
             </select>
             <div className="muted" style={{ fontSize: 11, marginTop: 3 }}>
-              優先順位：個別指定 ＞ プロジェクト専用 ＞ キャラ専用 ＞ 分野別 ＞ 共通辞書
+              {t('dict.modal.priorityOrderHint')}
             </div>
           </div>
 
@@ -1149,15 +1181,15 @@ export function DictionaryView({
             (dictFormScope === 'domain' || dictFormScope === 'project') &&
             projects.length > 0 && (
               <>
-                <span className="form-label">作成と同時に割当</span>
+                <span className="form-label">{t('dict.modal.assignOnCreate')}</span>
                 <select
                   value={dictFormAssignProjectId}
                   onChange={(e) => setDictFormAssignProjectId(e.target.value)}
                 >
-                  <option value="">（あとから割り当てる）</option>
+                  <option value="">{t('dict.modal.assignLater')}</option>
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
-                      プロジェクト「{p.name}」へ割り当てる
+                      {t('dict.modal.assignToProject', { name: p.name })}
                     </option>
                   ))}
                 </select>
@@ -1166,12 +1198,12 @@ export function DictionaryView({
 
           {dictModalMode === 'create' && dictFormScope === 'character' && characters.length > 0 && (
             <>
-              <span className="form-label">作成と同時に割当</span>
+              <span className="form-label">{t('dict.modal.assignOnCreate')}</span>
               <select
                 value={dictFormAssignPresetId}
                 onChange={(e) => setDictFormAssignPresetId(e.target.value)}
               >
-                <option value="">（あとから割り当てる）</option>
+                <option value="">{t('dict.modal.assignLater')}</option>
                 {characters.flatMap((c) =>
                   c.presets.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -1183,7 +1215,7 @@ export function DictionaryView({
             </>
           )}
 
-          <span className="form-label">優先度</span>
+          <span className="form-label">{t('dict.field.priority')}</span>
           <input
             type="number"
             value={dictFormPriority}
@@ -1191,21 +1223,21 @@ export function DictionaryView({
             style={{ width: 90 }}
           />
 
-          <span className="form-label">説明</span>
+          <span className="form-label">{t('dict.modal.descLabel')}</span>
           <textarea
             rows={2}
             value={dictFormDesc}
             onChange={(e) => setDictFormDesc(e.target.value)}
           />
 
-          <span className="form-label">状態</span>
+          <span className="form-label">{t('dict.modal.statusLabel')}</span>
           <label className="row" style={{ cursor: 'pointer' }}>
             <input
               type="checkbox"
               checked={dictFormEnabled}
               onChange={(e) => setDictFormEnabled(e.target.checked)}
             />
-            <span>この辞書を有効にする</span>
+            <span>{t('dict.modal.enableDict')}</span>
           </label>
         </div>
       </ModalDialog>
@@ -1213,13 +1245,13 @@ export function DictionaryView({
       {/* Edit Entry Modal */}
       <ModalDialog
         open={Boolean(editingEntry)}
-        title="辞書項目を編集"
+        title={t('dict.entryModal.title')}
         onClose={() => setEditingEntry(null)}
         maxWidth={540}
         footer={
           <>
             <button type="button" disabled={savingEdit} onClick={() => setEditingEntry(null)}>
-              キャンセル
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -1227,13 +1259,14 @@ export function DictionaryView({
               disabled={savingEdit || !editSurface.trim() || !editReading.trim()}
               onClick={() => void handleSaveEditEntry()}
             >
-              <Save size={12} /> {savingEdit ? '保存中...' : '変更を保存'}
+              <Save size={12} />{' '}
+              {savingEdit ? t('common.saving') : t('dict.entryModal.saveChanges')}
             </button>
           </>
         }
       >
         <div className="form-grid">
-          <span className="form-label">表記 *</span>
+          <span className="form-label">{t('dict.entryModal.surfaceLabel')}</span>
           <input
             autoFocus
             type="text"
@@ -1241,29 +1274,29 @@ export function DictionaryView({
             onChange={(e) => setEditSurface(e.target.value)}
           />
 
-          <span className="form-label">読み上げ用表記 *</span>
+          <span className="form-label">{t('dict.entryModal.readingLabel')}</span>
           <input
             type="text"
             value={editReading}
             onChange={(e) => setEditReading(e.target.value)}
           />
 
-          <span className="form-label">カテゴリー</span>
+          <span className="form-label">{t('dict.field.category')}</span>
           <input
             type="text"
             value={editCategory}
             onChange={(e) => setEditCategory(e.target.value)}
           />
 
-          <span className="form-label">タグ（カンマ区切り）</span>
+          <span className="form-label">{t('dict.entryModal.tagsLabel')}</span>
           <input
             type="text"
-            placeholder="例：能楽, 舞台, 固有名詞"
+            placeholder={t('dict.entryModal.tagsPlaceholder')}
             value={editTagsText}
             onChange={(e) => setEditTagsText(e.target.value)}
           />
 
-          <span className="form-label">優先度（小さいほど優先）</span>
+          <span className="form-label">{t('dict.entryModal.priorityLabel')}</span>
           <input
             type="number"
             style={{ width: 90 }}
@@ -1271,49 +1304,49 @@ export function DictionaryView({
             onChange={(e) => setEditPriority(e.target.value)}
           />
 
-          <span className="form-label">一致方式</span>
+          <span className="form-label">{t('dict.col.matchType')}</span>
           <select
             value={editMatchType}
             onChange={(e) =>
               setEditMatchType(e.target.value as 'exact' | 'word_boundary' | 'case_insensitive')
             }
           >
-            <option value="exact">完全一致（日本語標準）</option>
-            <option value="word_boundary">英単語境界（AI/LoRA向け）</option>
-            <option value="case_insensitive">大小文字無視</option>
+            <option value="exact">{t('dict.entryModal.matchExact')}</option>
+            <option value="word_boundary">{t('dict.entryModal.matchWordBoundary')}</option>
+            <option value="case_insensitive">{t('dict.entryModal.matchCaseInsensitive')}</option>
           </select>
 
-          <span className="form-label">メモ</span>
+          <span className="form-label">{t('dict.field.notes')}</span>
           <input
             type="text"
             value={editNotes}
             onChange={(e) => setEditNotes(e.target.value)}
           />
 
-          <span className="form-label">出典・根拠</span>
+          <span className="form-label">{t('dict.entryModal.sourceLabel')}</span>
           <input
             type="text"
-            placeholder="任意：辞書・資料名"
+            placeholder={t('dict.entryModal.sourcePlaceholder')}
             value={editSource}
             onChange={(e) => setEditSource(e.target.value)}
           />
 
-          <span className="form-label">参考URL</span>
+          <span className="form-label">{t('dict.entryModal.sourceUrlLabel')}</span>
           <input
             type="url"
-            placeholder="任意：https://..."
+            placeholder={t('dict.entryModal.sourceUrlPlaceholder')}
             value={editSourceUrl}
             onChange={(e) => setEditSourceUrl(e.target.value)}
           />
 
-          <span className="form-label">状態</span>
+          <span className="form-label">{t('dict.modal.statusLabel')}</span>
           <label className="row" style={{ cursor: 'pointer' }}>
             <input
               type="checkbox"
               checked={editEnabled}
               onChange={(e) => setEditEnabled(e.target.checked)}
             />
-            <span>この辞書項目を有効にする</span>
+            <span>{t('dict.entryModal.enableEntry')}</span>
           </label>
         </div>
       </ModalDialog>

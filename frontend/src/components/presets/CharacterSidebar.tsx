@@ -2,6 +2,7 @@ import { useState, type DragEvent as ReactDragEvent } from 'react';
 import { ChevronDown, ChevronUp, GripVertical, Plus, Sparkles } from 'lucide-react';
 import { api, mediaUrl } from '../../api/client';
 import type { NotifyFn } from '../../hooks/useToast';
+import { useI18n } from '../../i18n';
 import type { Character, DiagnosticsResponse } from '../../types/api';
 
 interface CharacterSidebarProps {
@@ -25,6 +26,7 @@ export function CharacterSidebar({
   onRefreshCharacters,
   onNotify,
 }: CharacterSidebarProps) {
+  const { t } = useI18n();
   const [dragCharId, setDragCharId] = useState<string | null>(null);
   const [charDropTarget, setCharDropTarget] = useState<{
     charId: string;
@@ -35,7 +37,7 @@ export function CharacterSidebar({
     try {
       await api.reorderCharacters(nextIds);
       await onRefreshCharacters();
-      onNotify('キャラクターの並び順を更新しました。');
+      onNotify(t('presets.sidebar.orderUpdated'));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
@@ -86,9 +88,9 @@ export function CharacterSidebar({
   return (
     <div className="sidebar-list">
       <div className="toolbar" style={{ justifyContent: 'space-between' }}>
-        <strong>キャラクター ({characters.length})</strong>
+        <strong>{t('presets.sidebar.heading', { count: characters.length })}</strong>
         <button type="button" className="small primary" onClick={onOpenNewCharModal}>
-          <Plus size={12} /> 追加
+          <Plus size={12} /> {t('common.add')}
         </button>
       </div>
 
@@ -100,7 +102,7 @@ export function CharacterSidebar({
             style={{ width: '100%' }}
             onClick={() => void onBootstrapLocal()}
           >
-            <Sparkles size={12} /> ローカル既定資産を初期登録
+            <Sparkles size={12} /> {t('presets.sidebar.bootstrapLocal')}
           </button>
         </div>
       )}
@@ -134,8 +136,8 @@ export function CharacterSidebar({
               <div className="row" style={{ gap: 8, width: '100%' }}>
                 <span
                   className="drag-handle"
-                  title="ドラッグしてキャラクターの並び順を変更"
-                  aria-label={`${c.name} をドラッグして並び替え`}
+                  title={t('presets.sidebar.dragTitle')}
+                  aria-label={t('presets.sidebar.dragAria', { name: c.name })}
                   style={{ flexShrink: 0 }}
                 >
                   <GripVertical size={13} />
@@ -160,7 +162,10 @@ export function CharacterSidebar({
                     {c.name}
                   </div>
                   <div className="mono muted truncate">
-                    {c.slug} ・ {c.presets.length}プリセット
+                    {t('presets.sidebar.presetCountMeta', {
+                      slug: c.slug,
+                      count: c.presets.length,
+                    })}
                   </div>
                 </div>
                 <div className="char-order-btns" onClick={(e) => e.stopPropagation()}>
@@ -168,8 +173,8 @@ export function CharacterSidebar({
                     type="button"
                     className="char-order-btn"
                     disabled={idx === 0}
-                    title="上へ移動"
-                    aria-label={`${c.name} を上へ移動`}
+                    title={t('presets.sidebar.moveUpTitle')}
+                    aria-label={t('presets.sidebar.moveUpAria', { name: c.name })}
                     onClick={() => void handleCharMove(idx, -1)}
                   >
                     <ChevronUp size={12} />
@@ -178,8 +183,8 @@ export function CharacterSidebar({
                     type="button"
                     className="char-order-btn"
                     disabled={idx === characters.length - 1}
-                    title="下へ移動"
-                    aria-label={`${c.name} を下へ移動`}
+                    title={t('presets.sidebar.moveDownTitle')}
+                    aria-label={t('presets.sidebar.moveDownAria', { name: c.name })}
                     onClick={() => void handleCharMove(idx, 1)}
                   >
                     <ChevronDown size={12} />

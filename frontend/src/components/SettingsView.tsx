@@ -14,15 +14,18 @@ import {
   Upload,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { useI18n } from '../i18n';
 import type { DiagnosticsResponse, GoogleSheetsStatus } from '../types/api';
 import {
   FILENAME_PLACEHOLDER_FALLBACK,
   buildTimestampedExportFilename,
   downloadJsonFile,
+  localizeFilenamePlaceholders,
   renderFilenameTemplatePreview,
 } from '../utils/format';
 import type { ResolvedTheme, ThemePreference } from '../utils/theme';
 import { BackupRestoreCard } from './ui/BackupRestoreCard';
+import { LanguagePreferenceSelector } from './ui/LanguageToggle';
 import { MaintenanceCard } from './ui/MaintenanceCard';
 import { ModalDialog } from './ui/ModalDialog';
 import { ThemePreferenceSelector } from './ui/ThemeToggle';
@@ -48,18 +51,19 @@ export function SettingsView({
   onDataRestored,
   onNotify,
 }: SettingsViewProps) {
+  const { locale, t } = useI18n();
   const [settings, setSettings] = useState<Record<string, unknown>>({});
   const [probing, setProbing] = useState(false);
   const [showRestartModal, setShowRestartModal] = useState(false);
   const [restarting, setRestarting] = useState(false);
-  const [restartStatusText, setRestartStatusText] = useState('');
+  const [restartPhase, setRestartPhase] = useState<'' | 'requesting' | 'waiting' | 'done'>('');
   const takeInputRef = useRef<HTMLInputElement | null>(null);
   const exportInputRef = useRef<HTMLInputElement | null>(null);
   const settingsImportInputRef = useRef<HTMLInputElement | null>(null);
   const [importPreview, setImportPreview] = useState<{
     payload: Record<string, unknown>;
-    takeTemplate: string;
-    exportTemplate: string;
+    takeTemplate: string | null;
+    exportTemplate: string | null;
     hasTheme: boolean;
     pathCount: number;
   } | null>(null);
@@ -72,7 +76,8 @@ export function SettingsView({
   const [gsStatus, setGsStatus] = useState<GoogleSheetsStatus | null>(null);
   const [gsBusy, setGsBusy] = useState(false);
 
-  const placeholders = diagnostics?.filename_placeholders ?? FILENAME_PLACEHOLDER_FALLBACK;
+  const rawPlaceholders = diagnostics?.filename_placeholders ?? FILENAME_PLACEHOLDER_FALLBACK;
+  const placeholders = localizeFilenamePlaceholders(rawPlaceholders, locale);
   const takePlaceholders = placeholders.filter((p) => p.targets.includes('take'));
   const exportPlaceholders = placeholders.filter((p) => p.targets.includes('export'));
 
@@ -116,9 +121,9 @@ export function SettingsView({
         .then((next) => {
           setGsStatus(next);
           if (next.auth_flow_status === 'completed' && next.connected) {
-            onNotify('Google スプレッドシートとの読み取り専用連携が完了しました。');
+            onNotify(t('settings.gs.notifyConnected'));
           } else if (next.auth_flow_status === 'error' && next.auth_flow_error) {
-            onNotify(`Google 認証エラー: ${next.auth_flow_error}`, true);
+            onNotify(t('settings.gs.notifyAuthError', { error: next.auth_flow_error }), true);
           }
         })
         .catch(() => {
@@ -126,7 +131,7 @@ export function SettingsView({
         });
     }, 1500);
     return () => window.clearInterval(timer);
-  }, [gsStatus, onNotify]);
+  }, [gsStatus, onNotify, t]);
 
   const handleRegisterGoogleClientSecret = async () => {
     setGsBusy(true);
@@ -134,7 +139,7 @@ export function SettingsView({
       const res = await api.registerGoogleSheetsCredentials({ use_native_dialog: true });
       setGsStatus(res.status);
       if (!res.cancelled) {
-        onNotify('Google OAuth クライアント JSON（client_secret.json）を登録しました。');
+        onNotify(t('settings.gs.notifySecretRegistered'));
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -148,7 +153,7 @@ export function SettingsView({
     try {
       const next = await api.startGoogleSheetsAuth();
       setGsStatus(next);
-      onNotify('ブラウザで Google ログイン画面を開きました（読み取り専用権限のみ）。');
+      onNotify(t('settings.gs.notifyAuthOpened'));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -161,7 +166,7 @@ export function SettingsView({
     try {
       const next = await api.disconnectGoogleSheets();
       setGsStatus(next);
-      onNotify('Google スプレッドシート連携を解除しました。');
+      onNotify(t('settings.gs.notifyDisconnected'));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -174,7 +179,7 @@ export function SettingsView({
       const updated = await api.updateSettings(settings);
       setSettings(updated);
       await onRefreshDiagnostics(false);
-      onNotify('設定を保存しました。');
+      onNotify(t('settings.notifySaved'));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
@@ -196,15 +201,15 @@ export function SettingsView({
           'settings',
           filename,
           payload,
-          'アプリ設定 JSON を保存',
+          t('settings.exportDialogTitle'),
         );
         if (res.cancelled) return;
         onNotify(
-          `設定を保存しました（${res.saved_path}）。`,
+          t('settings.notifyExportSaved', { path: res.saved_path ?? '' }),
           false,
           res.saved_path
             ? {
-                label: 'フォルダを開く',
+                label: t('common.openFolder'),
                 onClick: () => {
                   void api.openFolder(res.saved_path!).catch((err) => {
                     onNotify(err instanceof Error ? err.message : String(err), true);
@@ -215,7 +220,7 @@ export function SettingsView({
         );
       } catch {
         downloadJsonFile(payload, filename);
-        onNotify(`設定をエクスポートしました（${filename}）。`);
+        onNotify(t('settings.notifyExported', { filename }));
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -228,7 +233,7 @@ export function SettingsView({
       typeof parsed.settings !== 'object' ||
       !parsed.settings
     ) {
-      onNotify('Irodori 設定形式の JSON ファイルではありません。', true);
+      onNotify(t('settings.import.invalidFormat'), true);
       return;
     }
     const s = parsed.settings as Record<string, unknown>;
@@ -250,8 +255,9 @@ export function SettingsView({
     setIncludePaths(true);
     setImportPreview({
       payload: parsed,
-      takeTemplate: String(s.take_filename_template ?? '（変更なし）'),
-      exportTemplate: String(s.export_filename_template ?? '（変更なし）'),
+      takeTemplate: s.take_filename_template != null ? String(s.take_filename_template) : null,
+      exportTemplate:
+        s.export_filename_template != null ? String(s.export_filename_template) : null,
       hasTheme: parsed.ui_theme === 'system' || parsed.ui_theme === 'light' || parsed.ui_theme === 'dark',
       pathCount,
     });
@@ -259,7 +265,7 @@ export function SettingsView({
 
   const handleOpenImportSettings = async () => {
     try {
-      const res = await api.openJsonDialog('settings', 'インポートする設定 JSON を選択');
+      const res = await api.openJsonDialog('settings', t('settings.importDialogTitle'));
       if (res.cancelled || !res.payload) return;
       prepareSettingsImport(res.payload);
     } catch {
@@ -275,7 +281,12 @@ export function SettingsView({
       const parsed = JSON.parse(await file.text()) as Record<string, unknown>;
       prepareSettingsImport(parsed);
     } catch (err) {
-      onNotify(`JSON 読込エラー: ${err instanceof Error ? err.message : String(err)}`, true);
+      onNotify(
+        t('settings.import.jsonReadError', {
+          error: err instanceof Error ? err.message : String(err),
+        }),
+        true,
+      );
     }
   };
 
@@ -294,7 +305,7 @@ export function SettingsView({
       }
       await onRefreshDiagnostics(false);
       setImportPreview(null);
-      onNotify(`設定をインポートしました（反映項目: ${res.applied_keys.length} 件）。`);
+      onNotify(t('settings.import.notifySuccess', { count: res.applied_keys.length }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -304,30 +315,27 @@ export function SettingsView({
 
   const handleRestartApp = async () => {
     setRestarting(true);
-    setRestartStatusText('サーバーの終了と再起動を要求しています...');
+    setRestartPhase('requesting');
     try {
       await api.restartServer();
     } catch {
       // Server may terminate immediately after responding
     }
-    setRestartStatusText('新しいサーバーの起動を待機しています...');
+    setRestartPhase('waiting');
     await new Promise((r) => window.setTimeout(r, 1200));
     const deadline = Date.now() + 30000;
     while (Date.now() < deadline) {
       const ok = await api.checkHealth();
       if (ok) {
-        setRestartStatusText('再起動が完了しました。画面を再読み込みします...');
+        setRestartPhase('done');
         window.location.reload();
         return;
       }
       await new Promise((r) => window.setTimeout(r, 600));
     }
     setRestarting(false);
-    setRestartStatusText('');
-    onNotify(
-      'サーバーの自動復帰を確認できませんでした。数秒後にブラウザを再読み込みするか、scripts/start.bat で起動してください。',
-      true,
-    );
+    setRestartPhase('');
+    onNotify(t('settings.restart.notifyTimeout'), true);
   };
 
   const handlePickDir = async (field: string, title: string) => {
@@ -342,6 +350,15 @@ export function SettingsView({
     }
   };
 
+  const restartStatusText =
+    restartPhase === 'requesting'
+      ? t('settings.restart.statusRequesting')
+      : restartPhase === 'waiting'
+        ? t('settings.restart.statusWaiting')
+        : restartPhase === 'done'
+          ? t('settings.restart.statusDone')
+          : t('settings.restartModal.pleaseWait');
+
   return (
     <div className="scroll-area" style={{ flex: 1 }}>
       <input
@@ -353,9 +370,9 @@ export function SettingsView({
       />
       {/* Appearance & Theme */}
       <div className="card">
-        <div className="card-title">外観・テーマ設定（ダーク / ライト両方切替）</div>
+        <div className="card-title">{t('settings.appearance.title')}</div>
         <div className="form-grid">
-          <span className="form-label">カラーテーマ</span>
+          <span className="form-label">{t('settings.appearance.colorTheme')}</span>
           <div>
             <ThemePreferenceSelector
               preference={themePref}
@@ -363,7 +380,15 @@ export function SettingsView({
               onChange={onChangeTheme}
             />
             <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>
-              ヘッダー右上の太陽／月アイコンからもワンクリックで切替できます。ブラウザの複数タブ間で自動同期されます。
+              {t('settings.appearance.themeHint')}
+            </div>
+          </div>
+
+          <span className="form-label">{t('settings.appearance.language')}</span>
+          <div>
+            <LanguagePreferenceSelector />
+            <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>
+              {t('settings.appearance.languageHint')}
             </div>
           </div>
         </div>
@@ -372,7 +397,7 @@ export function SettingsView({
       {/* Diagnostics */}
       <div className="card">
         <div className="card-title">
-          <span>環境診断・GPU / 音声生成エンジン状態</span>
+          <span>{t('settings.diag.title')}</span>
           <div className="row">
             <button
               type="button"
@@ -382,13 +407,14 @@ export function SettingsView({
                 setProbing(true);
                 try {
                   await onRefreshDiagnostics(true);
-                  onNotify('Irodori-TTS ワーカーの接続・GPU診断を完了しました。');
+                  onNotify(t('settings.diag.notifyProbeDone'));
                 } finally {
                   setProbing(false);
                 }
               }}
             >
-              <Activity size={12} /> {probing ? '診断中...' : 'ワーカー＆GPU実測診断'}
+              <Activity size={12} />{' '}
+              {probing ? t('settings.diag.probing') : t('settings.diag.probeButton')}
             </button>
             <button
               type="button"
@@ -396,34 +422,34 @@ export function SettingsView({
               onClick={async () => {
                 await api.unloadModel();
                 await onRefreshDiagnostics(false);
-                onNotify('VRAM 上のモデルを解放しました。');
+                onNotify(t('settings.diag.notifyVramUnloaded'));
               }}
             >
-              <Cpu size={12} /> VRAMモデル解放
+              <Cpu size={12} /> {t('settings.diag.unloadVramButton')}
             </button>
             <button
               type="button"
               className="small"
               disabled={restarting}
-              title="ローカルサーバーと GPU ワーカーを安全に再起動して画面を再読み込みします"
+              title={t('settings.diag.restartTitle')}
               onClick={() => setShowRestartModal(true)}
             >
-              <RotateCw size={12} /> アプリを再起動
+              <RotateCw size={12} /> {t('settings.diag.restartButton')}
             </button>
           </div>
         </div>
 
         {diagnostics && (
           <div className="form-grid">
-            <span className="form-label">アプリ / 版数</span>
+            <span className="form-label">{t('settings.diag.appVersion')}</span>
             <span className="mono">
               {diagnostics.app_name} v{diagnostics.version}
             </span>
 
-            <span className="form-label">ユーザーデータ領域</span>
+            <span className="form-label">{t('settings.diag.userDataDir')}</span>
             <span className="mono">{diagnostics.user_data_dir}</span>
 
-            <span className="form-label">SQLite DB</span>
+            <span className="form-label">{t('settings.diag.sqliteDb')}</span>
             <span className="mono">{diagnostics.db_path}</span>
 
             <span className="form-label">FFmpeg</span>
@@ -431,25 +457,27 @@ export function SettingsView({
               <span
                 className={`badge ${diagnostics.ffmpeg.available ? 'badge-ok' : 'badge-danger'}`}
               >
-                {diagnostics.ffmpeg.available ? '✓ 利用可能' : '✕ 未検出'}
+                {diagnostics.ffmpeg.available
+                  ? t('settings.diag.ffmpegAvailable')
+                  : t('settings.diag.ffmpegMissing')}
               </span>{' '}
               <span className="mono muted">{diagnostics.ffmpeg.version ?? ''}</span>
             </span>
 
-            <span className="form-label">Irodori-TTS 環境</span>
+            <span className="form-label">{t('settings.diag.irodoriEnv')}</span>
             <div style={{ display: 'grid', gap: 4 }}>
               {Object.entries(diagnostics.paths_check).map(([key, val]) => (
                 <div key={key} className="row-wrap">
                   <span className={`badge ${val.exists ? 'badge-ok' : 'badge-warn'}`}>
-                    {val.exists ? '✓ OK' : '! 未設定/未検出'}
+                    {val.exists ? t('settings.diag.pathOk') : t('settings.diag.pathMissing')}
                   </span>
                   <span className="mono">{key}:</span>
-                  <span className="mono muted">{val.path || '（未設定）'}</span>
+                  <span className="mono muted">{val.path || t('settings.diag.pathUnset')}</span>
                 </div>
               ))}
             </div>
 
-            <span className="form-label">対応機能プローブ</span>
+            <span className="form-label">{t('settings.diag.capabilities')}</span>
             <div className="row-wrap">
               {Object.entries(diagnostics.engine_capabilities)
                 .filter(([k]) => k.startsWith('supports_'))
@@ -462,7 +490,7 @@ export function SettingsView({
 
             {diagnostics.worker_probe && (
               <>
-                <span className="form-label">ワーカー診断結果</span>
+                <span className="form-label">{t('settings.diag.workerProbeResult')}</span>
                 <pre
                   className="mono"
                   style={{
@@ -494,31 +522,31 @@ export function SettingsView({
       {/* Path & Naming Settings */}
       <div className="card">
         <div className="card-title">
-          <span>パス・ファイル命名・エンジン設定</span>
+          <span>{t('settings.paths.title')}</span>
           <div className="row" style={{ gap: 6 }}>
             <button
               type="button"
               className="small"
-              title="現在の設定（命名規則・パス・エンジン・テーマ）を JSON で保存（既定先: user-data/exports/settings）"
+              title={t('settings.paths.exportTitle')}
               onClick={() => void handleExportSettings()}
             >
-              <Download size={12} /> エクスポート
+              <Download size={12} /> {t('common.export')}
             </button>
             <button
               type="button"
               className="small"
-              title="JSON ファイルから設定をインポート"
+              title={t('settings.paths.importTitle')}
               onClick={() => void handleOpenImportSettings()}
             >
-              <Upload size={12} /> インポート
+              <Upload size={12} /> {t('common.import')}
             </button>
             <button type="button" className="primary small" onClick={() => void handleSave()}>
-              <Save size={12} /> 設定を保存
+              <Save size={12} /> {t('settings.paths.saveButton')}
             </button>
           </div>
         </div>
         <div className="form-grid">
-          <span className="form-label">Irodori-TTS フォルダ</span>
+          <span className="form-label">{t('settings.paths.irodoriDir')}</span>
           <div className="row">
             <input
               style={{ flex: 1 }}
@@ -528,19 +556,21 @@ export function SettingsView({
             <button
               type="button"
               className="small"
-              onClick={() => void handlePickDir('irodori_tts_dir', 'Irodori-TTS フォルダを選択')}
+              onClick={() =>
+                void handlePickDir('irodori_tts_dir', t('settings.paths.pickIrodoriDir'))
+              }
             >
-              <FolderOpen size={12} /> 選択...
+              <FolderOpen size={12} /> {t('settings.paths.pickButton')}
             </button>
           </div>
 
-          <span className="form-label">Irodori Python 実行ファイル</span>
+          <span className="form-label">{t('settings.paths.pythonPath')}</span>
           <input
             value={String(settings.irodori_python_path ?? '')}
             onChange={(e) => setSettings((s) => ({ ...s, irodori_python_path: e.target.value }))}
           />
 
-          <span className="form-label">Speaker Inversion フォルダ</span>
+          <span className="form-label">{t('settings.paths.speakerInversionDir')}</span>
           <div className="row">
             <input
               style={{ flex: 1 }}
@@ -553,14 +583,17 @@ export function SettingsView({
               type="button"
               className="small"
               onClick={() =>
-                void handlePickDir('speaker_inversion_dir', 'Speaker Inversion フォルダを選択')
+                void handlePickDir(
+                  'speaker_inversion_dir',
+                  t('settings.paths.pickSpeakerInversionDir'),
+                )
               }
             >
-              <FolderOpen size={12} /> 選択...
+              <FolderOpen size={12} /> {t('settings.paths.pickButton')}
             </button>
           </div>
 
-          <span className="form-label">LoRA フォルダ</span>
+          <span className="form-label">{t('settings.paths.loraDir')}</span>
           <div className="row">
             <input
               style={{ flex: 1 }}
@@ -570,13 +603,13 @@ export function SettingsView({
             <button
               type="button"
               className="small"
-              onClick={() => void handlePickDir('lora_dir', 'LoRA フォルダを選択')}
+              onClick={() => void handlePickDir('lora_dir', t('settings.paths.pickLoraDir'))}
             >
-              <FolderOpen size={12} /> 選択...
+              <FolderOpen size={12} /> {t('settings.paths.pickButton')}
             </button>
           </div>
 
-          <span className="form-label">Take ファイル命名規則</span>
+          <span className="form-label">{t('settings.naming.takeTemplate')}</span>
           <div>
             <input
               ref={takeInputRef}
@@ -588,7 +621,7 @@ export function SettingsView({
             />
             <div className="row-wrap" style={{ marginTop: 4, gap: 4 }}>
               <span className="mono muted" style={{ fontSize: 11 }}>
-                出力例:{' '}
+                {t('settings.naming.previewLabel')}{' '}
                 <strong>
                   {renderFilenameTemplatePreview(
                     String(settings.take_filename_template ?? '{line_id}_{character}_{take}.wav'),
@@ -603,7 +636,11 @@ export function SettingsView({
                   key={p.token}
                   type="button"
                   className="emoji-btn mono"
-                  title={`${p.label}（例: ${p.example}）— ${p.description}`}
+                  title={t('settings.naming.placeholderTooltip', {
+                    label: p.label,
+                    example: p.example,
+                    description: p.description,
+                  })}
                   onClick={() =>
                     insertPlaceholder(
                       'take_filename_template',
@@ -619,7 +656,7 @@ export function SettingsView({
             </div>
           </div>
 
-          <span className="form-label">採用音声エクスポート命名</span>
+          <span className="form-label">{t('settings.naming.exportTemplate')}</span>
           <div>
             <input
               ref={exportInputRef}
@@ -631,7 +668,7 @@ export function SettingsView({
             />
             <div className="row-wrap" style={{ marginTop: 4, gap: 4 }}>
               <span className="mono muted" style={{ fontSize: 11 }}>
-                出力例:{' '}
+                {t('settings.naming.previewLabel')}{' '}
                 <strong>
                   {renderFilenameTemplatePreview(
                     String(settings.export_filename_template ?? '{line_id}_{character}.wav'),
@@ -646,7 +683,11 @@ export function SettingsView({
                   key={p.token}
                   type="button"
                   className="emoji-btn mono"
-                  title={`${p.label}（例: ${p.example}）— ${p.description}`}
+                  title={t('settings.naming.placeholderTooltip', {
+                    label: p.label,
+                    example: p.example,
+                    description: p.description,
+                  })}
                   onClick={() =>
                     insertPlaceholder(
                       'export_filename_template',
@@ -665,7 +706,7 @@ export function SettingsView({
 
         <details className="studio-details subtle" style={{ marginTop: 12, marginBottom: 0 }}>
           <summary>
-            <span>ファイル命名規則で使用できるプレースホルダー一覧と使い分け</span>
+            <span>{t('settings.naming.helpSummary')}</span>
             <span className="details-chevron" aria-hidden="true">
               <ChevronRight size={14} />
             </span>
@@ -674,10 +715,10 @@ export function SettingsView({
             <table className="data-table" style={{ marginBottom: 8 }}>
               <thead>
                 <tr>
-                  <th style={{ width: 120 }}>プレースホルダー</th>
-                  <th style={{ width: 165 }}>意味</th>
-                  <th style={{ width: 85 }}>出力例</th>
-                  <th>説明</th>
+                  <th style={{ width: 120 }}>{t('settings.naming.colPlaceholder')}</th>
+                  <th style={{ width: 165 }}>{t('settings.naming.colMeaning')}</th>
+                  <th style={{ width: 85 }}>{t('settings.naming.colExample')}</th>
+                  <th>{t('settings.naming.colDescription')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -696,15 +737,27 @@ export function SettingsView({
               </tbody>
             </table>
             <div className="muted" style={{ fontSize: 11.5, lineHeight: 1.5 }}>
-              ※ <strong>おすすめの使い分け：</strong>
-              「Take ファイル命名規則」は生成時点の番号で確定し既存ファイルは上書き・リネームされないため{' '}
-              <code className="mono">{'{line_id}_{character}_{take}.wav'}</code> が安定します。
-              最終書き出しの「採用音声エクスポート命名」で{' '}
+              {t('settings.naming.notePrefix')}
+              <strong>{t('settings.naming.tipUsageHeading')}</strong>
+              {t('settings.naming.tipUsagePart1')}{' '}
+              <code className="mono">{'{line_id}_{character}_{take}.wav'}</code>{' '}
+              {t('settings.naming.tipUsagePart2')}{' '}
               <code className="mono">{'{order}_{character}.wav'}</code>{' '}
-              を指定すると、ドラッグ＆ドロップで確定した並び順どおりの綺麗な連番ファイル名になります。
-              <br />※ <strong>条件付きタグ（<code className="mono">{'{target_seconds}'}</code> 等）：</strong>
-              話速モードを「目標音声長（秒）」にして生成したときだけ <code className="mono">_3.5s</code>（整数時は <code className="mono">_3s</code>）が挿入され、倍率モードや未指定時は何も挿入されません。
-              <code className="mono">{'{character}{target_seconds}_{take}.wav'}</code> のように直前の「_」を入れずに配置すると、未使用時にも「__」が連続せず綺麗に出力されます。
+              {t('settings.naming.tipUsagePart3')}
+              <br />
+              {t('settings.naming.notePrefix')}
+              <strong>
+                {t('settings.naming.tipConditionalHeadingBefore')}
+                <code className="mono">{'{target_seconds}'}</code>
+                {t('settings.naming.tipConditionalHeadingAfter')}
+              </strong>
+              {t('settings.naming.tipConditionalPart1')}{' '}
+              <code className="mono">_3.5s</code>
+              {t('settings.naming.tipConditionalPart2')}{' '}
+              <code className="mono">_3s</code>
+              {t('settings.naming.tipConditionalPart3')}{' '}
+              <code className="mono">{'{character}{target_seconds}_{take}.wav'}</code>{' '}
+              {t('settings.naming.tipConditionalPart4')}
             </div>
           </div>
         </details>
@@ -714,7 +767,7 @@ export function SettingsView({
       <div className="card">
         <div className="card-title">
           <span className="row" style={{ gap: 6 }}>
-            <FileSpreadsheet size={14} /> Google スプレッドシート連携（読み取り専用 OAuth2）
+            <FileSpreadsheet size={14} /> {t('settings.gs.title')}
           </span>
           <div className="row" style={{ gap: 6 }}>
             <button
@@ -723,7 +776,7 @@ export function SettingsView({
               disabled={gsBusy}
               onClick={() => void handleRegisterGoogleClientSecret()}
             >
-              <KeyRound size={12} /> client_secret.json を登録
+              <KeyRound size={12} /> {t('settings.gs.registerSecretButton')}
             </button>
             {gsStatus?.connected ? (
               <button
@@ -732,7 +785,7 @@ export function SettingsView({
                 disabled={gsBusy}
                 onClick={() => void handleDisconnectGoogle()}
               >
-                <LogOut size={12} /> 連携を解除
+                <LogOut size={12} /> {t('settings.gs.disconnectButton')}
               </button>
             ) : (
               <button
@@ -743,67 +796,81 @@ export function SettingsView({
               >
                 <LogIn size={12} />{' '}
                 {gsStatus?.auth_flow_status === 'pending'
-                  ? 'ブラウザ認証待ち...'
-                  : 'Google でログイン（読み取り専用）'}
+                  ? t('settings.gs.waitingAuthButton')
+                  : t('settings.gs.loginButton')}
               </button>
             )}
           </div>
         </div>
 
         <div className="form-grid">
-          <span className="form-label">接続ステータス</span>
+          <span className="form-label">{t('settings.gs.connectionStatus')}</span>
           <div className="row-wrap" style={{ gap: 8 }}>
             {gsStatus?.connected ? (
-              <span className="badge badge-ok">✓ 連携済み（読み取り専用）</span>
+              <span className="badge badge-ok">{t('settings.gs.statusConnected')}</span>
             ) : gsStatus?.auth_flow_status === 'pending' ? (
-              <span className="badge badge-running">▶ ブラウザで認証中...</span>
+              <span className="badge badge-running">{t('settings.gs.statusPending')}</span>
             ) : (
-              <span className="badge badge-muted">未連携</span>
+              <span className="badge badge-muted">{t('settings.gs.statusDisconnected')}</span>
             )}
-            <span className="badge badge-info">
-              スコープ: spreadsheets.readonly のみ（書き込み不可）
-            </span>
+            <span className="badge badge-info">{t('settings.gs.scopeBadge')}</span>
           </div>
 
-          <span className="form-label">OAuth クライアント</span>
+          <span className="form-label">{t('settings.gs.oauthClient')}</span>
           <div className="row-wrap" style={{ gap: 8 }}>
             <span className={`badge ${gsStatus?.has_client_secret ? 'badge-ok' : 'badge-warn'}`}>
               {gsStatus?.has_client_secret
-                ? `✓ 登録済み（${gsStatus.client_type ?? 'JSON'}）`
-                : '! 未登録'}
+                ? t('settings.gs.secretRegistered', { type: gsStatus.client_type ?? 'JSON' })
+                : t('settings.gs.secretMissing')}
             </span>
             {gsStatus?.auth_flow_error && (
               <span className="badge badge-danger">{gsStatus.auth_flow_error}</span>
             )}
           </div>
 
-          <span className="form-label">認証情報の保存先</span>
+          <span className="form-label">{t('settings.gs.credentialsLocation')}</span>
           <div>
             <div className="mono muted" style={{ fontSize: 11.5, wordBreak: 'break-all' }}>
               {gsStatus?.oauth_dir ?? 'user-data/config/google_oauth'}
             </div>
             <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>
-              Git 管理外のローカル領域のみに保存され、通常の設定 JSON エクスポートやログには一切含まれません。
+              {t('settings.gs.credentialsHint')}
             </div>
           </div>
         </div>
 
         <details className="studio-details subtle" style={{ marginTop: 10, marginBottom: 0 }}>
           <summary>
-            <span>初回セットアップ手順（Google Cloud Console でのデスクトップ OAuth 作成）</span>
+            <span>{t('settings.gs.setupSummary')}</span>
             <span className="details-chevron" aria-hidden="true">
               <ChevronRight size={14} />
             </span>
           </summary>
           <div className="studio-details-body" style={{ padding: '8px 12px', fontSize: 12, lineHeight: 1.6 }}>
             <ol style={{ margin: '0 0 6px 18px', padding: 0 }}>
-              <li>Google Cloud Console で個人用プロジェクトを作成し、<strong>Google Sheets API</strong> を有効化します。</li>
-              <li>OAuth 同意画面で「外部（テスト）」を設定し、ご自身の Google アカウントをテストユーザーに追加します。</li>
-              <li>「認証情報」→「OAuth クライアント ID を作成」→ 種類を <strong>デスクトップ アプリ</strong> にして JSON をダウンロードします。</li>
-              <li>上の <strong>client_secret.json を登録</strong> ボタンからダウンロードした JSON を選び、<strong>Google でログイン</strong> をクリックします。</li>
+              <li>
+                {t('settings.gs.setupStep1Before')}
+                <strong>Google Sheets API</strong>
+                {t('settings.gs.setupStep1After')}
+              </li>
+              <li>{t('settings.gs.setupStep2')}</li>
+              <li>
+                {t('settings.gs.setupStep3Before')}
+                <strong>{t('settings.gs.setupStep3Type')}</strong>
+                {t('settings.gs.setupStep3After')}
+              </li>
+              <li>
+                {t('settings.gs.setupStep4Before')}
+                <strong>{t('settings.gs.registerSecretButton')}</strong>
+                {t('settings.gs.setupStep4Mid')}
+                <strong>{t('settings.gs.setupStep4Login')}</strong>
+                {t('settings.gs.setupStep4After')}
+              </li>
             </ol>
             <div className="muted" style={{ fontSize: 11.5 }}>
-              ※ 詳細手順はリポジトリ内の <code className="mono">docs/GOOGLE_SHEETS_SETUP.md</code> もご参照ください。
+              {t('settings.gs.setupDocsBefore')}
+              <code className="mono">docs/GOOGLE_SHEETS_SETUP.md</code>
+              {t('settings.gs.setupDocsAfter')}
             </div>
           </div>
         </details>
@@ -821,7 +888,7 @@ export function SettingsView({
 
       <ModalDialog
         open={Boolean(importPreview)}
-        title="設定 JSON をインポート"
+        title={t('settings.importModal.title')}
         onClose={() => setImportPreview(null)}
         maxWidth={520}
         footer={
@@ -831,7 +898,7 @@ export function SettingsView({
               disabled={importingSettings}
               onClick={() => setImportPreview(null)}
             >
-              キャンセル
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -839,7 +906,10 @@ export function SettingsView({
               disabled={importingSettings || (!includeNaming && !includeEngine && !includePaths)}
               onClick={() => void handleConfirmImportSettings()}
             >
-              <Upload size={12} /> {importingSettings ? 'インポート中...' : '選択項目を反映'}
+              <Upload size={12} />{' '}
+              {importingSettings
+                ? t('settings.importModal.importing')
+                : t('settings.importModal.confirmButton')}
             </button>
           </>
         }
@@ -848,18 +918,24 @@ export function SettingsView({
           <div style={{ display: 'grid', gap: 10 }}>
             <div className="card-subtle" style={{ padding: '8px 10px', fontSize: 12, display: 'grid', gap: 3 }}>
               <div>
-                Take 命名規則：<code className="mono">{importPreview.takeTemplate}</code>
+                {t('settings.importModal.takeTemplateLabel')}
+                <code className="mono">
+                  {importPreview.takeTemplate ?? t('settings.import.unchanged')}
+                </code>
               </div>
               <div>
-                採用エクスポート命名：<code className="mono">{importPreview.exportTemplate}</code>
+                {t('settings.importModal.exportTemplateLabel')}
+                <code className="mono">
+                  {importPreview.exportTemplate ?? t('settings.import.unchanged')}
+                </code>
               </div>
               <div className="muted">
-                フォルダ／パス設定：{importPreview.pathCount} 項目
-                {importPreview.hasTheme ? ' ・ カラーテーマ設定あり' : ''}
+                {t('settings.importModal.pathCount', { count: importPreview.pathCount })}
+                {importPreview.hasTheme ? t('settings.importModal.hasTheme') : ''}
               </div>
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
-              <span className="form-label">取り込む項目</span>
+              <span className="form-label">{t('settings.importModal.itemsToImport')}</span>
               <label className="row" style={{ cursor: 'pointer' }}>
                 <input
                   type="checkbox"
@@ -867,7 +943,8 @@ export function SettingsView({
                   onChange={(e) => setIncludeNaming(e.target.checked)}
                 />
                 <span>
-                  <strong>ファイル命名規則</strong>（Take 命名・採用音声エクスポート命名）
+                  <strong>{t('settings.importModal.includeNamingTitle')}</strong>
+                  {t('settings.importModal.includeNamingDesc')}
                 </span>
               </label>
               <label className="row" style={{ cursor: 'pointer' }}>
@@ -877,7 +954,7 @@ export function SettingsView({
                   onChange={(e) => setIncludeEngine(e.target.checked)}
                 />
                 <span>
-                  <strong>エンジン・既定生成設定・カラーテーマ</strong>
+                  <strong>{t('settings.importModal.includeEngineTitle')}</strong>
                 </span>
               </label>
               <label className="row" style={{ cursor: 'pointer' }}>
@@ -887,7 +964,8 @@ export function SettingsView({
                   onChange={(e) => setIncludePaths(e.target.checked)}
                 />
                 <span>
-                  <strong>フォルダ・パス設定</strong>（別 PC へ移行する場合はチェックを外すと現在のパスを維持できます）
+                  <strong>{t('settings.importModal.includePathsTitle')}</strong>
+                  {t('settings.importModal.includePathsDesc')}
                 </span>
               </label>
             </div>
@@ -897,7 +975,7 @@ export function SettingsView({
 
       <ModalDialog
         open={showRestartModal}
-        title="アプリケーションの再起動"
+        title={t('settings.restartModal.title')}
         onClose={() => {
           if (!restarting) setShowRestartModal(false);
         }}
@@ -906,14 +984,14 @@ export function SettingsView({
           restarting ? undefined : (
             <>
               <button type="button" onClick={() => setShowRestartModal(false)}>
-                キャンセル
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
                 className="primary"
                 onClick={() => void handleRestartApp()}
               >
-                <RotateCw size={12} /> 今すぐ再起動
+                <RotateCw size={12} /> {t('settings.restartModal.confirmButton')}
               </button>
             </>
           )
@@ -922,23 +1000,21 @@ export function SettingsView({
         <div style={{ display: 'grid', gap: 10 }}>
           {restarting ? (
             <div className="callout-info">
-              <strong>再起動しています...</strong>
-              <div style={{ marginTop: 4 }}>{restartStatusText || 'しばらくお待ちください。'}</div>
+              <strong>{t('settings.restartModal.restartingHeading')}</strong>
+              <div style={{ marginTop: 4 }}>{restartStatusText}</div>
               <div className="muted" style={{ fontSize: 11.5, marginTop: 6 }}>
-                新しいサーバーの起動を確認しだい、ブラウザを自動で再読み込みします。
+                {t('settings.restartModal.autoReloadHint')}
               </div>
             </div>
           ) : (
             <>
-              <p style={{ margin: 0, fontSize: 13 }}>
-                ローカルサーバーと常駐 GPU 推論ワーカーを安全に終了し、同じポートで再起動します。再起動が完了するとこの画面は自動で再読み込みされます。
-              </p>
+              <p style={{ margin: 0, fontSize: 13 }}>{t('settings.restartModal.description')}</p>
               {activeJobsCount > 0 && (
                 <div className="callout-danger" role="alert">
-                  <strong>注意：現在 {activeJobsCount} 件の生成ジョブが実行中または待機中です。</strong>
-                  <div style={{ marginTop: 4 }}>
-                    このまま再起動すると進行中のジョブは中断されます（次回起動時に「中断」として復旧されます）。
-                  </div>
+                  <strong>
+                    {t('settings.restartModal.activeJobsWarning', { count: activeJobsCount })}
+                  </strong>
+                  <div style={{ marginTop: 4 }}>{t('settings.restartModal.activeJobsDetail')}</div>
                 </div>
               )}
             </>
