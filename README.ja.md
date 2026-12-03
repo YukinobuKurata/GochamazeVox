@@ -122,7 +122,7 @@ Irodori-TTS の VoiceDesign 由来で作成したオリジナルキャラクタ�
     <tr>
       <td width="260"><video src="https://github.com/user-attachments/assets/dc6294e7-0f7c-4cba-93fe-8f01c304ccc4" controls></video></td>
       <td>
-        <strong>穿山うき（Uki Senzan）</strong><br><br>
+        <strong>穿山うき（Uki Ugayama）</strong><br><br>
         <strong>text:</strong> 😲 わっ、見て見て！こんなにいろんな表現ができるんだね！⏩ しかも絵文字ひとつで話し方まで一気に変えられるなんてすごすぎるよ！😆 これ、楽しくてずっと遊んじゃいそうだよ！
       </td>
     </tr>
@@ -327,7 +327,7 @@ corepack pnpm build:frontend
   - MIT ライセンスが適用されるのは **GochamazeVox のソースコード部分のみ** です。
   - 学習済み TTS モデル、LoRA、Speaker Inversion、参照音声、および生成された音声の権利・利用規約については、それぞれの配布元の規約に従って利用者ご自身の責任でご確認ください。
 - **オリジナルキャラクター・イラスト・サンプル音声の権利について（MIT ライセンス適用対象外）**：
-  - バナー画像・Social Preview・スクリーンショット・デモ用イメージ画像・サンプル音声に含まれるオリジナルキャラクター（**穿山うき / Uki Senzan**、**餅草かさね / Kasane Mochigusa**、**苔椿あかり / Akari Koketsubaki**）の名称・イラスト・音声の権利は作者（`Copyright (c) 2026 Yukinobu Kurata`, **All Rights Reserved**）に帰属し、**MIT ライセンスの適用対象外** です。
+  - バナー画像・Social Preview・スクリーンショット・デモ用イメージ画像・サンプル音声に含まれるオリジナルキャラクター（**穿山うき / Uki Ugayama**、**餅草かさね / Kasane Mochigusa**、**苔椿あかり / Akari Koketsubaki**）の名称・イラスト・音声の権利は作者（`Copyright (c) 2026 Yukinobu Kurata`, **All Rights Reserved**）に帰属し、**MIT ライセンスの適用対象外** です。
   - これらのキャラクターイラストやサンプル音声の無断転載・再配布・音声学習やボイスクローンへの利用はご遠慮ください。
 
 ---

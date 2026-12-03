@@ -131,7 +131,7 @@ Examples generated using custom character presets (built from Irodori-TTS VoiceD
     <tr>
       <td width="260"><video src="https://github.com/user-attachments/assets/dc6294e7-0f7c-4cba-93fe-8f01c304ccc4" controls></video></td>
       <td>
-        <strong>Uki Senzan (穿山うき)</strong><br><br>
+        <strong>Uki Ugayama (穿山うき)</strong><br><br>
         <strong>text:</strong> 😲 わっ、見て見て！こんなにいろんな表現ができるんだね！⏩ しかも絵文字ひとつで話し方まで一気に変えられるなんてすごすぎるよ！😆 これ、楽しくてずっと遊んじゃいそうだよ！<br>
         <sub><em>EN: "Whoa, look! It can do so many expressions! Changing the whole delivery with a single emoji is amazing—I could play with this forever!"</em></sub>
       </td>
@@ -333,7 +333,7 @@ See [Testing & Verification Guide](docs/TESTING.md) for real-GPU integration tes
   - The MIT License applies **only to the GochamazeVox source code**.
   - Pretrained TTS model weights, LoRA adapters, Speaker Inversion files, reference audio, and generated audio are subject to their respective licenses, model terms, and voice rights. Please verify and comply with all applicable terms at your own responsibility.
 - **Original Characters, Artwork & Voice Samples (Excluded from MIT License)**:
-  - All rights to the banner artwork, Social Preview image, screenshots, demo illustrations, and voice samples — including the original characters **Uki Senzan (穿山うき)**, **Kasane Mochigusa (餅草かさね)**, and **Akari Koketsubaki (苔椿あかり)** — are reserved by the author (`Copyright (c) 2026 Yukinobu Kurata`, **All Rights Reserved**) and are **not covered by the MIT License**.
+  - All rights to the banner artwork, Social Preview image, screenshots, demo illustrations, and voice samples — including the original characters **Uki Ugayama (穿山うき)**, **Kasane Mochigusa (餅草かさね)**, and **Akari Koketsubaki (苔椿あかり)** — are reserved by the author (`Copyright (c) 2026 Yukinobu Kurata`, **All Rights Reserved**) and are **not covered by the MIT License**.
   - Please refrain from unauthorized reposting, redistribution, voice cloning, or training AI models using these character artworks or voice samples.
 
 ---
