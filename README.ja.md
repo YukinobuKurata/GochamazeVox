@@ -21,6 +21,7 @@
 ## 目次
 
 - [どんな悩みを解決するツールですか？](#どんな悩みを解決するツールですか)
+- [スクリーンショット](#スクリーンショット)
 - [サンプル音声](#サンプル音声)
 - [主な特徴](#主な特徴)
 - [動作要件](#動作要件)
@@ -45,6 +46,32 @@ Irodori-TTS を使って動画のナレーションやキャラクター掛け�
 - 動画編集ソフトへ渡すために、分かりやすいファイル名と一覧表（CSV / JSON）付きで一括書き出ししたい
 
 **GochamazeVox** は、こうした作業をすべてご自身の Windows PC 内のブラウザ画面だけで完結できるローカル制作ツールです。
+
+---
+
+## スクリーンショット
+
+[![セリフ一覧と右側の Take 確認パネル、下部の波形プレイヤー](docs/images/workspace-list-ja.png)](docs/images/workspace-list-ja.png)
+
+<details open>
+<summary>ほかの5画面を見る</summary>
+
+<table>
+  <tr>
+    <td width="50%"><strong>キャラクター別マトリックス</strong><br><a href="docs/images/workspace-matrix-ja.png"><img src="docs/images/workspace-matrix-ja.png" alt="キャラクターごとのセリフ割り当てと生成・採用状況"></a></td>
+    <td width="50%"><strong>クイック生成</strong><br><a href="docs/images/quick-generation-light-ja.png"><img src="docs/images/quick-generation-light-ja.png" alt="生成した音声を再生できるクイック生成画面（ライトモード）"></a></td>
+  </tr>
+  <tr>
+    <td><strong>キャラクター・プリセット</strong><br><a href="docs/images/presets-ja.png"><img src="docs/images/presets-ja.png" alt="キャラクター一覧、プリセット設定、試し読みベンチ"></a></td>
+    <td><strong>読み上げ辞書</strong><br><a href="docs/images/dictionary-light-ja.png"><img src="docs/images/dictionary-light-ja.png" alt="3件の変換箇所を強調した読み上げ辞書のプレビュー（ライトモード）"></a></td>
+  </tr>
+  <tr>
+    <td><strong>複数 Take の並列比較</strong><br><a href="docs/images/compare-modal-ja.png"><img src="docs/images/compare-modal-ja.png" alt="2つの Take の波形、品質評価、採用状態を並べた比較画面"></a></td>
+    <td></td>
+  </tr>
+</table>
+
+</details>
 
 ---
 

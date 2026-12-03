@@ -20,6 +20,7 @@ GochamazeVox reuses your existing `Irodori-TTS` environment **read-only without 
 ## Table of Contents
 
 - [Why GochamazeVox?](#why-gochamazevox)
+- [Screenshots](#screenshots)
 - [Voice Samples](#voice-samples)
 - [Key Features](#key-features)
 - [Requirements](#requirements)
@@ -44,6 +45,32 @@ When creating explainer videos, narration, or character voice libraries with Iro
 - Exporting adopted voices with clean filenames and a manifest CSV/JSON for video editors
 
 **GochamazeVox** solves all of these in a single local browser-based workbench that runs entirely on your own Windows PC.
+
+---
+
+## Screenshots
+
+[![Dialogue list with the take inspector and waveform player](docs/images/workspace-list-en.png)](docs/images/workspace-list-en.png)
+
+<details open>
+<summary>View five more screens</summary>
+
+<table>
+  <tr>
+    <td width="50%"><strong>Character Matrix</strong><br><a href="docs/images/workspace-matrix-en.png"><img src="docs/images/workspace-matrix-en.png" alt="Dialogue assignments and take status in the character matrix"></a></td>
+    <td width="50%"><strong>Quick Generation</strong><br><a href="docs/images/quick-generation-light-en.png"><img src="docs/images/quick-generation-light-en.png" alt="Quick Generation in light mode with a generated clip ready to play"></a></td>
+  </tr>
+  <tr>
+    <td><strong>Character Presets</strong><br><a href="docs/images/presets-en.png"><img src="docs/images/presets-en.png" alt="Character list, preset settings, and audition bench"></a></td>
+    <td><strong>Reading Dictionary</strong><br><a href="docs/images/dictionary-light-en.png"><img src="docs/images/dictionary-light-en.png" alt="Reading Dictionary in light mode with three highlighted reading substitutions"></a></td>
+  </tr>
+  <tr>
+    <td><strong>Side-by-Side Take Comparison</strong><br><a href="docs/images/compare-modal-en.png"><img src="docs/images/compare-modal-en.png" alt="Two generated takes with waveforms, review controls, and an adopted take"></a></td>
+    <td></td>
+  </tr>
+</table>
+
+</details>
 
 ---
 
