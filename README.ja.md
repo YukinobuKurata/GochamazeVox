@@ -2,6 +2,10 @@
 
 # GochamazeVox
 
+<p align="center">
+  <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
+</p>
+
 [**Irodori-TTS**](https://github.com/Aratako/Irodori-TTS) を使って、解説動画や音声素材ライブラリ向けのキャラクター読み上げ音声を **一括生成・管理・試聴・比較・リテイク・音声加工・採用・エクスポート** するための Windows 11 向けローカル Web アプリケーションです。
 
 すでにお持ちの `Irodori-TTS` 環境を一切改造せずに読み取り専用で再利用し、ソースコードとユーザーデータ（データベース・生成音声・設定・ログ）を分離して安全に運用できる設計になっています。
@@ -17,6 +21,7 @@
 ## 目次
 
 - [どんな悩みを解決するツールですか？](#どんな悩みを解決するツールですか)
+- [サンプル音声](#サンプル音声)
 - [主な特徴](#主な特徴)
 - [動作要件](#動作要件)
 - [はじめかた（ダウンロード・セットアップ・起動・停止）](#はじめかたダウンロードセットアップ起動停止)
@@ -40,6 +45,103 @@ Irodori-TTS を使って動画のナレーションやキャラクター掛け�
 - 動画編集ソフトへ渡すために、分かりやすいファイル名と一覧表（CSV / JSON）付きで一括書き出ししたい
 
 **GochamazeVox** は、こうした作業をすべてご自身の Windows PC 内のブラウザ画面だけで完結できるローカル制作ツールです。
+
+---
+
+## サンプル音声
+
+> クリックするとその場で再生できます。必要に応じてプレイヤーのミュートを解除してお聴きください。
+
+### 1. プリセット不要・公式絵文字 ＆ Caption による 5 パターン
+
+キャラクタープリセットを登録せず、`text` と `caption` だけを指定して生成したサンプルです。
+
+<table>
+  <thead>
+    <tr>
+      <th>サンプル音声（クリックで再生）</th>
+      <th>シーン ＆ プロンプト（<code>text</code> / <code>caption</code>）</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td width="260"><video src="https://github.com/user-attachments/assets/41d45f6a-3841-4838-9d07-7836291a0622" controls></video></td>
+      <td>
+        <strong>01. 掛け合い動画・リアクション（明るく元気な若い女性）</strong><br><br>
+        <strong>text:</strong> 😲 えっ、これだけのセリフをボタン一つでまとめて生成できるの！？🤔 でも、漢字の読み間違いとか大丈夫なのかな……😆 あっ、辞書機能で一発で直せるんだ！すごいね！<br><br>
+        <strong>caption:</strong> 明るく元気な若い女性の声。高めでハリのある可愛らしい声質。感情の起伏が豊かで、自然な会話テンポのいきいきとした話し方。
+      </td>
+    </tr>
+    <tr>
+      <td width="260"><video src="https://github.com/user-attachments/assets/28c9d9d8-761c-42e3-aff6-64a133cf2bb8" controls></video></td>
+      <td>
+        <strong>02. シチュエーションボイス・囁き演出（柔らかく艶のある女性）</strong><br><br>
+        <strong>text:</strong> 😮‍💨 ふぅ……今日も一日、本当におつかれさま。👂 ねぇ、ここだけの秘密なんだけど……🫶 あなたが頑張ってるの、ちゃんと見てたよ。🤭 ふふっ、少しは元気出た？<br><br>
+        <strong>caption:</strong> 柔らかく艶のある女性の声。息成分を多く含んだ穏やかな低めの中音域。距離感が近く、優しく包み込むような落ち着いた話し方。
+      </td>
+    </tr>
+    <tr>
+      <td width="260"><video src="https://github.com/user-attachments/assets/8a06d677-2813-4720-9666-91f693d438ff" controls></video></td>
+      <td>
+        <strong>03. 解説動画・ナレーション（落ち着いた大人の女性）</strong><br><br>
+        <strong>text:</strong> 📖 こんにちは。今日は、たくさんのセリフをまとめて管理できる音声制作ツールをご紹介します。⏸️ 😊 ちょっとした絵文字を入れるだけで、声の表情もぐっと豊かになるんですよ。<br><br>
+        <strong>caption:</strong> 落ち着いた大人の女性の声。明瞭で聞き取りやすい中音域。知的で丁寧なナレーション調で、後半は親しみやすく柔らかいトーン。静かなスタジオ録音。
+      </td>
+    </tr>
+    <tr>
+      <td width="260"><video src="https://github.com/user-attachments/assets/f730fd9d-02fe-4a73-91a8-a04fc7852c23" controls></video></td>
+      <td>
+        <strong>04. ドラマ・緊迫シーン（電話越し・焦る若手男性）</strong><br><br>
+        <strong>text:</strong> 📞 もしもし、聞こえますか！？😰 すみません、予定より到着が早まりそうで……！⏩ 今すぐ資料と機材の準備をお願いします、あと三分で着きます！💥 急いで！<br><br>
+        <strong>caption:</strong> 若手の男性の声。少し高めではっきりした声質。切羽詰まった緊迫感のある演技で、息せき切った焦りと勢いのある話し方。
+      </td>
+    </tr>
+    <tr>
+      <td width="260"><video src="https://github.com/user-attachments/assets/a2585025-d55d-4030-bc8b-f5bd1b498958" controls></video></td>
+      <td>
+        <strong>05. ゲーム・映画予告風ナレーション（重厚な低音の渋い大人の男性）</strong><br><br>
+        <strong>text:</strong> 📢 🐢 永い眠りから、ついに目覚めの時が来た。⏸️ 💪 さあ、新たな物語の扉を――今、その手で開くのだ！<br><br>
+        <strong>caption:</strong> 深く響く低音の渋い大人の男性の声。威厳と重厚感のある落ち着いた声質。映画の予告編やファンタジーゲームのナレーションのような、堂々として力強い語り口。
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+### 2. オリジナルキャラクターのプリセット活用例（3 キャラクター）
+
+Irodori-TTS の VoiceDesign 由来で作成したオリジナルキャラクター 3 人のプリセットを GochamazeVox に登録し、セリフを生成した活用例です。
+
+<table>
+  <thead>
+    <tr>
+      <th>サンプル音声（クリックで再生）</th>
+      <th>キャラクター ＆ セリフ（<code>text</code>）</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td width="260"><video src="https://github.com/user-attachments/assets/dc6294e7-0f7c-4cba-93fe-8f01c304ccc4" controls></video></td>
+      <td>
+        <strong>穿山うき（Uki Senzan）</strong><br><br>
+        <strong>text:</strong> 😲 わっ、見て見て！こんなにいろんな表現ができるんだね！⏩ しかも絵文字ひとつで話し方まで一気に変えられるなんてすごすぎるよ！😆 これ、楽しくてずっと遊んじゃいそうだよ！
+      </td>
+    </tr>
+    <tr>
+      <td width="260"><video src="https://github.com/user-attachments/assets/4c7d4140-f441-499d-8c0c-e3348e0e815e" controls></video></td>
+      <td>
+        <strong>餅草かさね（Kasane Mochigusa）</strong><br><br>
+        <strong>text:</strong> 🤔 あれ、この設定を少し変えるだけで、声の雰囲気がぜんぜん違うんだね？😎 なるほど、コツがわかってきたよ！これなら思い通りの声がつくれるね！💥 よし、この調子でどんどん試してみよう！すごく面白いんだよ！
+      </td>
+    </tr>
+    <tr>
+      <td width="260"><video src="https://github.com/user-attachments/assets/9b93e2bb-777b-459b-90bb-889291d30167" controls></video></td>
+      <td>
+        <strong>苔椿あかり（Akari Koketsubaki）</strong><br><br>
+        <strong>text:</strong> 🤔 んー、次はどんな声にしようかな？🫣 えへへ、なんだか少し照れちゃうけど、こういうのもいい感じだね！💪 よーし、気合いはバッチリ！これからもっとワクワクする時間のはじまりだよ！
+      </td>
+    </tr>
+  </tbody>
+</table>
 
 ---
 
@@ -224,6 +326,9 @@ corepack pnpm build:frontend
 - **モデル・音声素材の権利に関する免責事項**：
   - MIT ライセンスが適用されるのは **GochamazeVox のソースコード部分のみ** です。
   - 学習済み TTS モデル、LoRA、Speaker Inversion、参照音声、および生成された音声の権利・利用規約については、それぞれの配布元の規約に従って利用者ご自身の責任でご確認ください。
+- **オリジナルキャラクター・イラスト・サンプル音声の権利について（MIT ライセンス適用対象外）**：
+  - バナー画像・Social Preview・スクリーンショット・デモ用イメージ画像・サンプル音声に含まれるオリジナルキャラクター（**穿山うき / Uki Senzan**、**餅草かさね / Kasane Mochigusa**、**苔椿あかり / Akari Koketsubaki**）の名称・イラスト・音声の権利は作者（`Copyright (c) 2026 Yukinobu Kurata`, **All Rights Reserved**）に帰属し、**MIT ライセンスの適用対象外** です。
+  - これらのキャラクターイラストやサンプル音声の無断転載・再配布・音声学習やボイスクローンへの利用はご遠慮ください。
 
 ---
 

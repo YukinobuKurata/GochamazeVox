@@ -2,6 +2,10 @@
 
 # GochamazeVox
 
+<p align="center">
+  <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
+</p>
+
 A local Windows 11 web application for **batch-generating, managing, auditioning, comparing, retaking, post-processing, and exporting character voices** using [**Irodori-TTS**](https://github.com/Aratako/Irodori-TTS).
 
 GochamazeVox reuses your existing `Irodori-TTS` environment **read-only without modifying it**, while cleanly separating source code from user data (database, generated WAV files, dictionaries, settings, and logs).
@@ -16,6 +20,7 @@ GochamazeVox reuses your existing `Irodori-TTS` environment **read-only without 
 ## Table of Contents
 
 - [Why GochamazeVox?](#why-gochamazevox)
+- [Voice Samples](#voice-samples)
 - [Key Features](#key-features)
 - [Requirements](#requirements)
 - [Quick Start (Download, Setup, Launch, Stop)](#quick-start-download-setup-launch-stop)
@@ -39,6 +44,116 @@ When creating explainer videos, narration, or character voice libraries with Iro
 - Exporting adopted voices with clean filenames and a manifest CSV/JSON for video editors
 
 **GochamazeVox** solves all of these in a single local browser-based workbench that runs entirely on your own Windows PC.
+
+---
+
+## Voice Samples
+
+> Since **Irodori-TTS** specializes in Japanese speech, the samples below demonstrate Japanese voice generation (with English translations). Click any video to play and unmute the player if necessary.
+
+### 1. Preset-Free Examples Using Official Style Emojis & Captions (5 Patterns)
+
+Generated directly from `text` and `caption` without registering a custom character preset.
+
+<table>
+  <thead>
+    <tr>
+      <th>Sample (Click to Play)</th>
+      <th>Scene &amp; Prompt (<code>text</code> / <code>caption</code>)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td width="260"><video src="https://github.com/user-attachments/assets/41d45f6a-3841-4838-9d07-7836291a0622" controls></video></td>
+      <td>
+        <strong>01. Co-Host Dialogue &amp; Reaction (Bright, Energetic Young Woman)</strong><br><br>
+        <strong>text:</strong> 😲 えっ、これだけのセリフをボタン一つでまとめて生成できるの！？🤔 でも、漢字の読み間違いとか大丈夫なのかな……😆 あっ、辞書機能で一発で直せるんだ！すごいね！<br>
+        <sub><em>EN: "Wait, you can batch-generate all of these lines with one button?! Hmm, what about misread kanji though... Oh, you can fix it right away with the dictionary! Awesome!"</em></sub><br><br>
+        <strong>caption:</strong> 明るく元気な若い女性の声。高めでハリのある可愛らしい声質。感情の起伏が豊かで、自然な会話テンポのいきいきとした話し方。<br>
+        <sub><em>EN: Bright, energetic young woman's voice with a lively higher pitch, rich emotional shifts, and natural conversational pacing.</em></sub>
+      </td>
+    </tr>
+    <tr>
+      <td width="260"><video src="https://github.com/user-attachments/assets/28c9d9d8-761c-42e3-aff6-64a133cf2bb8" controls></video></td>
+      <td>
+        <strong>02. Situation Voice &amp; Whisper (Soft, Soothing Woman)</strong><br><br>
+        <strong>text:</strong> 😮‍💨 ふぅ……今日も一日、本当におつかれさま。👂 ねぇ、ここだけの秘密なんだけど……🫶 あなたが頑張ってるの、ちゃんと見てたよ。🤭 ふふっ、少しは元気出た？<br>
+        <sub><em>EN: "Phew... you worked so hard today. Hey, just between us... I've been watching how hard you try. Hehe, feeling a little better?"</em></sub><br><br>
+        <strong>caption:</strong> 柔らかく艶のある女性の声。息成分を多く含んだ穏やかな低めの中音域。距離感が近く、優しく包み込むような落ち着いた話し方。<br>
+        <sub><em>EN: Soft, breathy, warm woman's voice in a gentle low-mid range; intimate, comforting, and calm delivery.</em></sub>
+      </td>
+    </tr>
+    <tr>
+      <td width="260"><video src="https://github.com/user-attachments/assets/8a06d677-2813-4720-9666-91f693d438ff" controls></video></td>
+      <td>
+        <strong>03. Explainer Video &amp; Narration (Calm Adult Woman)</strong><br><br>
+        <strong>text:</strong> 📖 こんにちは。今日は、たくさんのセリフをまとめて管理できる音声制作ツールをご紹介します。⏸️ 😊 ちょっとした絵文字を入れるだけで、声の表情もぐっと豊かになるんですよ。<br>
+        <sub><em>EN: "Hello. Today I'll introduce a voice production tool that manages many lines at once. Just adding a few emojis makes the voice much more expressive."</em></sub><br><br>
+        <strong>caption:</strong> 落ち着いた大人の女性の声。明瞭で聞き取りやすい中音域。知的で丁寧なナレーション調で、後半は親しみやすく柔らかいトーン。静かなスタジオ録音。<br>
+        <sub><em>EN: Calm, articulate adult woman's voice in a clear mid-range; polite narration transitioning into a warm, friendly tone. Clean studio recording.</em></sub>
+      </td>
+    </tr>
+    <tr>
+      <td width="260"><video src="https://github.com/user-attachments/assets/f730fd9d-02fe-4a73-91a8-a04fc7852c23" controls></video></td>
+      <td>
+        <strong>04. Dramatic Urgent Phone Call (Flustered Young Man)</strong><br><br>
+        <strong>text:</strong> 📞 もしもし、聞こえますか！？😰 すみません、予定より到着が早まりそうで……！⏩ 今すぐ資料と機材の準備をお願いします、あと三分で着きます！💥 急いで！<br>
+        <sub><em>EN: "Hello, can you hear me?! Sorry, we're arriving earlier than planned! Please get the files and gear ready right now—three minutes away! Hurry!"</em></sub><br><br>
+        <strong>caption:</strong> 若手の男性の声。少し高めではっきりした声質。切羽詰まった緊迫感のある演技で、息せき切った焦りと勢いのある話し方。<br>
+        <sub><em>EN: Young man's clear, slightly higher voice; urgent, breathless panic with rapid, forceful delivery.</em></sub>
+      </td>
+    </tr>
+    <tr>
+      <td width="260"><video src="https://github.com/user-attachments/assets/a2585025-d55d-4030-bc8b-f5bd1b498958" controls></video></td>
+      <td>
+        <strong>05. Game &amp; Movie Trailer Narration (Deep, Resonant Adult Man)</strong><br><br>
+        <strong>text:</strong> 📢 🐢 永い眠りから、ついに目覚めの時が来た。⏸️ 💪 さあ、新たな物語の扉を――今、その手で開くのだ！<br>
+        <sub><em>EN: "From an endless slumber, the hour of awakening has finally come. Now, open the gates to a new story with your own hands!"</em></sub><br><br>
+        <strong>caption:</strong> 深く響く低音の渋い大人の男性の声。威厳と重厚感のある落ち着いた声質。映画の予告編やファンタジーゲームのナレーションのような、堂々として力強い語り口。<br>
+        <sub><em>EN: Deep, resonant adult man's voice with gravitas and authority; commanding movie-trailer and fantasy narration style.</em></sub>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+### 2. Custom Character Preset Examples (Original Characters)
+
+Examples generated using custom character presets (built from Irodori-TTS VoiceDesign-derived voices) managed in GochamazeVox.
+
+<table>
+  <thead>
+    <tr>
+      <th>Sample (Click to Play)</th>
+      <th>Character &amp; Dialogue (<code>text</code>)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td width="260"><video src="https://github.com/user-attachments/assets/dc6294e7-0f7c-4cba-93fe-8f01c304ccc4" controls></video></td>
+      <td>
+        <strong>Uki Senzan (穿山うき)</strong><br><br>
+        <strong>text:</strong> 😲 わっ、見て見て！こんなにいろんな表現ができるんだね！⏩ しかも絵文字ひとつで話し方まで一気に変えられるなんてすごすぎるよ！😆 これ、楽しくてずっと遊んじゃいそうだよ！<br>
+        <sub><em>EN: "Whoa, look! It can do so many expressions! Changing the whole delivery with a single emoji is amazing—I could play with this forever!"</em></sub>
+      </td>
+    </tr>
+    <tr>
+      <td width="260"><video src="https://github.com/user-attachments/assets/4c7d4140-f441-499d-8c0c-e3348e0e815e" controls></video></td>
+      <td>
+        <strong>Kasane Mochigusa (餅草かさね)</strong><br><br>
+        <strong>text:</strong> 🤔 あれ、この設定を少し変えるだけで、声の雰囲気がぜんぜん違うんだね？😎 なるほど、コツがわかってきたよ！これなら思い通りの声がつくれるね！💥 よし、この調子でどんどん試してみよう！すごく面白いんだよ！<br>
+        <sub><em>EN: "Huh, just tweaking this setting completely changes the vibe of the voice! Oh, I get the hang of it now—let's keep trying more!"</em></sub>
+      </td>
+    </tr>
+    <tr>
+      <td width="260"><video src="https://github.com/user-attachments/assets/9b93e2bb-777b-459b-90bb-889291d30167" controls></video></td>
+      <td>
+        <strong>Akari Koketsubaki (苔椿あかり)</strong><br><br>
+        <strong>text:</strong> 🤔 んー、次はどんな声にしようかな？🫣 えへへ、なんだか少し照れちゃうけど、こういうのもいい感じだね！💪 よーし、気合いはバッチリ！これからもっとワクワクする時間のはじまりだよ！<br>
+        <sub><em>EN: "Hmm, what kind of voice should we try next? Hehe, it's a little embarrassing, but I like this too! Alright, all fired up—let the fun begin!"</em></sub>
+      </td>
+    </tr>
+  </tbody>
+</table>
 
 ---
 
@@ -217,6 +332,9 @@ See [Testing & Verification Guide](docs/TESTING.md) for real-GPU integration tes
 - **Models & Audio Rights Disclaimer**:
   - The MIT License applies **only to the GochamazeVox source code**.
   - Pretrained TTS model weights, LoRA adapters, Speaker Inversion files, reference audio, and generated audio are subject to their respective licenses, model terms, and voice rights. Please verify and comply with all applicable terms at your own responsibility.
+- **Original Characters, Artwork & Voice Samples (Excluded from MIT License)**:
+  - All rights to the banner artwork, Social Preview image, screenshots, demo illustrations, and voice samples — including the original characters **Uki Senzan (穿山うき)**, **Kasane Mochigusa (餅草かさね)**, and **Akari Koketsubaki (苔椿あかり)** — are reserved by the author (`Copyright (c) 2026 Yukinobu Kurata`, **All Rights Reserved**) and are **not covered by the MIT License**.
+  - Please refrain from unauthorized reposting, redistribution, voice cloning, or training AI models using these character artworks or voice samples.
 
 ---
 
