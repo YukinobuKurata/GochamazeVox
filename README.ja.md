@@ -18,6 +18,12 @@
 
 ---
 
+https://github.com/user-attachments/assets/89b061ed-11f8-4dc3-9f3d-c24594a45c65
+
+<p align="center">約1分の紹介動画（声はすべて GochamazeVox で生成）</p>
+
+---
+
 ## 目次
 
 - [どんな悩みを解決するツールですか？](#どんな悩みを解決するツールですか)
