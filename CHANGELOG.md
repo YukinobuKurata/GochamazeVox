@@ -2,6 +2,25 @@
 
 All notable public releases of **GochamazeVox** will be documented in this file.
 
+## [0.8.0] - 2026-12-05
+
+### Added: Built-In AI Agent Interface (CLI, stdio MCP Server, Agent Skill & Job Tracking API)
+
+- **Thin AI-Agent Interface Layer (`backend/app/agent/`)**:
+  - Built directly on top of the local REST API (`/api/v1/*`), exposing **13 safe core operations** (`health`, `diagnostics`, `list_characters`, `quick_synthesize`, `list_projects`, `create_project`, `add_dialogues`, `generate_and_wait`, `list_takes`, `adopt_take`, `export_audio`, `preview_dictionary`, `add_dictionary_entry`) while excluding blocking Windows GUI dialog endpoints and high-risk destructive restore endpoints.
+  - Supports character `slug` resolution, automatic fallback to the built-in unassigned slot when no character is specified, and structured `SERVER_NOT_RUNNING` guidance without silently auto-starting background processes.
+- **Non-Interactive JSON CLI (`gochamazevox-cli`)**:
+  - Zero extra dependencies, UTF-8 JSON output (`{"ok": true/false, ...}`), and explicit exit codes (`0` = success, `1` = input/API error, `2` = server not running).
+- **stdio MCP Server (`gochamazevox-mcp`)**:
+  - Optional dependency (`cd backend && uv sync --extra mcp`) exposing all 13 core tools to MCP-compatible AI agents.
+- **Official Agent Skill (`skills/gochamazevox/SKILL.md`)**:
+  - Included in the repository with setup snippets, safety rules, ruby notation, and standard synthesis/export workflows.
+- **Job Lookup & Filter API (Backward-Compatible)**:
+  - Added `GET /api/v1/jobs/{job_id}` and optional query filters (`job_ids`, `project_id`, `status`) to `GET /api/v1/jobs` for tracking specific batch jobs cleanly.
+
+### Fixed
+- Corrected the Python automation snippet in `docs/API.md` and `docs/ja/API.md` (`bulk["items"]` → `bulk["created"]`).
+
 ## [0.7.1] - 2026-12-03
 
 ### Fixed

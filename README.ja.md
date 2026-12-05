@@ -224,6 +224,10 @@ Irodori-TTS の VoiceDesign 由来で作成したオリジナルキャラクタ�
 - SQLite Online Backup API による全体／プロジェクト単位の ZIP バックアップ＆ドライラン検証付き復元、日次自動バックアップ、ワンクリック環境診断を備えています。
 - **英語／日本語 UI 切替**（ブラウザ言語自動判定・トップバー `JA / EN` ボタン・タブ間自動同期・バックエンド `Accept-Language` 連動）と、ライト／ダーク両モード（オレンジ系テーマ）に対応しています。
 
+### 9. AI エージェント連携インターフェース（CLI / stdio MCP サーバー / Agent Skill）
+- 既存ローカル REST API の上に、GUI ダイアログ系 API を除外して **主要 13 機能**（稼働確認・環境診断・キャラ一覧・クイック生成・プロジェクト＆セリフ登録・生成＆個別完了待ち・Take 確認＆採用・採用音声書き出し・辞書プレビュー＆単語登録）へ絞った薄い連携層（`backend/app/agent/`）を同梱しています。
+- 追加依存ゼロの **非対話 JSON CLI（`gochamazevox-cli`）**、**stdio MCP サーバー（`gochamazevox-mcp`、`uv sync --extra mcp`）**、およびそのまま導入できる **公式 Agent Skill（[`skills/gochamazevox/SKILL.md`](skills/gochamazevox/SKILL.md)）** を提供しています。
+
 ---
 
 ## 動作要件
@@ -287,6 +291,7 @@ cd GochamazeVox
 │   │   └── worker/        # 既存 Irodori-TTS .venv 上で稼働する常駐推論ワーカー
 │   ├── frontend/          # React + TypeScript + Vite（pnpm）
 │   ├── scripts/           # Windows 向けセットアップ・起動・停止・診断・検証スクリプト
+│   ├── skills/            # AI エージェント向け公式 Skill（skills/gochamazevox/SKILL.md）
 │   ├── tests/             # GPU 不要の自動テスト & 実機 GPU テスト（pytest）
 │   ├── docs/              # 英語ドキュメント（日本語版は docs/ja/ 配下）
 │   ├── LICENSE            # MIT ライセンス
@@ -312,7 +317,8 @@ cd GochamazeVox
 - **[トラブルシューティング](docs/ja/TROUBLESHOOTING.md)**（[English](docs/TROUBLESHOOTING.md)）
 
 ### 技術仕様・開発者向けドキュメント
-- **[ローカル REST API ＆ SSE 仕様書](docs/ja/API.md)**（[English](docs/API.md)）
+- **[ローカル REST API・CLI ＆ MCP 仕様書](docs/ja/API.md)**（[English](docs/API.md)）
+- **[AI エージェント向け公式 Skill（`SKILL.md`）](skills/gochamazevox/SKILL.md)**
 - **[アーキテクチャ設計](docs/ja/ARCHITECTURE.md)**（[English](docs/ARCHITECTURE.md)）
 - **[データベース設計](docs/ja/DATA_SCHEMA.md)**（[English](docs/DATA_SCHEMA.md)）
 - **[Irodori-TTS 連携仕様・実機検証結果](docs/ja/IRODORI_INTEGRATION.md)**（[English](docs/IRODORI_INTEGRATION.md)）

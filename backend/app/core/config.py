@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 APP_DISPLAY_NAME = os.environ.get("GOCHAMAZEVOX_APP_NAME") or os.environ.get("IRODORI_STUDIO_APP_NAME", "GochamazeVox")
-APP_VERSION = "0.7.1"
+APP_VERSION = "0.8.0"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 

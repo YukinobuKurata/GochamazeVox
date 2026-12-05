@@ -2,7 +2,7 @@
 
 # Local REST API & SSE Specification
 
-This document specifies the local REST API and Server-Sent Events (SSE) interface for automating **GochamazeVox** (`v0.7.0`) from external video production pipelines, CLI scripts, or AI agents (Antigravity CLI, Claude Code, Codex, or future MCP servers).
+This document specifies the local REST API and Server-Sent Events (SSE) interface for automating **GochamazeVox** (`v0.8.0`) from external video production pipelines, CLI scripts, or AI agents (Antigravity CLI, Claude Code, Codex, or MCP clients).
 
 ---
 

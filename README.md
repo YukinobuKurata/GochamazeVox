@@ -232,6 +232,10 @@ Examples generated using custom character presets (built from Irodori-TTS VoiceD
 - User data (`../user-data/`) stays completely outside the Git repository, with SQLite Online Backup ZIP export/restore (DB-only or with WAVs; Google OAuth credentials always excluded), automatic daily backups, and one-click environment diagnostics.
 - Supports **English / Japanese UI switching** (`JA / EN` topbar toggle, browser language auto-detection, cross-tab sync, and `Accept-Language` backend validation/diagnostic messages) as well as **Light / Dark themes**.
 
+### 9. AI Agent Interface (CLI, stdio MCP Server & Agent Skill)
+- Includes a thin, safe automation layer (`backend/app/agent/`) built over the local REST API, exposing **13 core operations** (health, diagnostics, character listing, quick synthesis, project/dialogue creation, validation + batch generation & job wait, Take listing/adoption, adopted audio export, and dictionary preview/entry addition) while excluding blocking GUI dialog endpoints.
+- **Non-interactive JSON CLI** (`gochamazevox-cli`, zero extra dependencies), **stdio MCP server** (`gochamazevox-mcp`, `uv sync --extra mcp`), and ready-to-use **Agent Skill** ([`skills/gochamazevox/SKILL.md`](skills/gochamazevox/SKILL.md)).
+
 ---
 
 ## Requirements
@@ -293,6 +297,7 @@ The local server starts at `http://127.0.0.1:8765` and opens in your default bro
 │   │   └── worker/        # Persistent inference worker running inside Irodori-TTS .venv
 │   ├── frontend/          # React + TypeScript + Vite (pnpm)
 │   ├── scripts/           # Windows setup, start, stop, diagnose, and verification scripts
+│   ├── skills/            # Agent Skill (skills/gochamazevox/SKILL.md) for AI agents
 │   ├── tests/             # GPU-free automated tests & real-GPU E2E tests (pytest)
 │   ├── docs/              # English documentation (docs/ja/ for Japanese)
 │   ├── LICENSE            # MIT License
@@ -318,7 +323,8 @@ The local server starts at `http://127.0.0.1:8765` and opens in your default bro
 - **[Troubleshooting](docs/TROUBLESHOOTING.md)** ([日本語](docs/ja/TROUBLESHOOTING.md))
 
 ### Technical & Developer Documentation
-- **[Local REST API & SSE Specification](docs/API.md)** ([日本語](docs/ja/API.md))
+- **[Local REST API, CLI & MCP Specification](docs/API.md)** ([日本語](docs/ja/API.md))
+- **[AI Agent Skill (`SKILL.md`)](skills/gochamazevox/SKILL.md)**
 - **[Architecture Design](docs/ARCHITECTURE.md)** ([日本語](docs/ja/ARCHITECTURE.md))
 - **[Database Schema](docs/DATA_SCHEMA.md)** ([日本語](docs/ja/DATA_SCHEMA.md))
 - **[Irodori-TTS Integration & Benchmarks](docs/IRODORI_INTEGRATION.md)** ([日本語](docs/ja/IRODORI_INTEGRATION.md))
