@@ -303,7 +303,8 @@ The local server starts at `http://127.0.0.1:8765` and opens in your default bro
 │   ├── LICENSE            # MIT License
 │   ├── README.md          # English README (default)
 │   ├── README.ja.md       # Japanese README
-│   └── CHANGELOG.md       # Release history
+│   ├── CHANGELOG.md       # Release history (English)
+│   └── CHANGELOG.ja.md    # Release history (Japanese)
 └── user-data/             # Auto-created outside Git (DB, WAVs, settings, logs, backups)
 ```
 
@@ -329,7 +330,7 @@ The local server starts at `http://127.0.0.1:8765` and opens in your default bro
 - **[Database Schema](docs/DATA_SCHEMA.md)** ([日本語](docs/ja/DATA_SCHEMA.md))
 - **[Irodori-TTS Integration & Benchmarks](docs/IRODORI_INTEGRATION.md)** ([日本語](docs/ja/IRODORI_INTEGRATION.md))
 - **[Testing & Verification Guide](docs/TESTING.md)** ([日本語](docs/ja/TESTING.md))
-- **[Changelog](CHANGELOG.md)**
+- **[Changelog](CHANGELOG.md)** ([日本語](CHANGELOG.ja.md))
 
 ---
 

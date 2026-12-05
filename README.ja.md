@@ -297,7 +297,8 @@ cd GochamazeVox
 │   ├── LICENSE            # MIT ライセンス
 │   ├── README.md          # 英語版 README（デフォルト）
 │   ├── README.ja.md       # 日本語版 README
-│   └── CHANGELOG.md       # 変更履歴
+│   ├── CHANGELOG.md       # 変更履歴（英語）
+│   └── CHANGELOG.ja.md    # 変更履歴（日本語）
 └── user-data/             # Git 管理外に自動作成されるユーザーデータ領域（DB・音声・設定・ログ）
 ```
 
@@ -323,7 +324,7 @@ cd GochamazeVox
 - **[データベース設計](docs/ja/DATA_SCHEMA.md)**（[English](docs/DATA_SCHEMA.md)）
 - **[Irodori-TTS 連携仕様・実機検証結果](docs/ja/IRODORI_INTEGRATION.md)**（[English](docs/IRODORI_INTEGRATION.md)）
 - **[テスト・検証ガイド](docs/ja/TESTING.md)**（[English](docs/TESTING.md)）
-- **[変更履歴（CHANGELOG）](CHANGELOG.md)**
+- **[変更履歴（CHANGELOG）](CHANGELOG.ja.md)**（[English](CHANGELOG.md)）
 
 ---
 

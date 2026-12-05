@@ -1,3 +1,5 @@
+**English** | [日本語](CHANGELOG.ja.md)
+
 # Changelog
 
 All notable public releases of **GochamazeVox** will be documented in this file.
