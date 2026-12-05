@@ -10,7 +10,7 @@ Use this skill when generating voices, managing dialogue scripts, checking/updat
 ## 1. Prerequisites & Health Check
 
 1. Always call **`health`** first (MCP tool `health` or CLI `gochamazevox-cli health`).
-2. If the server is not running (`SERVER_NOT_RUNNING` / exit code `2`), **do not try to auto-start it silently**. Report the error to the user and provide the start command:
+2. If the MCP error or CLI JSON reports `SERVER_NOT_RUNNING`, **do not try to auto-start it silently**. Report the error to the user and provide the start command:
    ```powershell
    .\scripts\start.ps1 -NoBrowser -Background
    ```
@@ -50,7 +50,7 @@ uv run gochamazevox-cli health
 uv run gochamazevox-cli list-characters
 uv run gochamazevox-cli quick-synthesize --text "こんにちは、テストです。" --caption "明るく元気な女性の声"
 ```
-All CLI commands emit UTF-8 JSON (`{"ok": true, "data": ...}` or `{"ok": false, "error": ...}`) with exit codes `0` (success), `1` (input/API error), and `2` (server not running).
+Commands that pass argument parsing emit UTF-8 JSON (`{"ok": true, "data": ...}` or `{"ok": false, "error": ...}`). Exit codes are `0` for success, `1` for a command/API error, and `2` for an unreachable server (`error.code == "SERVER_NOT_RUNNING"`). Argument parsing errors also exit with `2` and print usage to stderr. `--help` prints help text. Check for a JSON error before treating exit `2` as a connection failure.
 
 ## 4. Standard Workflows (13 Core Tools)
 

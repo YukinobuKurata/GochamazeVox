@@ -24,7 +24,8 @@ Key test suites:
   - `test_phase5a_backup_restore.py`: Full/project ZIP backup & restore, OAuth exclusion, Zip Slip / checksum / future-schema rejection, auto-backups
   - `test_phase5b_security_audit.py`: AST `shell=False` audit across all Python files, secret/dialogue log redaction, Host/Origin & path traversal coverage, CSV formula escaping
   - `test_phase5b_recovery_and_load.py`: Corrupted WAV detection, safe cache cleanup, `DISK_FULL` / HTTP 507 guard, 1,000-line × 3-character (3,000 assignments) load test
-  - `test_phase5c_api_contract.py`: OpenAPI schema integrity, live-route verification for all paths in `docs/API.md`, required docs & scripts existence
+  - `test_phase5c_api_contract.py`: Checks OpenAPI, verifies the concrete paths enclosed in backticks in English `docs/API.md`, and checks that required docs and scripts exist.
+- **Agent, standalone generation & FFmpeg lookup**: `test_agent_interface.py`, `test_unassigned_and_quick_generation.py`, and `test_ffmpeg_resolution.py`. Before running the MCP test, use `uv sync --extra mcp` from `backend/`.
 
 ---
 
@@ -63,6 +64,6 @@ For standalone runtime verification (model switching, multi-candidate synthesis,
 
 ## 4. Environment Diagnostics
 
-- Run `.\scripts\diagnose.ps1` (or double-click `scripts\diagnose.bat`) for a read-only check of tools, GPU, DB integrity, free disk space, and port status.
+- Double-click `diagnose.bat` at the root of the extracted ZIP or run `.\scripts\diagnose.ps1` from PowerShell to check tools, GPU, DB integrity, free disk space, and port status.
 
 *Note: Voice quality, pronunciation, accent, and acting naturalness should always be evaluated by listening to the generated WAV files.*

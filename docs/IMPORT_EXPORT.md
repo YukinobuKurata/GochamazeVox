@@ -38,6 +38,8 @@ Default destination: `user-data/exports/audio/<YYMMDD_HHMMSS>_<project_id8>_<pro
 - `manifest.json` (structured JSON for video production tools and AI agents)
 - `manifest.csv` (UTF-8 with BOM, Excel-compatible)
 
+Both formats are selected by default. In the export dialog, choose either format independently. API callers can set `include_json_manifest` and `include_csv_manifest` separately. Both default to `true`.
+
 Key manifest fields: `order_index`, `external_id`, `dialogue_id`, `scene_id`, `cut_id`, `category`, `character_slug`, `character_name`, `character_id`, `preset_id`, `relative_audio_path`, `duration_ms`, `sample_rate`, `channels`, `selected_audio_type` (`take`/`variant`/`reuse`), `take_id`, `take_number`, `audio_variant_id`, `reuse_link_id`, `reused_source_project`, `is_adopted`, `generated_at`, `original_text`, `text`, `subtitle_text`, `tts_text`, `resolved_tts_text`, `caption`, `emotion`, `acting_instruction`, `duration_mode`, `speed`, `target_seconds`, `post_speed`, `source`, `source_url`, `citation_display_required`, `reference_notes`, `motion_prompt`, `motion_prompt_ja`, `extended_motion_prompt`, `extended_motion_prompt_ja`, `extra_metadata_json`.
 
 ---
@@ -60,7 +62,7 @@ All JSON exports default to `user-data/exports/<type>/` with a local timestamp `
 ### 4-1. Two Backup Formats
 1. **Full App Backup ZIP (`irodori_backup_{db_only|full_with_audio}_<ts>.zip` / daily `auto_<YYYYMMDD_HHMMSS>.zip`)**
    - Uses **SQLite Online Backup API** (`sqlite3.Connection.backup()`) and verifies `PRAGMA integrity_check`.
-   - Defaults to **DB + settings only**; set `include_audio: true` to bundle `takes/`, `variants/`, and `assets/`.
+   - Defaults to **DB + settings only**. Set `include_audio: true` to bundle managed files under `outputs/takes/`, `outputs/variants/`, and `assets/`. The DB includes quick-generation history. Back up standalone WAVs from `outputs/quick/` separately.
    - Stores file list, SHA-256 checksums, and schema version in `backup_manifest.json`.
 2. **Project Backup ZIP (`project_<id8>_<name>_{meta_only|with_audio}_<ts>.irodori-project-backup.zip`)**
    - Bundles a single project's scripts, assignments, dictionary links, Take/Variant metadata & snapshots, and optional WAVs.
@@ -74,4 +76,4 @@ All JSON exports default to `user-data/exports/<type>/` with a local timestamp `
 ### 4-3. Restore Safety Guards
 - **Zip Slip / Symlink / ZIP Bomb defense** before extraction
 - **Dry-run verification** (rejects future schemas, verifies all SHA-256 hashes)
-- **Automatic `pre-restore_<YYMMDD_HHMMSS>/` snapshot & rollback** on failure
+- **Full restore backup and rollback**: The app saves the existing DB under `user-data/backups/pre-restore_<YYMMDD_HHMMSS>/` and copies overwritten audio to that snapshot's `overwritten_files/` subfolder. On failure it attempts to roll back the DB. Already extracted audio can remain, including files added during the restore. See [Maintenance](MAINTENANCE.md#2-3-safe-restore-procedure).

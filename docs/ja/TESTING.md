@@ -24,7 +24,8 @@ uv run pytest -v -m "not gpu"
   - `test_phase5a_backup_restore.py`：全体／プロジェクト ZIP バックアップ＆復元、OAuth 強制除外、Zip Slip・チェックサム改ざん・未来スキーマ拒否、自動バックアップ
   - `test_phase5b_security_audit.py`：全 Python ファイル AST 監査（`shell=False` / `os.system` 禁止）、OAuth・台本本文のログ非混入、Host/Origin ガード＆パストラバーサル網羅、CSV 数式エスケープ
   - `test_phase5b_recovery_and_load.py`：破損 WAV 検出＆キャッシュ安全整理、ディスク容量不足 `DISK_FULL` / HTTP 507 ガード、1,000 行×3 キャラ＝3,000 割当スケール負荷検証
-  - `test_phase5c_api_contract.py`：OpenAPI スキーマ整合、`docs/API.md` 記載パスの実在検証、必須ドキュメント＆スクリプト存在検証
+  - `test_phase5c_api_contract.py`：OpenAPI と英語版 `docs/API.md` のバッククォート付きの具体的な API パスを照合し、必須文書とスクリプトの存在を確認します。
+- **Agent・単発生成・FFmpeg 検出**：`test_agent_interface.py`、`test_unassigned_and_quick_generation.py`、`test_ffmpeg_resolution.py`。MCP の検証前に `backend/` で `uv sync --extra mcp` を実行します。
 
 ---
 
@@ -63,6 +64,6 @@ uv run pytest -v -m gpu
 
 ## 4. 環境診断
 
-- ワンクリック診断：`.\scripts\diagnose.ps1`（または `scripts\diagnose.bat`）で、ツール・GPU・DB 整合性・空き容量・ポート状態を読み取り専用で一括確認できます。
+- 配布 ZIP のルートにある `diagnose.bat` をダブルクリックするか、PowerShell で `.\scripts\diagnose.ps1` を実行します。ツール・GPU・DB 整合性・空き容量・ポート状態を確認できます。
 
 ※ 声質・発音・アクセント・演技の自然さについては、生成された WAV を試聴して人間がご確認ください。

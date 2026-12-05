@@ -5,7 +5,7 @@
 ## 1. 設計方針
 - **個人運用・高保守性**：ローカル完結（`127.0.0.1` のみ）で動作し、不要なクラウド依存や過剰なマイクロサービス化を避け、ソースコードとユーザーデータ（`../user-data/`）を完全に分離しています。
 - **既存 Irodori-TTS 環境の完全保護**：アプリ本体の Python 3.12（`uv`）環境と既存の `Irodori-TTS` 環境（Python 3.10 + PyTorch CUDA）をプロセス境界で分離し、既存コード・`.venv`・学習済みモデルを一切改変しません。
-- **UI と業務ロジックの分離**：すべての主要操作をローカル REST API（`/api/v1/*`・全 137 パス / 156 オペレーション）＋ SSE（`/api/v1/events`）として提供し、外部動画制作システムや AI エージェント（将来の CLI / MCP サーバー）から直接操作できるようにしています。
+- **UI と業務ロジックの分離**：主要操作をローカル REST API（`/api/v1/*`）と SSE（`/api/v1/events`）で提供します。CLI と stdio MCP サーバーは共通 HTTP クライアントを介して REST API を呼び出します。エンドポイントの一覧は [API 仕様書](API.md) を参照してください。
 
 ---
 
@@ -14,6 +14,9 @@
 ```mermaid
 flowchart TB
     UI["Frontend (React + TypeScript + Vite / pnpm)\nワークスペース(一覧/マトリックス) / 素材ライブラリ / プリセット / 辞書 / キュー / 設定・バックアップ・診断"]
+    CLI["非対話 JSON CLI"]
+    MCP["stdio MCP サーバー"]
+    CLIENT["共通 HTTP クライアント (backend/app/agent/)"]
     API["FastAPI REST + SSE (/api/v1/*)\nLocalSecurityMiddleware (Host/Origin Guard)"]
     SVC["Domain & Services\n設定継承 / 辞書(6階層+ルビ) / 総合差分 / 表形式入出力 / 音声加工(FFmpeg) /\n波形キャッシュ / ライブラリ再利用 / 永続キュー / オンラインバックアップ / 整合性保守"]
     DB[("SQLite 3 (WAL + FK ON)\nuser-data/database/irodori_studio.db")]
@@ -21,6 +24,9 @@ flowchart TB
     WRK["常駐推論ワーカー (backend/worker/irodori_worker.py)\n既存 Irodori-TTS .venv (読み取り専用・VRAM常駐・UTF-8 JSON Lines)"]
 
     UI <-->|"REST + SSE (127.0.0.1)"| API
+    CLI --> CLIENT
+    MCP --> CLIENT
+    CLIENT -->|"REST (127.0.0.1)"| API
     API --> SVC
     SVC <--> DB
     SVC --> ENG

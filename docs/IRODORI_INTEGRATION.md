@@ -3,6 +3,9 @@
 # Irodori-TTS Integration & Real-GPU Benchmarks
 
 ## 1. Verified Environment
+
+These historical results were recorded in the v0.5.1 documentation. The measurement date and the exact GochamazeVox version used for the benchmark are unconfirmed. The Irodori-TTS test environment is listed below.
+
 - Local `Irodori-TTS`: commit `f728820` (`v4-Large` / `rf_velocity` / local model selection), Python 3.10.18, PyTorch `2.10.0+cu128`, CUDA 12.8, RTX 4090 (24,564 MiB VRAM)
 - Upstream checked: `Aratako/Irodori-TTS` (`f01c08c`), `Aratako/Irodori-TTS-Server` (`b3c34e1`)
 

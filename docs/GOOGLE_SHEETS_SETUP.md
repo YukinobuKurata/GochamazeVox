@@ -44,7 +44,7 @@ GochamazeVox supports **read-only OAuth2 integration** to import dialogue script
 
 1. In the **Dialogues** tab, click **Import Script** (`台本インポート`).
 2. Open the **Google Sheets** tab and paste a spreadsheet URL (`https://docs.google.com/spreadsheets/d/.../edit#gid=...`).
-3. Click **Fetch Sheets** — the sheet matching `#gid=` is auto-selected (you may also specify a cell range such as `A1:P200`).
+3. Click **Fetch Sheet List** — the sheet matching `#gid=` is auto-selected (you may also specify a cell range such as `A1:P200`).
 4. Proceed through **Column Mapping → Validation Preview → Run Import**.
    - Importing does not automatically start voice generation.
    - Previous import sources are saved per project for 1-click re-import.

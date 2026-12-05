@@ -75,8 +75,8 @@ Voice generation works without FFmpeg. For speed or volume processing, rerun `se
 - Check free space under **Settings & Diagnostics → Storage & Integrity**, run **Cache Cleanup**, or remove unneeded old exports/backups.
 
 ### Rolling back a full restore
-- If a full restore fails mid-way, GochamazeVox automatically rolls back using `user-data/backups/pre-restore_<timestamp>/irodori_studio.db`.
-- To manually revert after a successful restore, stop the app and copy that snapshot back to `user-data/database/irodori_studio.db`.
+- If a full restore fails, GochamazeVox attempts to restore the DB from `user-data/backups/pre-restore_<timestamp>/irodori_studio.db`. Already extracted audio can remain. Copies of overwritten audio are under the snapshot's `overwritten_files/` directory.
+- To restore just the previous DB, stop the app before copying that snapshot back to `user-data/database/irodori_studio.db`. Check audio separately. See [the full restore procedure](MAINTENANCE.md#2-3-safe-restore-procedure).
 
 ---
 

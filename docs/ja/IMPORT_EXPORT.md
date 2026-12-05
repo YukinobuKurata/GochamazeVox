@@ -39,6 +39,8 @@
 - `manifest.json`（外部動画制作システム・AI エージェント向けの構造化 JSON）
 - `manifest.csv`（UTF-8 BOM 付き・Excel 互換）
 
+既定では両方が有効です。書き出し画面では形式を個別に選べます。API では `include_json_manifest` と `include_csv_manifest` を個別に指定でき、既定値は両方とも `true` です。
+
 ### 2-2. マニフェスト主要フィールド
 `order_index`, `external_id`, `dialogue_id`, `scene_id`, `cut_id`, `category`, `character_slug`, `character_name`, `character_id`, `preset_id`, `relative_audio_path`, `duration_ms`, `sample_rate`, `channels`, `selected_audio_type` (`take` / `variant` / `reuse`), `take_id`, `take_number`, `audio_variant_id`, `reuse_link_id`, `reused_source_project`, `is_adopted`, `generated_at`, `original_text`, `text`, `subtitle_text`（ルビ除去済み字幕）, `tts_text`, `resolved_tts_text`, `caption`, `emotion`, `acting_instruction`, `duration_mode`, `speed`, `target_seconds`, `post_speed`, `source`, `source_url`, `citation_display_required`, `reference_notes`, `motion_prompt`, `motion_prompt_ja`, `extended_motion_prompt`, `extended_motion_prompt_ja`, `extra_metadata_json`
 
@@ -62,7 +64,7 @@
 ### 4-1. 2 種類のバックアップ形式
 1. **アプリ全体バックアップ ZIP（`irodori_backup_{db_only|full_with_audio}_<ts>.zip` / 自動日次 `auto_<YYYYMMDD_HHMMSS>.zip`）**
    - **SQLite Online Backup API**（`sqlite3.Connection.backup()`）により、書き込み中でも整合性のある DB スナップショットを取得し、`PRAGMA integrity_check` に合格したうえで格納します。
-   - 既定は **DB＋設定のみ（軽量）** です。オプション `include_audio: true` で `user-data/outputs/takes/`・`variants/`・`assets/` を同梱できます。
+   - 既定は **DB＋設定のみ（軽量）** です。`include_audio: true` を指定すると、管理対象の `outputs/takes/`・`outputs/variants/`・`assets/` が同梱されます。クイック生成の履歴は DB に含まれます。`outputs/quick/` の単発 WAV は別途保管してください。
    - 同梱ファイル一覧・SHA-256 チェックサム・スキーマ版数を `backup_manifest.json` へ記録します。
 2. **プロジェクト単位バックアップ ZIP（`project_<id8>_<name>_{meta_only|with_audio}_<ts>.irodori-project-backup.zip`）**
    - 特定プロジェクトの台本・設定・辞書割当・全 Take/Variant メタデータ＆スナップショット・採用状態（＋任意で該当プロジェクトの生成 WAV）を 1 ファイルに格納します。
@@ -77,4 +79,4 @@
 ### 4-3. 復元時の安全ガード
 - **Zip Slip・シンボリックリンク・ZIP 爆弾防御**：展開前に絶対パス・`..`・ドライブ指定・展開上限を厳格に検証します。
 - **ドライラン検証**：復元前にスキーマ互換（未来スキーマ拒否）と全ファイルの SHA-256 を検証します。
-- **復元前自動退避＆ロールバック**：全体復元直前に現行 DB（および上書き対象音声）を `user-data/backups/pre-restore_<YYMMDD_HHMMSS>/` へ自動退避し、復元失敗時は自動でロールバックします。
+- **全体復元前の退避とロールバック**：復元前の DB は `user-data/backups/pre-restore_<YYMMDD_HHMMSS>/` に、上書き前の音声は配下の `overwritten_files/` に保存します。失敗時にアプリが復旧を試みるのは DB です。復元中に上書き・追加された音声は残ることがあります。[保守・運用ガイド](MAINTENANCE.md)

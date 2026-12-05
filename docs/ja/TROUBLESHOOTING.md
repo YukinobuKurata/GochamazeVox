@@ -84,8 +84,8 @@ FFmpeg が見つからなくても音声は生成できます。話速や音量�
 
 ### バックアップ復元に失敗した／復元前の状態に戻したい
 - **対処**：
-  - 全体復元が途中で失敗した場合は、復元直前に作成された `user-data/backups/pre-restore_<日時>/irodori_studio.db` から自動ロールバックされます。
-  - 復元成功後に手動で直前へ戻したい場合も、アプリを停止したうえで `pre-restore_<日時>/irodori_studio.db` を `user-data/database/irodori_studio.db` へ上書きコピーすれば元に戻せます。
+  - 全体復元に失敗すると、アプリは `user-data/backups/pre-restore_<日時>/irodori_studio.db` から DB の復旧を試みます。展開済みの音声は残ることがあります。上書き前の音声は退避先の `overwritten_files/` にあります。
+  - DB のみを手動で戻す場合は、アプリを停止してから退避した DB を `user-data/database/irodori_studio.db` へ戻します。音声は別途確認してください。[復元手順](MAINTENANCE.md)
 
 ---
 

@@ -2,7 +2,7 @@
 
 # ローカル REST API ＆ SSE 仕様書
 
-本ドキュメントは、**外部の動画制作システム**および **AI エージェント（Antigravity CLI / Claude Code / Codex / MCP クライアント）** から GochamazeVox（`v0.8.1`）を安全に自動操作するためのローカル API 仕様書です。
+本ドキュメントは、**外部の動画制作システム**および **AI エージェント（Antigravity CLI / Claude Code / Codex / MCP クライアント）** から GochamazeVox（`v0.8.2`）を安全に自動操作するためのローカル API 仕様書です。
 
 ---
 
@@ -181,58 +181,92 @@
 
 ## 3. AI エージェント連携ワークフロー例（Python `httpx`）
 
-以下は、AI エージェントが「プロジェクト作成 → 台本登録 → 実効条件検証 → モデル/LoRA 最適化一括生成 → 完了待機 → 採用 → マニフェスト付き書き出し」を自動化する最小コード例です。
+実行前にキャラクター ID が `speaker_a` のキャラクターを登録します。この例はプロジェクトを作成し、生成設定を検証してから、自分が投入したジョブを最大10分待ちます。すべて完了したら、そのジョブで生成した Take を採用・書き出しします。エラーやタイムアウトで止まった場合は、再実行前に投入済みジョブの状態をキューで確認してください。
 
 ```python
 import time
+
 import httpx
 
 BASE = "http://127.0.0.1:8765/api/v1"
+TERMINAL_FAILURES = {"failed", "cancelled", "interrupted"}
 
-with httpx.Client(base_url=BASE, timeout=30.0) as client:
-    # 1. ヘルスチェック＆キャラクター取得
-    assert client.get("/system/health").json()["status"] == "ok"
-    chars = client.get("/characters").json()
-    speaker_id = next(c["id"] for c in chars if c["slug"] == "speaker_a")
 
-    # 2. プロジェクト作成＆セリフ一括投入
-    proj = client.post("/projects", json={"name": "自動制作テスト", "project_type": "video_script"}).json()
+def wait_for_jobs(client, job_ids, timeout_seconds=600.0):
+    deadline = time.monotonic() + timeout_seconds
+    pending = set(job_ids)
+    while pending:
+        for job_id in sorted(pending):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(f"Still waiting for jobs: {sorted(pending)}")
+            job = client.get(f"/jobs/{job_id}", timeout=min(30.0, remaining)).raise_for_status().json()
+            if job["status"] in TERMINAL_FAILURES:
+                detail = job.get("error_message") or job.get("error_code")
+                raise RuntimeError(f"Job {job_id}: {job['status']} ({detail})")
+            if job["status"] == "completed":
+                pending.remove(job_id)
+        if pending:
+            time.sleep(min(0.5, max(0.0, deadline - time.monotonic())))
+
+
+def generate_and_export(client):
+    health = client.get("/system/health").raise_for_status().json()
+    if health["status"] != "ok":
+        raise RuntimeError(f"Unexpected health response: {health}")
+    chars = client.get("/characters").raise_for_status().json()
+    speaker = next((char for char in chars if char["slug"] == "speaker_a"), None)
+    if speaker is None:
+        raise RuntimeError("Register a character with slug speaker_a before running this example.")
+
+    project = client.post(
+        "/projects", json={"name": "Automation Demo", "project_type": "video_script"}
+    ).raise_for_status().json()
     bulk = client.post(
-        f"/projects/{proj['id']}/dialogues/bulk",
+        f"/projects/{project['id']}/dialogues/bulk",
         json={
             "items": [
-                {"external_id": "0001", "text": "今日は音声制作の流れを解説します。", "character_ids": [speaker_id]},
-                {"external_id": "0002", "text": "難読語は|鏡板《かがみいた》のようにルビで指定できます。", "character_ids": [speaker_id]},
+                {"external_id": "0001", "text": "今日は音声制作の流れを解説します。", "character_ids": [speaker["id"]]},
+                {"external_id": "0002", "text": "難読語は|鏡板《かがみいた》のようにルビで指定できます。", "character_ids": [speaker["id"]]},
             ]
         },
-    ).json()
-    dc_ids = [d["assignments"][0]["id"] for d in bulk["created"]]
+    ).raise_for_status().json()
+    assignment_ids = [d["assignments"][0]["id"] for d in bulk["created"]]
+    payload = {"dialogue_character_ids": assignment_ids, "num_candidates": 1, "order_strategy": "optimize_model_lora"}
+    validation = client.post("/jobs/validate", json=payload).raise_for_status().json()
+    if validation["invalid_count"]:
+        raise RuntimeError(f"Generation validation failed: {validation}")
 
-    # 3. 事前バリデーション＆モデル/LoRA 最適化順でキュー投入
-    val = client.post("/jobs/validate", json={"dialogue_character_ids": dc_ids}).json()
-    assert val["invalid_count"] == 0
-    client.post(
-        "/jobs/enqueue",
-        json={"dialogue_character_ids": dc_ids, "num_candidates": 1, "order_strategy": "optimize_model_lora"},
-    )
+    queued = client.post("/jobs/enqueue", json=payload).raise_for_status().json()
+    jobs = queued["enqueued"]
+    if not jobs or queued["skipped"] or {job["dialogue_character_id"] for job in jobs} != set(assignment_ids):
+        raise RuntimeError(f"Some or all assignments were not enqueued: {queued}")
+    wait_for_jobs(client, [job["id"] for job in jobs])
 
-    # 4. 生成完了待機
-    while True:
-        summary = client.get("/jobs").json()["summary"]
-        if summary["queued"] == 0 and summary["running"] == 0:
-            break
-        time.sleep(0.5)
-
-    # 5. 生成された Take を採用して WAV + CSV/JSON マニフェスト書き出し
-    for dc_id in dc_ids:
-        takes = client.get(f"/dialogue-characters/{dc_id}/takes").json()
-        client.post(f"/dialogue-characters/{dc_id}/adopt/{takes[0]['id']}")
+    selections = []
+    for job in jobs:
+        assignment_id = job["dialogue_character_id"]
+        takes = client.get(f"/dialogue-characters/{assignment_id}/takes").raise_for_status().json()
+        take = next((t for t in takes if t["job_id"] == job["id"] and not t["is_incomplete"]), None)
+        if take is None:
+            raise RuntimeError(f"No complete Take found for job {job['id']}")
+        selections.append((assignment_id, take["id"]))
+    for assignment_id, take_id in selections:
+        client.post(f"/dialogue-characters/{assignment_id}/adopt/{take_id}").raise_for_status()
 
     exported = client.post(
-        f"/projects/{proj['id']}/export-audio",
+        f"/projects/{project['id']}/export-audio",
         json={"selection_mode": "adopted_only", "include_json_manifest": True, "include_csv_manifest": True},
-    ).json()
-    print("Exported:", exported["output_dir"], "verified=", exported["verified"])
+    ).raise_for_status().json()
+    if not exported["verified"]:
+        raise RuntimeError(f"Could not verify exported files: {exported}")
+    return exported
+
+
+if __name__ == "__main__":
+    with httpx.Client(base_url=BASE, timeout=30.0) as client:
+        result = generate_and_export(client)
+        print("Exported:", result["output_dir"])
 ```
 
 ---
@@ -268,7 +302,7 @@ HTTP エラー時は FastAPI 標準形式で返却されます：
 
 本 REST API 層の上に、GUI ダイアログ系 API を除外して主要 13 機能に絞った薄いエージェント連携層（`backend/app/agent/`）を同梱しています：
 
-- **非対話 JSON CLI（`gochamazevox-cli` / `python -m app.agent.cli`）**：追加依存不要。UTF-8 JSON（`{"ok": true/false, ...}`）と終了コード（`0`: 成功、`1`: エラー、`2`: サーバー未起動）を返却します。
+- **非対話 JSON CLI（`gochamazevox-cli` / `python -m app.agent.cli`）**：引数解析を通過したコマンドは UTF-8 JSON（`{"ok": true, "data": ...}` または `{"ok": false, "error": ...}`）を返します。終了コードは成功が `0`、コマンド実行や API のエラーが `1`、サーバーに接続できない場合は `2` で、JSON の `error.code` は `SERVER_NOT_RUNNING` です。引数解析エラーも `2` で終了し、使い方を標準エラー出力に表示します。`--help` はヘルプをテキストで表示します。自動化では終了コードと JSON のエラー種別を合わせて確認してください。
 - **stdio MCP サーバー（`gochamazevox-mcp` / `python -m app.agent.mcp_server`）**：`cd backend && uv sync --extra mcp` で導入でき、MCP 対応エージェントから 13 ツールを直接呼び出せます。
 - **Agent Skill**：セットアップ手順・禁止事項・定番フローは [`skills/gochamazevox/SKILL.md`](../../skills/gochamazevox/SKILL.md) をご覧ください。
 

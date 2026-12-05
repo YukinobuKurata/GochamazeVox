@@ -4,6 +4,12 @@
 
 All notable public releases of **GochamazeVox** will be documented in this file.
 
+## [0.8.2] - 2026-12-06
+
+- Clarified Windows ZIP startup, diagnostics, and which features require FFmpeg.
+- Documented how to back up standalone Quick Gen WAVs and what happens to the database and audio files if a full restore fails.
+- Updated the API polling example, CLI exit-code reference, and bilingual guides.
+
 ## [0.8.1]
 
 ### Windows setup and startup
@@ -21,7 +27,7 @@ All notable public releases of **GochamazeVox** will be documented in this file.
   - Built directly on top of the local REST API (`/api/v1/*`), exposing **13 safe core operations** (`health`, `diagnostics`, `list_characters`, `quick_synthesize`, `list_projects`, `create_project`, `add_dialogues`, `generate_and_wait`, `list_takes`, `adopt_take`, `export_audio`, `preview_dictionary`, `add_dictionary_entry`) while excluding blocking Windows GUI dialog endpoints and high-risk destructive restore endpoints.
   - Supports character `slug` resolution, automatic fallback to the built-in unassigned slot when no character is specified, and structured `SERVER_NOT_RUNNING` guidance without silently auto-starting background processes.
 - **Non-Interactive JSON CLI (`gochamazevox-cli`)**:
-  - Zero extra dependencies, UTF-8 JSON output (`{"ok": true/false, ...}`), and explicit exit codes (`0` = success, `1` = input/API error, `2` = server not running).
+  - Zero extra dependencies. Command results use UTF-8 JSON. See the [API reference](docs/API.md) for exit codes and argument parsing output.
 - **stdio MCP Server (`gochamazevox-mcp`)**:
   - Optional dependency (`cd backend && uv sync --extra mcp`) exposing all 13 core tools to MCP-compatible AI agents.
 - **Official Agent Skill (`skills/gochamazevox/SKILL.md`)**:

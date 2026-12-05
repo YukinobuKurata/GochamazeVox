@@ -41,11 +41,13 @@ Clone the source with Git. Install Node.js 22+ with Corepack and install [uv](ht
 2. Check the **Irodori-TTS Folder** and **Python Path** fields.
    - If they are already filled in automatically, you are good to go!
    - If they are empty, select your existing `Irodori-TTS` folder and its `.venv\Scripts\python.exe` file, then click **Save**.
-3. Click the **Diagnostics** button to confirm your GPU, Irodori-TTS, and FFmpeg show green checkmarks.
+3. Click **Probe Worker & GPU** to check the Irodori-TTS connection and GPU. The FFmpeg status matters when you use audio processing such as speed or volume adjustment.
 
 ---
 
 ## Step 5: Register Your First Character
+
+To generate a single clip, open **Quick Gen** in the top bar, enter text, and click **Generate Now**. To work with a script without creating a preset, go to Step 6 and choose **No Character (Free)**. To reuse a character's voice, register a preset below.
 
 1. Open the **Presets** tab.
 2. Click **`+ Add`** in the left sidebar.
@@ -65,7 +67,7 @@ Clone the source with Git. Install Node.js 22+ with Corepack and install [uv](ht
 1. Open the **Dialogues** tab.
 2. Click the **`+`** button next to the project selector in the top bar and give your project a name (e.g., `Episode 01`).
 3. Add dialogue lines using any of these easy ways:
-   - **Quick Add Bar** at the bottom: Type a line and press `Enter`.
+   - **Quick Add Bar** at the bottom: Choose a character or **No Character (Free)**, type a line, and press `Enter`.
    - **Bulk Paste**: Paste multiple lines at once (you can write `speaker_a: Hello!` to auto-assign characters).
    - **Import Script**: Import a CSV file, paste from Excel/Sheets, or connect Google Sheets.
 
@@ -86,8 +88,8 @@ Clone the source with Git. Install Node.js 22+ with Corepack and install [uv](ht
 ## Step 8: Export Your Adopted Voices
 
 1. Click **Batch Export Audio** on the toolbar.
-2. Choose whether to export only adopted takes and pick your preferred filename pattern.
-3. Click **Export**, then click **Open Folder** in the notification to immediately see your WAV files along with `manifest.csv` and `manifest.json`!
+2. Choose which Takes to export and the filename pattern. Select the manifest formats you want. CSV and JSON are both selected by default.
+3. Click **Export**, then click **Open Folder** in the notification to find your WAV files and any manifests you selected.
 
 ---
 

@@ -2,7 +2,7 @@
 
 # Local REST API & SSE Specification
 
-This document specifies the local REST API and Server-Sent Events (SSE) interface for automating **GochamazeVox** (`v0.8.1`) from external video production pipelines, CLI scripts, or AI agents (Antigravity CLI, Claude Code, Codex, or MCP clients).
+This document specifies the local REST API and Server-Sent Events (SSE) interface for automating **GochamazeVox** (`v0.8.2`) from external video production pipelines, CLI scripts, or AI agents (Antigravity CLI, Claude Code, Codex, or MCP clients).
 
 ---
 
@@ -181,51 +181,92 @@ This document specifies the local REST API and Server-Sent Events (SSE) interfac
 
 ## 3. Minimal Python Automation Example (`httpx`)
 
+Register a character with the slug `speaker_a` before running this example. It creates a project, validates the generation settings, waits up to 10 minutes for its own jobs, and exports the Takes created by those jobs. If it stops with an error or times out, check the submitted jobs in the queue before retrying.
+
 ```python
 import time
+
 import httpx
 
 BASE = "http://127.0.0.1:8765/api/v1"
+TERMINAL_FAILURES = {"failed", "cancelled", "interrupted"}
 
-with httpx.Client(base_url=BASE, timeout=30.0) as client:
-    assert client.get("/system/health").json()["status"] == "ok"
-    chars = client.get("/characters").json()
-    speaker_id = next(c["id"] for c in chars if c["slug"] == "speaker_a")
 
-    proj = client.post("/projects", json={"name": "Automation Demo", "project_type": "video_script"}).json()
+def wait_for_jobs(client, job_ids, timeout_seconds=600.0):
+    deadline = time.monotonic() + timeout_seconds
+    pending = set(job_ids)
+    while pending:
+        for job_id in sorted(pending):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(f"Still waiting for jobs: {sorted(pending)}")
+            job = client.get(f"/jobs/{job_id}", timeout=min(30.0, remaining)).raise_for_status().json()
+            if job["status"] in TERMINAL_FAILURES:
+                detail = job.get("error_message") or job.get("error_code")
+                raise RuntimeError(f"Job {job_id}: {job['status']} ({detail})")
+            if job["status"] == "completed":
+                pending.remove(job_id)
+        if pending:
+            time.sleep(min(0.5, max(0.0, deadline - time.monotonic())))
+
+
+def generate_and_export(client):
+    health = client.get("/system/health").raise_for_status().json()
+    if health["status"] != "ok":
+        raise RuntimeError(f"Unexpected health response: {health}")
+    chars = client.get("/characters").raise_for_status().json()
+    speaker = next((char for char in chars if char["slug"] == "speaker_a"), None)
+    if speaker is None:
+        raise RuntimeError("Register a character with slug speaker_a before running this example.")
+
+    project = client.post(
+        "/projects", json={"name": "Automation Demo", "project_type": "video_script"}
+    ).raise_for_status().json()
     bulk = client.post(
-        f"/projects/{proj['id']}/dialogues/bulk",
+        f"/projects/{project['id']}/dialogues/bulk",
         json={
             "items": [
-                {"external_id": "0001", "text": "今日は音声制作の流れを解説します。", "character_ids": [speaker_id]},
-                {"external_id": "0002", "text": "難読語は|鏡板《かがみいた》のようにルビで指定できます。", "character_ids": [speaker_id]},
+                {"external_id": "0001", "text": "今日は音声制作の流れを解説します。", "character_ids": [speaker["id"]]},
+                {"external_id": "0002", "text": "難読語は|鏡板《かがみいた》のようにルビで指定できます。", "character_ids": [speaker["id"]]},
             ]
         },
-    ).json()
-    dc_ids = [d["assignments"][0]["id"] for d in bulk["created"]]
+    ).raise_for_status().json()
+    assignment_ids = [d["assignments"][0]["id"] for d in bulk["created"]]
+    payload = {"dialogue_character_ids": assignment_ids, "num_candidates": 1, "order_strategy": "optimize_model_lora"}
+    validation = client.post("/jobs/validate", json=payload).raise_for_status().json()
+    if validation["invalid_count"]:
+        raise RuntimeError(f"Generation validation failed: {validation}")
 
-    val = client.post("/jobs/validate", json={"dialogue_character_ids": dc_ids}).json()
-    assert val["invalid_count"] == 0
-    client.post(
-        "/jobs/enqueue",
-        json={"dialogue_character_ids": dc_ids, "num_candidates": 1, "order_strategy": "optimize_model_lora"},
-    )
+    queued = client.post("/jobs/enqueue", json=payload).raise_for_status().json()
+    jobs = queued["enqueued"]
+    if not jobs or queued["skipped"] or {job["dialogue_character_id"] for job in jobs} != set(assignment_ids):
+        raise RuntimeError(f"Some or all assignments were not enqueued: {queued}")
+    wait_for_jobs(client, [job["id"] for job in jobs])
 
-    while True:
-        summary = client.get("/jobs").json()["summary"]
-        if summary["queued"] == 0 and summary["running"] == 0:
-            break
-        time.sleep(0.5)
-
-    for dc_id in dc_ids:
-        takes = client.get(f"/dialogue-characters/{dc_id}/takes").json()
-        client.post(f"/dialogue-characters/{dc_id}/adopt/{takes[0]['id']}")
+    selections = []
+    for job in jobs:
+        assignment_id = job["dialogue_character_id"]
+        takes = client.get(f"/dialogue-characters/{assignment_id}/takes").raise_for_status().json()
+        take = next((t for t in takes if t["job_id"] == job["id"] and not t["is_incomplete"]), None)
+        if take is None:
+            raise RuntimeError(f"No complete Take found for job {job['id']}")
+        selections.append((assignment_id, take["id"]))
+    for assignment_id, take_id in selections:
+        client.post(f"/dialogue-characters/{assignment_id}/adopt/{take_id}").raise_for_status()
 
     exported = client.post(
-        f"/projects/{proj['id']}/export-audio",
+        f"/projects/{project['id']}/export-audio",
         json={"selection_mode": "adopted_only", "include_json_manifest": True, "include_csv_manifest": True},
-    ).json()
-    print("Exported:", exported["output_dir"], "verified=", exported["verified"])
+    ).raise_for_status().json()
+    if not exported["verified"]:
+        raise RuntimeError(f"Could not verify exported files: {exported}")
+    return exported
+
+
+if __name__ == "__main__":
+    with httpx.Client(base_url=BASE, timeout=30.0) as client:
+        result = generate_and_export(client)
+        print("Exported:", result["output_dir"])
 ```
 
 ---
@@ -248,7 +289,7 @@ Common `generation_jobs.error_code` values: `INTERRUPTED`, `DISK_FULL`, `LORA_MO
 
 GochamazeVox includes a thin AI-agent interface layer (`backend/app/agent/`) built directly on top of this local REST API, exposing 13 core operations while excluding blocking Windows GUI dialog endpoints:
 
-- **CLI** (`gochamazevox-cli` / `python -m app.agent.cli`): zero extra dependencies, UTF-8 JSON output (`{"ok": true/false, ...}`), exit codes `0` (success), `1` (error), `2` (server not running).
+- **CLI** (`gochamazevox-cli` / `python -m app.agent.cli`): After argument parsing, commands emit UTF-8 JSON (`{"ok": true, "data": ...}` or `{"ok": false, "error": ...}`). Exit codes are `0` for success, `1` for a command/API error, and `2` when the server is unreachable and the error object has `error.code == "SERVER_NOT_RUNNING"`. Argument parsing errors also exit with `2` and print usage to stderr. `--help` prints help text. Check for a JSON response and its error code before interpreting exit `2` as a connection failure.
 - **stdio MCP Server** (`gochamazevox-mcp` / `python -m app.agent.mcp_server`): install optional MCP support via `cd backend && uv sync --extra mcp`.
 - **Agent Skill**: see [`skills/gochamazevox/SKILL.md`](../skills/gochamazevox/SKILL.md) for setup snippets and workflows.
 

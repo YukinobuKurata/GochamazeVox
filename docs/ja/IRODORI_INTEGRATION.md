@@ -3,6 +3,9 @@
 # Irodori-TTS 連携仕様・実機検証結果
 
 ## 1. 検証対象バージョン
+
+このページの実機結果は v0.5.1 の文書に収録された過去の記録です。測定日と測定時の GochamazeVox 版は記録上確認できません。以下は当時の Irodori-TTS 環境です。
+
 - ローカル既存環境：`Irodori-TTS`（commit `f728820`、`v4-Large` / `rf_velocity` / ローカルモデル選択対応）、Python 3.10.18、PyTorch `2.10.0+cu128`、CUDA 12.8、RTX 4090（24,564 MiB VRAM）
 - 上流公式リポジトリ確認：`Aratako/Irodori-TTS`（HEAD `f01c08c`）、`Aratako/Irodori-TTS-Server`（HEAD `b3c34e1`）
 

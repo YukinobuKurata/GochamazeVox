@@ -13,7 +13,8 @@
 | パス | 内容 | Git 管理 | バックアップ対象 |
 |---|---|---|---|
 | `user-data/database/irodori_studio.db` | 台本・設定・辞書・履歴・採用情報 | 除外 | **必須** |
-| `user-data/outputs/takes/`, `variants/` | 生成済み WAV・FFmpeg 加工済み WAV | 除外 | 選択式（`include_audio`） |
+| `user-data/outputs/takes/`, `user-data/outputs/variants/` | 生成済み WAV・FFmpeg 加工済み WAV | 除外 | 選択式（`include_audio`） |
+| `user-data/outputs/quick/` | 単発クイック生成の WAV。履歴は DB に保存 | 除外 | 別途保管 |
 | `user-data/assets/` | 管理下コピー音声素材・サムネイル | 除外 | 選択式（`include_audio`） |
 | `user-data/config/google_oauth/` | Google OAuth 認証情報・トークン | 除外 | **絶対除外（漏えい防止）** |
 | `user-data/config/local_defaults.json` | ローカル環境パス既定値 | 除外 | 秘密キー除外のうえ参考同梱 |
@@ -32,7 +33,7 @@
 - **マイグレーション前自動バックアップ**：新しい DB スキーマ更新を適用する直前に、`user-data/backups/pre-migrate_v<旧>_to_v<新>_<日時>.db` を自動作成します。
 
 ### 2-2. 手動バックアップのおすすめタイミング
-- 大規模な台本インポートやプロジェクト完成時：「設定・診断」タブ →「バックアップ＆復元」から作成します（長期保管や PC 移行時は「生成済み音声 WAV も含める」を ON にしてください）。
+- 大規模な台本インポートの前やプロジェクト完成時は、「設定・診断」→「バックアップ＆復元」から作成します。長期保管や PC 移行時は「生成済み音声 WAV も含める」を選ぶと、Take・加工音声・管理対象素材が同梱されます。残したい単発 WAV は `user-data/outputs/quick/` から別途コピーします。
 - 特定作品だけを独立保管したいとき：画面上部プロジェクト欄の 📦（ZIP バックアップ）ボタンからプロジェクト単位 ZIP を作成できます。
 
 ### 2-3. 安全な復元手順
@@ -40,7 +41,8 @@
 2. ドライラン検証結果（スキーマ版数・SHA-256 全件一致・件数）を確認します。
 3. 全体復元時は生成キューが停止していることを確認して同意チェックを入れて実行します。
    - 実行直前に現行 DB が `user-data/backups/pre-restore_<日時>/irodori_studio.db` へ自動退避されます。
-   - 復元後に直前の状態へ戻したい場合は、サーバー停止後に `pre-restore_<日時>/irodori_studio.db` を `user-data/database/irodori_studio.db` へ戻すことでロールバックできます。
+   - 全体復元に失敗した場合、アプリは退避した DB を戻す処理を試みます。上書き前の音声は `pre-restore_<日時>/overwritten_files/` に退避されます。すでに展開された音声は失敗後も残ることがあります。
+   - DB を手動で戻す場合は、アプリを停止してから退避した DB を `user-data/database/irodori_studio.db` へ戻します。この操作で戻るのは DB の内容です。音声は展開先と `overwritten_files/` の退避内容を個別に確認してください。
 
 ---
 
@@ -63,6 +65,8 @@
 
 ## 4. 検証済み環境・依存関係・バージョン記録
 
+現行リリースは **v0.8.2**、[DB スキーマは v6](DATA_SCHEMA.md) です。次の表は v0.6.0 時点の検証環境です。
+
 | コンポーネント | 検証済みバージョン / 備考 |
 |---|---|
 | GochamazeVox | `v0.6.0`（DB スキーマ `v5`） |
@@ -81,7 +85,7 @@
 
 月 1 回または大きな制作の区切りに、以下を点検していただくと安心です（依存ライブラリの無条件自動更新は行わず、影響確認後に判断します）：
 
-1. **ワンクリック環境＆DB 整合性診断**：`.\scripts\diagnose.ps1` を実行し、全項目 `[OK]` および `PRAGMA integrity_check = ok` / `fk=0` を確認します。
+1. `diagnose.bat` を実行し、DB 整合性（`PRAGMA integrity_check = ok`、`fk=0`）を確認します。音声生成には Irodori-TTS と GPU、音声加工には FFmpeg の状態を確認します。
 2. **キャッシュ＆一時ファイル整理**：「設定・診断」→「キャッシュ整理」で古い試し読み／波形キャッシュ・孤立 `.tmp` を掃除します。
 3. **バックアップ確認**：`user-data/backups/` に最新バックアップがあり、テスト領域で復元できることを定期的に確認します。
 4. **自動テスト実行**：`uv run ruff check` / `uv run pytest -m "not gpu"` / `pnpm typecheck:frontend` / `pnpm test:frontend`（必要に応じて `uv run pytest -m gpu`）を実行します。

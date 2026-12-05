@@ -10,16 +10,20 @@ This guide covers all features of **GochamazeVox** — from character presets an
 
 ## 1. Setup, Launch, Stop & Diagnostics
 
-| Action | Double-Click | PowerShell |
+For the Windows release ZIP, extract the archive before running the commands below from the extracted folder.
+
+| Action | Double-click | PowerShell |
 |---|---|---|
-| First-time setup (or after updates) | `scripts\setup.bat` | `.\scripts\setup.ps1` |
-| Launch app (`http://127.0.0.1:8765`) | `scripts\start.bat` | `.\scripts\start.ps1` |
-| Stop app | `scripts\stop.bat` | `.\scripts\stop.ps1` |
-| One-click environment & DB diagnostics | `scripts\diagnose.bat` | `.\scripts\diagnose.ps1` |
+| Launch and set up on first run (`http://127.0.0.1:8765`) | `start.bat` | `.\start.bat` |
+| Stop | `stop.bat` | `.\stop.bat` |
+| Check the environment and database | `diagnose.bat` | `.\diagnose.bat` |
+| Open in a regular browser tab | `scripts\start_browser.bat` | `.\start.bat -Browser` |
+
+For a Git checkout, see [Build from source](GETTING_STARTED.md#build-from-source).
 
 - Your existing `Irodori-TTS` environment, `.venv`, and pretrained/fine-tuned models (Speaker Inversion / LoRA) are used **read-only** and are never modified.
 - You can also restart the server safely from the **Settings** tab using the **Restart App** button.
-- **UI Language & Theme**: Click **`JA / EN`** in the top-right bar to switch between Japanese and English (browser language is auto-detected on first visit and synced across tabs), or pick **Browser Auto / 日本語 / English** and **System / Light / Dark** under **Settings → Appearance & Language**.
+- **UI Language & Theme**: Click **`JA / EN`** in the top-right bar to switch between Japanese and English (browser language is auto-detected on first visit and synced across tabs), or pick **Browser Auto / 日本語 / English** and **System / Light / Dark** under **Settings → Appearance & Theme (Dark / Light & Language)**.
 
 ---
 
@@ -38,7 +42,7 @@ This guide covers all features of **GochamazeVox** — from character presets an
 
 ### 3-1. Four Ways to Add Scripts
 1. **Inline Quick Add / `+ Add Dialogue` (Preset-Free Supported)**: Rapidly add lines from the bottom bar by pressing `Enter`. You can select **"No Character (Free)"** (or leave 0 characters checked in **Add Dialogue**) to synthesize from `text` (+ optional `caption`) without creating any character presets first. Supports inline ruby (`|赤い花《レッドフラワー》`) and all 45 official style emojis.
-   - **Standalone `Quick Gen` (Topbar)**: Click **Quick Gen** in the top-right bar from any tab to synthesize standalone audio into `user-data/outputs/quick/` (safe from Cache Cleanup), open the output folder in Explorer, and promote great takes into a project as Take 1 or register them as reference audio / a new character.
+   - **Standalone `Quick Gen` (top bar)**: Generate a WAV to `user-data/outputs/quick/`. From the history, **Reuse Text & Seed** fills in the original text and caption and restores the Seed when recorded. Import a clip into a project as Take 1, or register it as reference audio for a new character, an existing preset, or the audio library. For archiving the standalone WAVs, see [Maintenance](MAINTENANCE.md#2-backups--restores).
 2. **Bulk Paste**: Paste multi-line scripts (e.g., `speaker_a: Hello!`) to auto-assign characters.
 3. **Unified Script Import Wizard (CSV / TSV Copy-Paste / Read-Only Google Sheets)**:
    - Supports both Wide (standard A–P compatible + dynamic `<slug>_caption`) and Long formats.
@@ -97,15 +101,15 @@ This guide covers all features of **GochamazeVox** — from character presets an
 
 ## 7. Batch Adopted Audio Export & Script CSV Export
 
-- **Batch Export Audio**: Non-destructively copies adopted Takes/Variants (adopted-only or adopted-preferred + latest fallback) and outputs verified `manifest.csv` (UTF-8 BOM, optional CSV formula escaping) and `manifest.json` (`duration_ms`, ruby-stripped `subtitle_text`, etc.).
+- **Batch Export Audio**: Non-destructively copies adopted Takes and Variants, with an optional fallback to the latest Take. Choose `manifest.csv` (UTF-8 BOM, optional CSV formula escaping) and `manifest.json` (including `duration_ms` and ruby-stripped `subtitle_text`) independently. Both are selected by default.
 - **Export CSV**: Export edited scripts in Wide or Long CSV format and open the destination folder directly from the completion toast.
 
 ---
 
 ## 8. Backup, Restore & Maintenance ("Settings & Diagnostics" Tab)
 
-1. **Full Backup ZIP**: Built with SQLite Online Backup API for consistency even during writes. Defaults to **DB + settings only (lightweight)** with an option to include generated WAVs (Google OAuth credentials and external large models are always excluded).
+1. **Full Backup ZIP**: Uses the SQLite Online Backup API. The default includes the database and settings. The audio option also includes Takes, Variants, and managed assets. Archive standalone quick-generation WAVs separately. See [backup coverage](MAINTENANCE.md#2-backups--restores).
 2. **Project Backup ZIP**: Export an individual project ZIP (with optional WAVs) from the project toolbar.
-3. **Safe Restore**: Runs dry-run validation (SHA-256, schema compatibility, item counts) before applying. Full restore automatically saves a `pre-restore_<timestamp>/` snapshot and rolls back on failure; project restore creates a new project non-destructively.
+3. **Restore**: Review the dry-run results (SHA-256, schema compatibility, item counts) before applying. If a full restore fails, GochamazeVox attempts to roll back the database. Audio files already extracted can remain. See [the restore procedure](MAINTENANCE.md#2-3-safe-restore-procedure). A project backup restores as a new project.
 4. **Automatic Backups**: Creates daily lightweight DB backups on startup (default retention: 10) and automatic pre-migration backups.
 5. **Diagnostics, Cache Cleanup & Logs**: Check DB integrity and corrupted WAVs, clean preview/waveform caches safely, inspect secret-masked logs, and export a diagnostic JSON bundle.

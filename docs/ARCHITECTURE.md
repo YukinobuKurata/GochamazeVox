@@ -5,7 +5,7 @@
 ## 1. Design Principles
 - **Local-First & Maintainable**: Binds exclusively to `127.0.0.1` with zero unnecessary cloud dependencies, cleanly separating source code from user data (`../user-data/`).
 - **Non-Destructive Reuse of Irodori-TTS**: Runs its own Python 3.12 (`uv`) backend separated by a process boundary from your existing `Irodori-TTS` environment (Python 3.10 + PyTorch CUDA), never modifying existing code, `.venv`, or models.
-- **UI / Logic Separation**: Exposes all core operations through local REST APIs (`/api/v1/*`, 137 paths / 156 operations) and SSE (`/api/v1/events`) for automation via external video tools, CLI scripts, or AI agents.
+- **UI / Logic Separation**: The local REST API (`/api/v1/*`) and SSE (`/api/v1/events`) expose core operations. The CLI and stdio MCP server call the REST API through a shared HTTP client. See the [API reference](API.md) for the endpoint inventory.
 
 ---
 
@@ -14,6 +14,9 @@
 ```mermaid
 flowchart TB
     UI["Frontend (React + TypeScript + Vite / pnpm)\nWorkspace (List/Matrix) / Library / Presets / Dictionaries / Queue / Settings & Backups"]
+    CLI["Non-interactive JSON CLI"]
+    MCP["stdio MCP server"]
+    CLIENT["Shared HTTP client (backend/app/agent/)"]
     API["FastAPI REST + SSE (/api/v1/*)\nLocalSecurityMiddleware (Host/Origin Guard)"]
     SVC["Domain & Services\nConfig Inheritance / 6-Tier Dictionary / Staleness Diff / Tabular I/O / FFmpeg Processing /\nWaveform Cache / Library Reuse / Persistent Queue / Online Backup / Maintenance"]
     DB[("SQLite 3 (WAL + FK ON)\nuser-data/database/irodori_studio.db")]
@@ -21,6 +24,9 @@ flowchart TB
     WRK["Persistent Inference Worker (backend/worker/irodori_worker.py)\nExisting Irodori-TTS .venv (Read-Only, VRAM-Resident, UTF-8 JSON Lines)"]
 
     UI <-->|"REST + SSE (127.0.0.1)"| API
+    CLI --> CLIENT
+    MCP --> CLIENT
+    CLIENT -->|"REST (127.0.0.1)"| API
     API --> SVC
     SVC <--> DB
     SVC --> ENG

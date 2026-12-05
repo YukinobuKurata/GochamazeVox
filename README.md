@@ -216,7 +216,7 @@ Examples generated using custom character presets (built from Irodori-TTS VoiceD
 - Every generated Take is atomically saved with sequential numbering and an immutable parameter/dictionary snapshot — original WAVs are never overwritten or auto-deleted.
 - Supports **Target Duration (`seconds`) mode** and **FFmpeg non-destructive post-processing (`AudioVariant`)**: speaking speed (`atempo`), gain (dB), loudness normalization (LUFS), silence trim/padding, and sample rate conversion (48kHz / 44.1kHz / 24kHz), with A/B comparison against the original Take.
 - **Parallel Candidate Comparison Modal** (`C` key) with cached Canvas waveforms, issue tags, notes, and instant adoption.
-- **Batch Adopted Audio Export** copies adopted Takes/Variants non-destructively using customizable filename templates (`{YYMMDD}`, `{order}`, `{line_id}`, `{character}`, `{Speaker Inversion}`, `{LoRA}`, `{variant}`, `{target_seconds}`, `{text:N}`, etc.) and generates verified `manifest.csv` (UTF-8 BOM) and `manifest.json`.
+- **Batch Adopted Audio Export** copies adopted Takes/Variants non-destructively using customizable filename templates (`{YYMMDD}`, `{order}`, `{line_id}`, `{character}`, `{Speaker Inversion}`, `{LoRA}`, `{variant}`, `{target_seconds}`, `{text:N}`, etc.) and generates the selected manifest formats. `manifest.csv` (UTF-8 BOM) and `manifest.json` are both enabled by default.
 
 ### 6. Persistent Generation Queue & Crash Recovery
 - Single background worker processes queued jobs sequentially with pause, resume, cancel, retry, priority ordering, and model/LoRA grouping to minimize VRAM swaps.
