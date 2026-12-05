@@ -465,11 +465,44 @@ class GenerationQueueService:
             "messages": result.messages,
         }
 
-    def list_jobs(self, limit: int = 100) -> list[dict[str, Any]]:
+    def get_job(self, job_id: str) -> dict[str, Any] | None:
+        with self.db.readonly() as conn:
+            row = conn.execute(
+                "SELECT * FROM generation_jobs WHERE id = ?",
+                (job_id,),
+            ).fetchone()
+        return _row_to_job(row) if row else None
+
+    def list_jobs(
+        self,
+        limit: int = 100,
+        *,
+        job_ids: list[str] | None = None,
+        project_id: str | None = None,
+        status: str | None = None,
+    ) -> list[dict[str, Any]]:
+        where_clauses: list[str] = []
+        params: list[Any] = []
+        if job_ids is not None:
+            cleaned_ids = [jid.strip() for jid in job_ids if jid and jid.strip()]
+            if not cleaned_ids:
+                return []
+            placeholders = ", ".join("?" for _ in cleaned_ids)
+            where_clauses.append(f"id IN ({placeholders})")
+            params.extend(cleaned_ids)
+        if project_id is not None and project_id.strip():
+            where_clauses.append("project_id = ?")
+            params.append(project_id.strip())
+        if status is not None and status.strip():
+            where_clauses.append("status = ?")
+            params.append(status.strip())
+        where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+        params.append(limit)
         with self.db.readonly() as conn:
             rows = conn.execute(
-                """
+                f"""
                 SELECT * FROM generation_jobs
+                {where_sql}
                 ORDER BY
                     CASE status
                         WHEN 'running' THEN 0
@@ -483,7 +516,7 @@ class GenerationQueueService:
                     created_at DESC
                 LIMIT ?
                 """,
-                (limit,),
+                tuple(params),
             ).fetchall()
         return [_row_to_job(r) for r in rows]
 

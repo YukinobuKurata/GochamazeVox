@@ -20,7 +20,7 @@
 
 https://github.com/user-attachments/assets/53c157fb-74f6-4931-8608-18f6dc935795
 
-<p align="center">約1分の紹介動画（声はすべて GochamazeVox で生成）</p>
+<p align="center">約1分の紹介動画（声はすべて GochamazeVox で生成）｜<a href="https://www.youtube.com/watch?v=b0We6P-fTb8">YouTube</a></p>
 
 ---
 

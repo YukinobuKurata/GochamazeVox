@@ -24,7 +24,7 @@
 
 ---
 
-## 2. 主要エンドポイント一覧（全 137 パス / 156 オペレーション）
+## 2. 主要エンドポイント一覧（全 137 パス / 157 オペレーション）
 
 ### 2-0. クイック生成（プリセットなし単発生成・履歴・昇格）
 
@@ -131,7 +131,8 @@
 | `POST` | `/api/v1/jobs/validate` | キュー投入前の実効生成条件一括バリデーション |
 | `POST` | `/api/v1/jobs/enqueue` | 一括生成ジョブ投入（`num_candidates: 1..4`, `order_strategy: script_order\|optimize_model_lora\|by_character`） |
 | `POST` | `/api/v1/dialogue-characters/{dc_id}/retake` | リテイク投入（新 Seed / 同 Seed / パラメーター上書き / 複数候補） |
-| `GET` | `/api/v1/jobs` | 生成キュー一覧＋進捗サマリー・推定残時間 |
+| `GET` | `/api/v1/jobs` | 生成キュー一覧＋進捗サマリー・推定残時間（任意絞り込み：`?job_ids=...&project_id=...&status=...`） |
+| `GET` | `/api/v1/jobs/{job_id}` | 単一ジョブの状態・結果・エラー詳細を取得 |
 | `POST` | `/api/v1/jobs/pause`, `/api/v1/jobs/resume` | キュー一時停止・再開 |
 | `PATCH` | `/api/v1/jobs/{job_id}` | 待機中ジョブの優先度変更 |
 | `POST` | `/api/v1/jobs/reorder` | 待機中ジョブの実行順序変更 |
@@ -205,7 +206,7 @@ with httpx.Client(base_url=BASE, timeout=30.0) as client:
             ]
         },
     ).json()
-    dc_ids = [d["assignments"][0]["id"] for d in bulk["items"]]
+    dc_ids = [d["assignments"][0]["id"] for d in bulk["created"]]
 
     # 3. 事前バリデーション＆モデル/LoRA 最適化順でキュー投入
     val = client.post("/jobs/validate", json={"dialogue_character_ids": dc_ids}).json()
@@ -263,10 +264,12 @@ HTTP エラー時は FastAPI 標準形式で返却されます：
 
 ---
 
-## 5. 将来の CLI / MCP サーバー連携ポイント
+## 5. AI エージェント連携インターフェース（CLI / stdio MCP サーバー / Skill）
 
-本 REST API 層は UI から完全に分離されているため、将来的に MCP サーバーや専用 CLI を追加する場合は、`/openapi.json` をもとに以下のツール群を薄いラッパーとして公開するだけで連携できます：
-- `projects.list` / `projects.create` / `dialogues.bulk_create`
-- `dictionaries.preview` / `dictionaries.impact_scan`
-- `jobs.validate` / `jobs.enqueue` / `jobs.status`
-- `library.search_audio` / `projects.export_audio` / `backups.create_full`
+本 REST API 層の上に、GUI ダイアログ系 API を除外して主要 13 機能に絞った薄いエージェント連携層（`backend/app/agent/`）を同梱しています：
+
+- **非対話 JSON CLI（`gochamazevox-cli` / `python -m app.agent.cli`）**：追加依存不要。UTF-8 JSON（`{"ok": true/false, ...}`）と終了コード（`0`: 成功、`1`: エラー、`2`: サーバー未起動）を返却します。
+- **stdio MCP サーバー（`gochamazevox-mcp` / `python -m app.agent.mcp_server`）**：`cd backend && uv sync --extra mcp` で導入でき、MCP 対応エージェントから 13 ツールを直接呼び出せます。
+- **Agent Skill**：セットアップ手順・禁止事項・定番フローは [`skills/gochamazevox/SKILL.md`](../../skills/gochamazevox/SKILL.md) をご覧ください。
+
+公開 13 機能：`health`, `diagnostics`, `list_characters`, `quick_synthesize`, `list_projects`, `create_project`, `add_dialogues`, `generate_and_wait`, `list_takes`, `adopt_take`, `export_audio`, `preview_dictionary`, `add_dictionary_entry`。

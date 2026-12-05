@@ -64,9 +64,42 @@ def retake(request: Request, dc_id: str, body: RetakeRequest) -> dict[str, Any]:
 
 
 @router.get("/jobs")
-def list_jobs(request: Request, limit: int = Query(default=100, ge=1, le=500)) -> dict[str, Any]:
+def list_jobs(
+    request: Request,
+    limit: int = Query(default=100, ge=1, le=500),
+    job_ids: list[str] | None = Query(default=None),
+    project_id: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+) -> dict[str, Any]:
     q = studio_ctx(request).queue
-    return {"summary": q.get_summary(), "jobs": q.list_jobs(limit=limit)}
+    normalized_ids: list[str] | None = None
+    if job_ids is not None:
+        normalized_ids = []
+        for raw in job_ids:
+            for part in raw.split(","):
+                cleaned = part.strip()
+                if cleaned:
+                    normalized_ids.append(cleaned)
+    return {
+        "summary": q.get_summary(),
+        "jobs": q.list_jobs(
+            limit=limit,
+            job_ids=normalized_ids,
+            project_id=project_id,
+            status=status,
+        ),
+    }
+
+
+@router.get("/jobs/{job_id}")
+def get_job(request: Request, job_id: str) -> dict[str, Any]:
+    job = studio_ctx(request).queue.get_job(job_id)
+    if not job:
+        raise HTTPException(
+            status_code=404,
+            detail=bi("ジョブが見つかりません。", "Job not found."),
+        )
+    return job
 
 
 @router.post("/jobs/pause")

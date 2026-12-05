@@ -24,7 +24,7 @@ This document specifies the local REST API and Server-Sent Events (SSE) interfac
 
 ---
 
-## 2. Main Endpoints (137 Paths / 156 Operations)
+## 2. Main Endpoints (137 Paths / 157 Operations)
 
 ### 2-0. Quick Generation (Preset-Free Standalone Synthesis & Promotion)
 
@@ -131,7 +131,8 @@ This document specifies the local REST API and Server-Sent Events (SSE) interfac
 | `POST` | `/api/v1/jobs/validate` | Batch-validate effective configs before queuing |
 | `POST` | `/api/v1/jobs/enqueue` | Enqueue batch synthesis (`num_candidates: 1..4`, `order_strategy: script_order\|optimize_model_lora\|by_character`) |
 | `POST` | `/api/v1/dialogue-characters/{dc_id}/retake` | Enqueue retake (new/same/fixed seed, overrides, multi-candidate) |
-| `GET` | `/api/v1/jobs` | List queue jobs, progress summary & ETA |
+| `GET` | `/api/v1/jobs` | List queue jobs, progress summary & ETA (optional filters: `?job_ids=...&project_id=...&status=...`) |
+| `GET` | `/api/v1/jobs/{job_id}` | Get a single generation job by ID |
 | `POST` | `/api/v1/jobs/pause`, `/api/v1/jobs/resume` | Pause or resume queue |
 | `PATCH` | `/api/v1/jobs/{job_id}` | Update queued job priority |
 | `POST` | `/api/v1/jobs/reorder` | Reorder queued jobs |
@@ -201,7 +202,7 @@ with httpx.Client(base_url=BASE, timeout=30.0) as client:
             ]
         },
     ).json()
-    dc_ids = [d["assignments"][0]["id"] for d in bulk["items"]]
+    dc_ids = [d["assignments"][0]["id"] for d in bulk["created"]]
 
     val = client.post("/jobs/validate", json={"dialogue_character_ids": dc_ids}).json()
     assert val["invalid_count"] == 0
@@ -240,3 +241,15 @@ with httpx.Client(base_url=BASE, timeout=30.0) as client:
 | `507 Insufficient Storage` | Free disk space below `min_free_disk_mb` |
 
 Common `generation_jobs.error_code` values: `INTERRUPTED`, `DISK_FULL`, `LORA_MODEL_MISMATCH`, `SI_MODEL_MISMATCH`, `CUDA_OOM`, `GENERATION_ERROR`.
+
+---
+
+## 5. Built-In AI Agent Interface (CLI, stdio MCP Server & Skill)
+
+GochamazeVox includes a thin AI-agent interface layer (`backend/app/agent/`) built directly on top of this local REST API, exposing 13 core operations while excluding blocking Windows GUI dialog endpoints:
+
+- **CLI** (`gochamazevox-cli` / `python -m app.agent.cli`): zero extra dependencies, UTF-8 JSON output (`{"ok": true/false, ...}`), exit codes `0` (success), `1` (error), `2` (server not running).
+- **stdio MCP Server** (`gochamazevox-mcp` / `python -m app.agent.mcp_server`): install optional MCP support via `cd backend && uv sync --extra mcp`.
+- **Agent Skill**: see [`skills/gochamazevox/SKILL.md`](../skills/gochamazevox/SKILL.md) for setup snippets and workflows.
+
+Exposed 13 tools/commands: `health`, `diagnostics`, `list_characters`, `quick_synthesize`, `list_projects`, `create_project`, `add_dialogues`, `generate_and_wait`, `list_takes`, `adopt_take`, `export_audio`, `preview_dictionary`, `add_dictionary_entry`.

@@ -19,7 +19,7 @@ GochamazeVox reuses your existing `Irodori-TTS` environment **read-only without 
 
 https://github.com/user-attachments/assets/13b5b5b1-21c3-49cc-a9bb-d580925a4778
 
-<p align="center">A ~1-minute introduction video (all voices are generated with GochamazeVox)</p>
+<p align="center">A ~1-minute introduction video (all voices are generated with GochamazeVox) | <a href="https://www.youtube.com/watch?v=HAZhLMYg8To">YouTube</a></p>
 
 ---
 
