@@ -232,52 +232,29 @@ Irodori-TTS の VoiceDesign 由来で作成したオリジナルキャラクタ�
 
 ## 動作要件
 
-- **OS**: Windows 11
-- **GPU**: NVIDIA GPU（CUDA 対応、RTX 4090 で検証済み）
-- **Irodori-TTS**: 導入済みの既存 `Irodori-TTS` 環境（`.venv` + モデル）
-- **Python**: 3.12 または 3.13 + [`uv`](https://docs.astral.sh/uv/)
-- **Node.js**: 22 以上 + `corepack`（`pnpm`）
-- **FFmpeg**: `ffmpeg` が PATH 上で利用可能であること
+- Windows 11 と、初回セットアップ用のインターネット接続
+- 音声生成には CUDA 対応の NVIDIA GPU と、動作する既存の Irodori-TTS 環境（`.venv` とモデル）が必要です。
+- FFmpeg は話速・音量などの加工用です。セットアップ時に WinGet で導入を試みます。
 
 ---
 
 ## はじめかた（ダウンロード・セットアップ・起動・停止）
 
-> 専門用語をなるべく使わずに、最初の 1 本を作って書き出すまでを順番に解説した **[はじめてガイド（docs/ja/GETTING_STARTED.md）](docs/ja/GETTING_STARTED.md)** もご用意しています。
+1. 公式の [GitHub Releases](https://github.com/YukinobuKurata/GochamazeVox/releases) を開き、**Assets** から **GochamazeVox-…-win11.zip** をダウンロードします。
+2. ZIP を右クリックして **すべて展開** を選び、展開先に `C:\Tools\GochamazeVox` など、OneDrive の外の短いパスを指定します。展開後に `start.bat` が入っているフォルダーを開きます。
+3. `start.bat` をダブルクリックします。使用中は黒いウィンドウを開いたままにしてください。初回は Python 3.12 の準備に数分かかることがあります。配布版の画面は Node.js や pnpm の導入なしで使えます。
 
-### 1. ソースコードを入手する
-Git でクローンするか、GitHub ページ右上の **「Code」→「Download ZIP」** から ZIP をダウンロードしてお好きなフォルダへ展開してください。
+Edge または Chrome があれば、`http://127.0.0.1:8765` がアプリ用のウィンドウで開きます。通常のブラウザータブで開くには、`scripts\start_browser.bat` をダブルクリックするか、PowerShell で `.\start.bat -Browser` を実行します。終了や環境確認には同じフォルダーの `stop.bat` や `diagnose.bat` を使えます。
 
-```powershell
-git clone https://github.com/YukinobuKurata/GochamazeVox.git
-cd GochamazeVox
-```
+「Windows によって PC が保護されました」と表示されたら、公式 Releases から取得した ZIP であることを確認し、選択できる場合は **詳細情報 → 実行** を押します。展開前に ZIP を右クリックし、**プロパティ → 全般 → ブロックの解除（または許可する）→ 適用** を選ぶ方法もあります。
 
-> **`user-data/` の保存先について**：既定では、このソースコードフォルダの 1 つ上の階層に `user-data/` フォルダが自動作成され、データベースや生成音声・設定がソースコードと分けて保存されます。保存先を変えたい場合は環境変数 `GOCHAMAZEVOX_DATA_DIR` で指定できます。
+初めて音声を作るときは「設定・診断」で既存の Irodori-TTS フォルダーと Python を指定してください。手順は [はじめてガイド](docs/ja/GETTING_STARTED.md) にあります。
 
-### 2. 初回セットアップ
-`scripts\setup.bat` をダブルクリックするか、PowerShell で次を実行してください。
+更新するときはアプリを停止し、旧アプリのフォルダーを退避してから、同じ親フォルダー・同じ名前の場所に新しい ZIP を展開します。台本・音声・設定が入った隣の `../user-data/` は元の場所に残るので、新しい配布版から引き続き使えます。詳しくは [保守・運用ガイド](docs/ja/MAINTENANCE.md) を参照してください。
 
-```powershell
-.\scripts\setup.ps1
-```
+### 開発者向け
 
-- アプリ専用の Python 3.12 仮想環境（`backend/.venv`）の構築と、画面（`frontend/dist`）のビルドを行います。
-- 既存の `Irodori-TTS` 環境は一切変更しません。
-
-### 3. アプリケーション起動
-`scripts\start.bat` をダブルクリックするか、PowerShell で次を実行してください。
-
-```powershell
-.\scripts\start.ps1
-```
-
-- ローカルサーバー（`http://127.0.0.1:8765`）が起動し、既定のブラウザで画面が自動的に開きます。
-- 初回起動時に `Irodori-TTS` フォルダが自動検出されなかった場合は、「設定・診断」タブから既存の `Irodori-TTS` フォルダと `.venv\Scripts\python.exe` を指定してください。
-
-### 4. 停止・環境診断
-- **安全な停止**：`scripts\stop.bat` をダブルクリック（または `.\scripts\stop.ps1`）、もしくはサーバーの黒いウィンドウを閉じてください。
-- **環境・データベース整合性のワンクリック診断**：`scripts\diagnose.bat` をダブルクリック（または `.\scripts\diagnose.ps1`）すると、読み取り専用で一括診断できます。
+Git でソースをクローンし、Node.js 22 以上と Corepack を用意します。WinGet が使えない場合は [uv の公式手順](https://docs.astral.sh/uv/getting-started/installation/)で uv を導入してください。`.\scripts\setup.ps1 -Dev` で開発用依存関係を導入して画面をビルドし、`.\start.bat` で起動します。
 
 ---
 

@@ -11,56 +11,27 @@ Follow the steps below in order to go from download to exporting your first voic
 
 ## What You Need Before Starting
 
-GochamazeVox works together with **Irodori-TTS** already installed on your Windows 11 PC. Please make sure the following are ready:
+- Windows 11 and an internet connection for first setup
+- Voice generation requires a CUDA-capable NVIDIA GPU and a working Irodori-TTS installation with its own `.venv` and models.
+- FFmpeg is optional for speed, volume, and other audio adjustments. Setup tries to install it with WinGet.
 
-1. **Windows 11 PC with an NVIDIA GPU** (graphics card)
-2. **An existing `Irodori-TTS` folder** that already works on your PC (GochamazeVox only reads it and never modifies it)
-3. **Python 3.12 (or 3.13)** and **`uv`**
-4. **Node.js 22 or newer**
-5. **FFmpeg** (used for adjusting audio speed and volume)
+## Steps 1–3: Download, Extract, and Launch
 
-> **Not sure if everything is installed?**  
-> Don't worry — after downloading GochamazeVox, you can double-click `scripts\diagnose.bat` to check what is ready and what is missing automatically.
+1. From the official [GitHub Releases](https://github.com/YukinobuKurata/GochamazeVox/releases), download **GochamazeVox-…-win11.zip** under **Assets**.
+2. Right-click the ZIP, choose **Extract All…**, and set the destination to `C:\Tools\GochamazeVox` or another short path outside OneDrive. Open the extracted folder that contains `start.bat`.
+3. Double-click `start.bat`. Keep the console window open while using the app. First launch prepares Python 3.12 and may take a few minutes. The packaged UI needs no Node.js or pnpm.
 
----
+GochamazeVox opens at `http://127.0.0.1:8765` in an Edge or Chrome app window when available. To use an ordinary browser tab, double-click `scripts\start_browser.bat` or run `.\start.bat -Browser` in PowerShell. To stop or check the installation, use `stop.bat` or `diagnose.bat` in the same folder.
 
-## Step 1: Download GochamazeVox
+If **Windows protected your PC** appears, verify the ZIP came from the official Releases page. Then choose **More info → Run anyway** if Windows offers it. You can also right-click the downloaded ZIP before extracting it, open **Properties → General**, tick **Unblock** if shown, and click **Apply**.
 
-Choose whichever method feels easier for you:
+On first launch, uv obtains Python 3.12 if needed. Your existing Irodori-TTS installation can stay where it is. See [Troubleshooting](TROUBLESHOOTING.md) if setup fails.
 
-### Option A: Download as ZIP (No Git needed — easiest)
-1. Open the GochamazeVox GitHub page in your browser.
-2. Click the green **`<> Code`** button near the top right, then click **`Download ZIP`**.
-3. Right-click the downloaded ZIP file and choose **Extract All...**.
-4. Place the extracted folder somewhere easy to find (for example, `C:\Tools\GochamazeVox`).
-   - Avoid paths with very long names or special symbols.
+When upgrading, stop the app and extract the new ZIP to the same folder name and parent location after moving the old application folder aside. Scripts, voices, and settings stay in the sibling `../user-data/` folder. Keep that folder in place. See the [upgrade guide](MAINTENANCE.md#3-upgrades--rollback).
 
-### Option B: Clone with Git
-If you use Git, run:
-```powershell
-git clone https://github.com/YukinobuKurata/GochamazeVox.git
-```
+### Build from source
 
----
-
-## Step 2: Run First-Time Setup (Only Needed Once)
-
-1. Open the `GochamazeVox` folder, then open the **`scripts`** folder inside it.
-2. Double-click **`setup.bat`**.
-3. A black command window will open and prepare GochamazeVox automatically.
-   - This may take a few minutes the first time.
-   - Please wait until it finishes and says setup is complete.
-   - Your existing `Irodori-TTS` folder will **not** be changed.
-
----
-
-## Step 3: Launch GochamazeVox
-
-1. In the **`scripts`** folder, double-click **`start.bat`**.
-2. A black window will appear — **please leave this window open while using GochamazeVox** (it is the local engine running on your PC).
-3. After a few seconds, your web browser will automatically open `http://127.0.0.1:8765`.
-   - Everything runs locally on your PC; your scripts and voices are not sent to external servers.
-   - **Switching UI Language**: GochamazeVox automatically matches your browser language on first launch (English or Japanese). You can switch anytime by clicking **`JA / EN`** in the top-right corner (or in **Settings → Appearance & Language**).
+Clone the source with Git. Install Node.js 22+ with Corepack and install [uv](https://docs.astral.sh/uv/getting-started/installation/) if WinGet is unavailable. Run `.\scripts\setup.ps1 -Dev` to install development dependencies and build the UI. Launch with `.\start.bat`.
 
 ---
 
@@ -123,7 +94,7 @@ git clone https://github.com/YukinobuKurata/GochamazeVox.git
 ## Step 9: How to Close Safely
 
 When you are finished:
-- Double-click **`scripts\stop.bat`**, or simply close the black server window that opened in Step 3.
+- Double-click **`stop.bat`**, or simply close the black server window that opened in Step 3.
 - Your projects, takes, and settings are automatically saved in the `user-data` folder next to GochamazeVox.
 
 ---

@@ -2,23 +2,25 @@
 
 # Troubleshooting Guide
 
-Common issues and solutions for setup, startup, GPU voice synthesis, imports, and backup restoration. Start by running `scripts\diagnose.bat` (or `.\scripts\diagnose.ps1`) to inspect your environment.
+Common issues and solutions for setup, startup, GPU voice synthesis, imports, and backup restoration. Start by running `diagnose.bat` (or `.\scripts\diagnose.ps1`) to inspect your environment.
 
 ---
 
 ## 1. Startup, Port & Browser Issues
 
-### Port 8765 is already in use
-- **Cause**: GochamazeVox is already running in another window, or another local app is using port `8765`.
-- **Fix**:
-  1. If GochamazeVox is already running, `scripts\start.bat` opens your browser automatically. Run `scripts\stop.bat` to stop it.
-  2. If another app uses `8765`, launch on another port: `.\scripts\start.ps1 -Port 8766`.
+### The ZIP is still open or Windows shows a warning
 
-### Blank page or outdated UI
-- **Cause**: `frontend/dist` has not been built yet, or your browser cached an older bundle.
-- **Fix**:
-  1. Run `scripts\setup.bat` (or `corepack pnpm build:frontend`) and restart.
-  2. Hard-refresh your browser (`Ctrl + Shift + R`).
+Right-click the official release ZIP and choose **Extract All…**. Use a short path outside OneDrive, such as `C:\Tools\GochamazeVox`, then double-click `start.bat` in the extracted folder.
+
+If **Windows protected your PC** appears, verify the ZIP came from the official Releases page. Then choose **More info → Run anyway** if Windows offers it. You can also right-click the downloaded ZIP before extracting it, open **Properties → General**, tick **Unblock** if shown, and click **Apply**.
+
+### First-time setup stops
+
+Run `diagnose.bat` and check the end of `../user-data/logs/setup.log`. Check your internet connection and disk space. If uv could not be installed, follow the [official Windows instructions](https://docs.astral.sh/uv/getting-started/installation/) and reopen `start.bat`.
+
+### The app window does not open or the port is in use
+
+Use `scripts\start_browser.bat` or `.\start.bat -Browser` to open a normal browser tab. If another app uses port 8765, run `.\start.bat -Port 8766`. For a blank page, try `Ctrl + Shift + R` in a regular tab and re-extract the full ZIP if necessary. For a source checkout, rebuild with `.\scripts\setup.ps1 -Dev`.
 
 ---
 
@@ -47,9 +49,7 @@ Common issues and solutions for setup, startup, GPU voice synthesis, imports, an
 
 ## 3. FFmpeg Errors
 
-### FFmpeg not detected
-- **Cause**: `ffmpeg.exe` is not on your Windows `PATH`.
-- **Fix**: Install FFmpeg, add its `bin` folder to `PATH` so `ffmpeg -version` succeeds in PowerShell, and restart GochamazeVox.
+Voice generation works without FFmpeg. For speed or volume processing, rerun `setup.bat` to retry installation with WinGet. If WinGet is unavailable, extract the **release essentials ZIP** from [Gyan's FFmpeg builds](https://www.gyan.dev/ffmpeg/builds/). Put `ffmpeg.exe` in `../user-data/tools/ffmpeg/bin/` or add the extracted `bin` folder to Windows `PATH`. Run `diagnose.bat` to confirm detection.
 
 ---
 

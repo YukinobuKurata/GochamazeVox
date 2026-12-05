@@ -8,7 +8,8 @@ $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-$UserDataDir = Join-Path (Split-Path -Parent $RepoRoot) "user-data"
+. (Join-Path $PSScriptRoot "runtime_tools.ps1")
+$UserDataDir = Get-GochamazeVoxDataDir $RepoRoot
 $BackendVenvPy = Join-Path $RepoRoot "backend\.venv\Scripts\python.exe"
 $DbPath = Join-Path $UserDataDir "database\irodori_studio.db"
 $LocalDefaultsPath = Join-Path $UserDataDir "config\local_defaults.json"
@@ -28,22 +29,36 @@ function Show-Status([string]$Label, [bool]$Ok, [string]$Detail) {
     }
 }
 
+Show-InstallPathWarnings $RepoRoot
+$setupLog = Join-Path $UserDataDir "logs\setup.log"
+Show-Status "セットアップログ" (Test-Path -LiteralPath $setupLog -PathType Leaf) $setupLog
+
 # 1. Core tools
-$uvCmd = Get-Command uv -ErrorAction SilentlyContinue
-Show-Status "uv" ([bool]$uvCmd) ($(if ($uvCmd) { (& uv --version 2>&1) -join " " } else { "未検出" }))
+$uv = Find-Uv
+Show-Status "uv" ([bool]$uv) ($(if ($uv) { (& $uv --version 2>&1) -join " " } else { "未検出" }))
 
-$nodeCmd = Get-Command node -ErrorAction SilentlyContinue
-Show-Status "Node.js" ([bool]$nodeCmd) ($(if ($nodeCmd) { (& node -v 2>&1) -join " " } else { "未検出" }))
+$distReady = Test-Path -LiteralPath (Join-Path $RepoRoot "frontend\dist\index.html") -PathType Leaf
+if ($distReady) {
+    Show-Status "Node.js" $true "不要（ビルド済み frontend/dist を利用中）"
+    Show-Status "Corepack / pnpm" $true "不要（ビルド済み frontend/dist を利用中）"
+} else {
+    $node = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue
+    Show-Status "Node.js" ([bool]$node) ($(if ($node) { (& $node.Source -v 2>&1) -join " " } else { "未検出" }))
+    $pnpmOk = [bool](Get-Command corepack -CommandType Application -ErrorAction SilentlyContinue)
+    Show-Status "Corepack / pnpm" $pnpmOk ($(if ($pnpmOk) { "利用可能" } else { "未検出" }))
+}
 
-$pnpmOk = [bool](Get-Command corepack -ErrorAction SilentlyContinue)
-Show-Status "corepack / pnpm" $pnpmOk ($(if ($pnpmOk) { "利用可能" } else { "未検出" }))
+$ffmpeg = Find-Ffmpeg $UserDataDir
+if ($ffmpeg) {
+    $ffVer = ((& $ffmpeg -version 2>&1) | Select-Object -First 1)
+    Show-Status "FFmpeg" ($LASTEXITCODE -eq 0) "$ffVer ($ffmpeg)"
+} else {
+    Show-Status "FFmpeg" $false "未検出（話速・音量などの加工用）"
+}
 
-$ffCmd = Get-Command ffmpeg -ErrorAction SilentlyContinue
-$ffVer = if ($ffCmd) { ((& ffmpeg -version 2>&1) | Select-Object -First 1) } else { "未検出" }
-Show-Status "FFmpeg" ([bool]$ffCmd) $ffVer
+Show-Status "Backend .venv" (Test-Path -LiteralPath $BackendVenvPy) ($(if (Test-Path -LiteralPath $BackendVenvPy) { (& $BackendVenvPy --version 2>&1) -join " " } else { "未構築（start.bat で自動セットアップ）" }))
+Show-Status "Frontend dist" $distReady ($(if ($distReady) { "ビルド済み" } else { "未ビルド" }))
 
-Show-Status "Backend .venv" (Test-Path $BackendVenvPy) ($(if (Test-Path $BackendVenvPy) { (& $BackendVenvPy --version 2>&1) -join " " } else { "未構築（scripts\setup.bat を実行）" }))
-Show-Status "Frontend dist" (Test-Path (Join-Path $RepoRoot "frontend\dist\index.html")) ($(if (Test-Path (Join-Path $RepoRoot "frontend\dist\index.html")) { "ビルド済み" } else { "未ビルド" }))
 
 # 2. GPU / VRAM
 $nvsmi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
@@ -101,8 +116,10 @@ if (Test-Path $UserDataDir) {
     }
 }
 
-if ((Test-Path $DbPath) -and (Test-Path $BackendVenvPy)) {
-    $dbCheck = & $BackendVenvPy -c "import sqlite3, sys; c=sqlite3.connect(sys.argv[1]); r=c.execute('PRAGMA integrity_check;').fetchall(); fk=c.execute('PRAGMA foreign_key_check;').fetchall(); ver=c.execute('SELECT MAX(version) FROM schema_migrations').fetchone()[0]; print(f'{r[0][0]}|fk={len(fk)}|schema=v{ver}')" $DbPath 2>&1
+if ((Get-Item -LiteralPath "$DbPath-wal" -ErrorAction SilentlyContinue).Length -gt 0) {
+    Show-Status "SQLite DB" $false "使用中の更新ログがあります。stop.bat で停止してから再確認してください。"
+} elseif ((Test-Path $DbPath) -and (Test-Path $BackendVenvPy)) {
+    $dbCheck = & $BackendVenvPy -c "import sqlite3, sys; from pathlib import Path; c=sqlite3.connect(Path(sys.argv[1]).resolve().as_uri() + '?mode=ro&immutable=1', uri=True); r=c.execute('PRAGMA integrity_check;').fetchall(); fk=c.execute('PRAGMA foreign_key_check;').fetchall(); ver=c.execute('SELECT MAX(version) FROM schema_migrations').fetchone()[0]; print(f'{r[0][0]}|fk={len(fk)}|schema=v{ver}')" $DbPath 2>&1
     $dbOk = ($dbCheck -match "^ok\|fk=0\|")
     $dbMb = [math]::Round((Get-Item $DbPath).Length / 1MB, 2)
     Show-Status "SQLite DB 整合性" $dbOk "$dbCheck ($dbMb MB)"

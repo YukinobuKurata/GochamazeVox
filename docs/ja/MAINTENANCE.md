@@ -46,20 +46,18 @@
 
 ## 3. アップデート手順 ＆ ロールバック
 
-1. 実行中のアプリを `scripts\stop.bat`（または `scripts\stop.ps1`）で停止します。
-2. 念のため現行の DB バックアップを取得します（または `scripts\diagnose.bat` で整合性を確認します）。
-3. ソースコードを更新（`git pull` など）し、`scripts\setup.bat` で依存関係同期とフロントエンド再ビルドを実行します。
-4. GPU 不要の自動テストで健全性を確認します：
-   ```powershell
-   cd backend
-   uv run ruff check app worker ../tests
-   uv run pytest -m "not gpu"
-   cd ..
-   corepack pnpm typecheck:frontend
-   corepack pnpm test:frontend
-   ```
-5. `scripts\start.bat` で起動し、「設定・診断」の「ワーカー＆GPU実測診断」および 1 件試し読みで実動作を確認します。
-6. **ロールバック手順**：問題が発生した場合はアプリを停止し、直前の安定バージョンへ戻したうえで、マイグレーション前自動バックアップ（`pre-migrate_*.db`）または直前バックアップから DB を復元します。
+### 配布 ZIP で使っている場合
+
+1. `stop.bat` で停止し、必要に応じてデータベースをバックアップします。
+2. 公式 GitHub Releases の新しい Windows 用 ZIP を入手します。旧アプリフォルダー（例：`C:\Tools\GochamazeVox`）を同じ親フォルダーで `GochamazeVox-old` などにリネームします。隣の `C:\Tools\user-data` はその場に残してください。
+3. ZIP の **すべて展開** で旧フォルダーと同じ場所（例：`C:\Tools\GochamazeVox`）を指定します。ここに `start.bat` が直接入ります。OneDrive の外に展開します。
+4. `start.bat` をダブルクリックします。依存関係が準備され、`../user-data/` の台本・生成音声・設定を引き続き使えます。
+
+### 開発者向け
+
+アプリを停止して `git pull` し、`.\scripts\setup.ps1 -Dev` で開発環境とフロントエンドを同期します。バックエンドの Ruff と GPU 不要 pytest、フロントエンドの型チェック・テストを実行してから `start.bat` で起動します。通常タブが必要なら `.\start.bat -Browser` を使ってください。
+
+**戻すとき**はアプリを停止し、旧アプリフォルダーを元の名前に戻します。DB の互換性がない場合は、新しい作業内容を退避したうえで `pre-migrate_*.db` または更新前のバックアップから復元します。
 
 ---
 

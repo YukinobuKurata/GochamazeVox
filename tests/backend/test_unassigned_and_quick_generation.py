@@ -36,7 +36,7 @@ def test_stale_app_name_overridden_and_diagnostics_dirs(tmp_path: Path) -> None:
                 VALUES ('main', ?, '2026-01-01T00:00:00Z')
                 ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json
                 """,
-                (json.dumps({"app_name": "Irodori Voice Studio"}),),
+                (json.dumps({"app_name": "Legacy display name"}),),
             )
         diag = client.get("/api/v1/system/diagnostics").json()
         assert diag["app_name"] == APP_DISPLAY_NAME

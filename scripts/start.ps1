@@ -1,114 +1,169 @@
-﻿#Requires -Version 5.1
+﻿
+#Requires -Version 5.1
 param(
-    [int]$Port = 8765,
+    [ValidateRange(1, 65535)][int]$Port = 8765,
     [switch]$NoBrowser,
-    [switch]$Background
+    [switch]$Background,
+    [switch]$Browser,
+    [switch]$NoAutoSetup
 )
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
+. (Join-Path $PSScriptRoot "runtime_tools.ps1")
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-$UserDataDir = Join-Path (Split-Path -Parent $RepoRoot) "user-data"
+Assert-ExtractedInstall $RepoRoot
+$UserDataDir = Get-GochamazeVoxDataDir $RepoRoot
 $PidFile = Join-Path $UserDataDir "config\studio_server.pid"
 $Url = "http://127.0.0.1:$Port"
-
-# 二重起動・ポート競合チェック
-$existing = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($existing) {
-    $isStudio = $false
-    try {
-        $resp = Invoke-RestMethod -Uri "$Url/api/v1/system/health" -TimeoutSec 2
-        if ($resp.status -eq "ok" -and $resp.app_name) {
-            $isStudio = $true
-        }
-    } catch {}
-    if ($isStudio) {
-        Write-Host "GochamazeVox はすでにポート $Port で起動中です（PID=$($existing.OwningProcess)）。ブラウザで $Url を開きます。" -ForegroundColor Yellow
-        if (-not $NoBrowser) { Start-Process $Url }
-        exit 0
-    } else {
-        $procInfo = Get-Process -Id $existing.OwningProcess -ErrorAction SilentlyContinue
-        $procName = if ($procInfo) { $procInfo.ProcessName } else { "不明なプロセス" }
-        Write-Error "ポート $Port は別のアプリケーション（$procName / PID=$($existing.OwningProcess)）が使用中です。該当アプリを終了するか、.\scripts\start.ps1 -Port 8766 のように別ポートを指定して起動してください。"
-        exit 1
-    }
-}
-
-$DistIndex = Join-Path $RepoRoot "frontend\dist\index.html"
-if (-not (Test-Path $DistIndex)) {
-    Write-Host "フロントエンドのビルドが見つかりません。初回ビルドを実行します..." -ForegroundColor Yellow
-    Push-Location $RepoRoot
-    try { corepack pnpm build:frontend } finally { Pop-Location }
-}
-
-New-Item -ItemType Directory -Force -Path (Split-Path -Parent $PidFile) | Out-Null
-
 $BackendDir = Join-Path $RepoRoot "backend"
 $VenvPython = Join-Path $BackendDir ".venv\Scripts\python.exe"
-if (-not (Test-Path $VenvPython)) {
-    Write-Error "バックエンド環境が見つかりません。先に scripts\setup.bat を実行してください。"
-}
 
-Write-Host "=== GochamazeVox を起動しています ($Url) ===" -ForegroundColor Cyan
-
-if ($Background) {
-    $proc = Start-Process -FilePath $VenvPython `
-        -ArgumentList @("-m", "uvicorn", "app.asgi:app", "--host", "127.0.0.1", "--port", "$Port") `
-        -WorkingDirectory $BackendDir `
-        -PassThru
-    Set-Content -Path $PidFile -Value $proc.Id -Encoding ascii
-    $ready = $false
-    for ($i = 0; $i -lt 40; $i++) {
-        Start-Sleep -Milliseconds 500
-        try {
-            $resp = Invoke-RestMethod -Uri "$Url/api/v1/system/health" -TimeoutSec 2
-            if ($resp.status -eq "ok") { $ready = $true; break }
-        } catch {}
-    }
-    if (-not $ready) {
-        Write-Error "サーバーの起動確認がタイムアウトしました。$UserDataDir\logs\backend.log を確認してください。"
-    }
-    Write-Host "バックグラウンド起動しました (PID=$($proc.Id)): $Url" -ForegroundColor Green
-    if (-not $NoBrowser) { Start-Process $Url }
-    exit 0
-}
-
-# フォアグラウンド起動（コンソールウィンドウを開いたまま稼働・閉じると安全終了）
-if (-not $NoBrowser) {
-    Start-Job -ScriptBlock {
-        param($TargetUrl)
-        for ($i = 0; $i -lt 40; $i++) {
-            Start-Sleep -Milliseconds 500
-            try {
-                $r = Invoke-RestMethod -Uri "$TargetUrl/api/v1/system/health" -TimeoutSec 2
-                if ($r.status -eq "ok") {
-                    Start-Process $TargetUrl
-                    break
-                }
-            } catch {}
+function Open-Studio {
+    if ($NoBrowser) { return }
+    if (-not $Browser) {
+        $browserInstalls = [ordered]@{
+            "msedge.exe" = "Microsoft\Edge\Application\msedge.exe"
+            "chrome.exe" = "Google\Chrome\Application\chrome.exe"
         }
-    } -ArgumentList $Url | Out-Null
+        foreach ($name in $browserInstalls.Keys) {
+            $command = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            $paths = @(
+                if ($command) { $command.Source }
+                foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles, $env:LOCALAPPDATA)) {
+                    if ($base) { Join-Path $base $browserInstalls[$name] }
+                }
+            )
+            foreach ($path in $paths) {
+                if (Test-Path -LiteralPath $path -PathType Leaf) {
+                    try {
+                        Start-Process -FilePath $path -ArgumentList "--app=$Url"
+                        return
+                    } catch {
+                        Write-Warning "$name でアプリウィンドウを開けませんでした。"
+                    }
+                }
+            }
+        }
+    }
+    try { Start-Process $Url } catch { Write-Warning "ブラウザーで $Url を開いてください。" }
+}
+
+function Test-StudioHealth {
+    try {
+        $resp = Invoke-RestMethod -Uri "$Url/api/v1/system/health" -TimeoutSec 2
+        return ($resp.status -eq "ok" -and [bool]$resp.app_name)
+    } catch {
+        return $false
+    }
+}
+
+# Serialize launch attempts for this installation, including first-time setup.
+$sha = [Security.Cryptography.SHA256]::Create()
+try {
+    $key = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($RepoRoot.ToUpperInvariant())))
+} finally {
+    $sha.Dispose()
+}
+$launchLock = [Threading.Mutex]::new($false, "Local\GochamazeVox-$key")
+$ownsLock = $false
+try {
+    try { $ownsLock = $launchLock.WaitOne(0) }
+    catch [Threading.AbandonedMutexException] { $ownsLock = $true }
+    if (-not $ownsLock) {
+        Write-Host "GochamazeVox のセットアップまたは起動が進行中です。"
+        return
+    }
+
+    if (Test-StudioHealth) {
+        Write-Host "GochamazeVox はすでに起動しています（$Url）。"
+        Open-Studio
+        return
+    }
+    $listener = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() |
+        Where-Object { $_.Port -eq $Port -and $_.Address.ToString() -in @("127.0.0.1", "0.0.0.0", "::") } |
+        Select-Object -First 1
+    if ($listener) {
+        throw "ポート $Port は別のアプリケーションが使用中です。start.bat -Port 8766 のように別ポートを指定してください。"
+    }
+
+
+    $firstRun = -not (Test-Path -LiteralPath $VenvPython -PathType Leaf)
+    $distMissing = -not (Test-Path -LiteralPath (Join-Path $RepoRoot "frontend\dist\index.html") -PathType Leaf)
+    $currentHash = (Get-FileHash -LiteralPath (Join-Path $BackendDir "uv.lock") -Algorithm SHA256).Hash
+    $hashPath = Join-Path $BackendDir ".venv\.uv_lock.sha256"
+    $savedHash = if (Test-Path -LiteralPath $hashPath -PathType Leaf) {
+        [IO.File]::ReadAllText($hashPath).Trim()
+    }
+    if ($firstRun -or $distMissing -or $savedHash -ne $currentHash) {
+        if ($NoAutoSetup) { throw "セットアップが必要です。setup.bat を実行してください。" }
+        if ($firstRun) {
+            Write-Host "初回セットアップを自動実行します。"
+        } else {
+            Write-Host "更新されたファイルに合わせてセットアップを実行します。"
+        }
+        $devMode = Test-Path -LiteralPath (Join-Path $BackendDir ".venv\.dev_mode") -PathType Leaf
+        # Before the marker existed, setup installed the dev extra by default.
+        if (-not $savedHash -and (Test-Path -LiteralPath (Join-Path $BackendDir ".venv\Scripts\pytest.exe") -PathType Leaf)) {
+            $devMode = $true
+        }
+        $setupOptions = @{
+            Dev = $devMode
+            BackendOnly = (-not $firstRun -and -not $distMissing)
+            SkipFfmpeg = (-not $firstRun -and -not $distMissing)
+            NonInteractive = [bool]$Background
+            NoShortcutPrompt = (-not $firstRun -or [bool]$NoBrowser)
+        }
+        & (Join-Path $PSScriptRoot "setup.ps1") @setupOptions
+    }
+
+    Write-Host "=== GochamazeVox を起動しています ($Url) ===" -ForegroundColor Cyan
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $PidFile) | Out-Null
+    $processOptions = @{
+        FilePath = $VenvPython
+        ArgumentList = @("-m", "uvicorn", "app.asgi:app", "--host", "127.0.0.1", "--port", "$Port")
+        WorkingDirectory = $BackendDir
+        PassThru = $true
+    }
+    if ($Background) { $processOptions.WindowStyle = "Hidden" }
+    else { $processOptions.NoNewWindow = $true }
+    $proc = Start-Process @processOptions
+    try {
+        Set-Content -LiteralPath $PidFile -Value $proc.Id -Encoding Ascii
+        $ready = $false
+        for ($i = 0; $i -lt 40 -and -not $proc.HasExited; $i++) {
+            Start-Sleep -Milliseconds 500
+            if (Test-StudioHealth) { $ready = -not $proc.HasExited; break }
+        }
+        if (-not $ready) {
+            throw "サーバーを起動できませんでした。$UserDataDir\logs\backend.log を確認してください。"
+        }
+    } catch {
+        if (-not $proc.HasExited) {
+            Stop-StudioProcessTree $proc.Id
+        }
+        Remove-Item -LiteralPath $PidFile -Force -ErrorAction SilentlyContinue
+        throw
+    }
+} finally {
+    if ($ownsLock) { $launchLock.ReleaseMutex() }
+    $launchLock.Dispose()
 }
 
 Write-Host "URL: $Url" -ForegroundColor Green
-Write-Host "このウィンドウを閉じるか Ctrl+C でサーバーを終了します。" -ForegroundColor Yellow
-Write-Host ""
-
-Push-Location $BackendDir
-try {
-    $proc = Start-Process -FilePath $VenvPython `
-        -ArgumentList @("-m", "uvicorn", "app.asgi:app", "--host", "127.0.0.1", "--port", "$Port") `
-        -WorkingDirectory $BackendDir `
-        -NoNewWindow `
-        -PassThru
-    Set-Content -Path $PidFile -Value $proc.Id -Encoding ascii
-    $proc.WaitForExit()
-    if ($proc.ExitCode -ne 0) {
-        Write-Error "サーバーが異常終了しました (ExitCode=$($proc.ExitCode))。$UserDataDir\logs\backend.log を確認してください。"
+Open-Studio
+if (-not $Background) {
+    Write-Host "このウィンドウを閉じるか Ctrl+C でサーバーを終了します。" -ForegroundColor Yellow
+    try {
+        $proc.WaitForExit()
+        if ($proc.ExitCode -ne 0) {
+            throw "サーバーが異常終了しました（終了コード $($proc.ExitCode)）。$UserDataDir\logs\backend.log を確認してください。"
+        }
+    } finally {
+        if ((Get-Content -LiteralPath $PidFile -ErrorAction SilentlyContinue) -eq $proc.Id) {
+            Remove-Item -LiteralPath $PidFile -Force -ErrorAction SilentlyContinue
+        }
     }
-} finally {
-    Pop-Location
-    Remove-Item -Force -ErrorAction SilentlyContinue $PidFile
 }

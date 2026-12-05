@@ -240,50 +240,29 @@ Examples generated using custom character presets (built from Irodori-TTS VoiceD
 
 ## Requirements
 
-- **OS**: Windows 11
-- **GPU**: NVIDIA GPU with CUDA support (verified on RTX 4090)
-- **Irodori-TTS**: An existing local `Irodori-TTS` installation (`.venv` + downloaded models)
-- **Python**: 3.12 or 3.13 + [`uv`](https://docs.astral.sh/uv/)
-- **Node.js**: 22+ with `corepack` (`pnpm`)
-- **FFmpeg**: `ffmpeg` available on `PATH`
+- Windows 11 and an internet connection for first setup
+- Voice generation requires a CUDA-capable NVIDIA GPU and a working Irodori-TTS installation with its own `.venv` and models.
+- FFmpeg is optional for speed, volume, and other audio adjustments. Setup tries to install it with WinGet.
 
 ---
 
 ## Quick Start (Download, Setup, Launch, Stop)
 
-> If you prefer a gentle, beginner-friendly walkthrough with explanations of every step, see **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)**.
+1. From the official [GitHub Releases](https://github.com/YukinobuKurata/GochamazeVox/releases), download **GochamazeVox-…-win11.zip** under **Assets**.
+2. Right-click the ZIP, choose **Extract All…**, and set the destination to `C:\Tools\GochamazeVox` or another short path outside OneDrive. Open the extracted folder that contains `start.bat`.
+3. Double-click `start.bat`. Keep the console window open while using the app. First launch prepares Python 3.12 and may take a few minutes. The packaged UI needs no Node.js or pnpm.
 
-### 1. Get the Source Code
-Clone the repository with Git (or download and extract the ZIP from GitHub **Code → Download ZIP**):
+GochamazeVox opens at `http://127.0.0.1:8765` in an Edge or Chrome app window when available. To use an ordinary browser tab, double-click `scripts\start_browser.bat` or run `.\start.bat -Browser` in PowerShell. To stop or check the installation, use `stop.bat` or `diagnose.bat` in the same folder.
 
-```powershell
-git clone https://github.com/YukinobuKurata/GochamazeVox.git
-cd GochamazeVox
-```
+If **Windows protected your PC** appears, verify the ZIP came from the official Releases page. Then choose **More info → Run anyway** if Windows offers it. You can also right-click the downloaded ZIP before extracting it, open **Properties → General**, tick **Unblock** if shown, and click **Apply**.
 
-> **Note on `user-data/` location**: By default, GochamazeVox creates a sibling `../user-data/` folder next to the repository folder (so your DB, generated WAVs, and settings stay outside the source folder). You can customize this location via the `GOCHAMAZEVOX_DATA_DIR` environment variable.
+Before generating your first voice, connect your existing Irodori-TTS folder and its Python executable in **Settings & Diagnostics**. Follow the [Getting Started guide](docs/GETTING_STARTED.md).
 
-### 2. First-Time Setup
-Double-click `scripts\setup.bat` or run in PowerShell:
+When upgrading, stop the app and extract the new ZIP to the same folder name and parent location after moving the old application folder aside. Scripts, voices, and settings stay in the sibling `../user-data/` folder. Keep that folder in place. See the [upgrade guide](docs/MAINTENANCE.md#3-upgrades--rollback).
 
-```powershell
-.\scripts\setup.ps1
-```
+### Build from source
 
-This creates an isolated Python 3.12 virtual environment (`backend/.venv`) and builds the frontend (`frontend/dist`). Your existing `Irodori-TTS` folder is never modified.
-
-### 3. Launch
-Double-click `scripts\start.bat` or run:
-
-```powershell
-.\scripts\start.ps1
-```
-
-The local server starts at `http://127.0.0.1:8765` and opens in your default browser. On first launch, open the **Settings & Diagnostics** tab and set the path to your existing `Irodori-TTS` folder (and its `.venv\Scripts\python.exe`) if it was not auto-detected.
-
-### 4. Stop / Diagnose
-- **Stop safely**: Double-click `scripts\stop.bat` (or `.\scripts\stop.ps1`), or close the server console window.
-- **One-click read-only diagnostics**: Double-click `scripts\diagnose.bat` (or `.\scripts\diagnose.ps1`).
+Clone the source with Git. Install Node.js 22+ with Corepack and install [uv](https://docs.astral.sh/uv/getting-started/installation/) if WinGet is unavailable. Run `.\scripts\setup.ps1 -Dev` to install development dependencies and build the UI. Launch with `.\start.bat`.
 
 ---
 

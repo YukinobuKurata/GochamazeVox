@@ -8,6 +8,10 @@ import wave
 from pathlib import Path
 from typing import Any
 
+from app.core.config import default_user_data_dir
+
+WINDOWS = os.name == "nt"
+
 
 def inspect_wav(wav_path: Path) -> dict[str, Any]:
     """Read WAV header metadata safely."""
@@ -33,8 +37,33 @@ def inspect_wav(wav_path: Path) -> dict[str, Any]:
     }
 
 
+def resolve_ffmpeg_executable() -> str | None:
+    """Find FFmpeg using the same precedence as Windows setup and diagnostics."""
+    override = os.environ.get("GOCHAMAZEVOX_FFMPEG_PATH")
+    tools = default_user_data_dir() / "tools" / "ffmpeg"
+    for candidate in (Path(override) if override else None, tools / "bin" / "ffmpeg.exe", tools / "ffmpeg.exe"):
+        if candidate is not None and candidate.is_file():
+            return str(candidate.resolve())
+
+    executable = shutil.which("ffmpeg")
+    if executable:
+        return executable
+
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if WINDOWS and local_app_data:
+        winget = Path(local_app_data) / "Microsoft" / "WinGet"
+        link = winget / "Links" / "ffmpeg.exe"
+        if link.is_file():
+            return str(link)
+        for package in sorted((winget / "Packages").glob("Gyan.FFmpeg*")):
+            for candidate in sorted(package.glob("**/bin/ffmpeg.exe")):
+                if candidate.is_file():
+                    return str(candidate)
+    return None
+
+
 def check_ffmpeg() -> dict[str, Any]:
-    exe = shutil.which("ffmpeg")
+    exe = resolve_ffmpeg_executable()
     if not exe:
         return {"available": False, "path": None, "version": None}
     try:
@@ -98,9 +127,9 @@ def format_speed_tag(speed: float) -> str:
 
 def apply_post_speed_ffmpeg(source_wav: Path, output_wav: Path, speed: float) -> dict[str, Any]:
     """Create a speed-adjusted WAV atomically without modifying the original file."""
-    exe = shutil.which("ffmpeg")
+    exe = resolve_ffmpeg_executable()
     if not exe:
-        raise RuntimeError("FFmpeg が見つかりません。PATH に ffmpeg が通っているか確認してください。")
+        raise RuntimeError("FFmpeg が見つかりません。セットアップまたは診断で FFmpeg の導入手順を確認してください。")
     src = Path(source_wav).resolve()
     dst = Path(output_wav).resolve()
     if src == dst:
@@ -268,9 +297,9 @@ def apply_audio_processing_ffmpeg(
     params: dict[str, Any],
 ) -> dict[str, Any]:
     """Run a single-pass, non-destructive FFmpeg audio pipeline atomically from source_wav."""
-    exe = shutil.which("ffmpeg")
+    exe = resolve_ffmpeg_executable()
     if not exe:
-        raise RuntimeError("FFmpeg が見つかりません。PATH に ffmpeg が通っているか確認してください。")
+        raise RuntimeError("FFmpeg が見つかりません。セットアップまたは診断で FFmpeg の導入手順を確認してください。")
     src = Path(source_wav).resolve()
     dst = Path(output_wav).resolve()
     if src == dst:

@@ -46,20 +46,18 @@ Source code and user data (`../user-data/`) are strictly separated.
 
 ## 3. Upgrades & Rollback
 
-1. Stop the running app via `scripts\stop.bat` (or `scripts\stop.ps1`).
-2. Take a quick DB backup (or run `scripts\diagnose.bat` to verify integrity).
-3. Update the source code (`git pull`) and run `scripts\setup.bat` to sync dependencies and rebuild the frontend.
-4. Run GPU-free automated tests:
-   ```powershell
-   cd backend
-   uv run ruff check app worker ../tests
-   uv run pytest -m "not gpu"
-   cd ..
-   corepack pnpm typecheck:frontend
-   corepack pnpm test:frontend
-   ```
-5. Start the app with `scripts\start.bat`, run GPU/worker diagnostics, and audition a quick test generation.
-6. **Rollback**: Stop the app, revert to the previous stable version, and restore the DB from `pre-migrate_*.db` or your last backup.
+### Update a ZIP installation
+
+1. Stop the app with `stop.bat` and back up the database if needed.
+2. Download the new Windows ZIP from the official GitHub Releases. Rename the old app folder (for example, `C:\Tools\GochamazeVox`) to `GochamazeVox-old` in the same parent folder. Leave the sibling `C:\Tools\user-data` in place.
+3. Use **Extract All…** and enter the original application path, for example `C:\Tools\GochamazeVox`. The extracted folder should contain `start.bat` directly. Use a folder outside OneDrive.
+4. Double-click `start.bat`. Setup prepares dependencies. Scripts, generated audio, and settings continue to load from `../user-data/`.
+
+### Update a source checkout
+
+Stop the app, run `git pull`, then run `.\scripts\setup.ps1 -Dev` to sync development dependencies and rebuild the UI. Run backend Ruff and GPU-free pytest, plus frontend type checking and tests, then launch with `start.bat`. Use `.\start.bat -Browser` for a regular tab.
+
+**To roll back**, stop the app and restore the previous folder name. If the database schema is incompatible, back up newer work before restoring the pre-upgrade backup or `pre-migrate_*.db`.
 
 ---
 

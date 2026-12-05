@@ -4,6 +4,15 @@
 
 All notable public releases of **GochamazeVox** will be documented in this file.
 
+## [0.8.1]
+
+### Windows setup and startup
+
+- Extract the Windows distribution ZIP from GitHub Releases and run `start.bat` in the extracted folder. The interface is prebuilt, so Node.js is optional for users of the ZIP.
+- On first launch, setup uses WinGet to install uv and FFmpeg when needed. uv prepares Python 3.12 and the backend dependencies. Setup logs are saved to `../user-data/logs/setup.log`.
+- The app opens in a dedicated Edge or Chrome app window when available. Run `scripts\start_browser.bat` to open a regular browser tab.
+- On startup after an update, the app syncs backend dependencies if the lockfile changed. When replacing the app folder, keep the adjacent `user-data` folder to carry over scripts, audio, and settings.
+
 ## [0.8.0] - 2026-12-05
 
 ### Added: Built-In AI Agent Interface (CLI, stdio MCP Server, Agent Skill & Job Tracking API)

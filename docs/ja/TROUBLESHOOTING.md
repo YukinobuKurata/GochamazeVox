@@ -2,23 +2,25 @@
 
 # トラブルシューティングガイド
 
-GochamazeVox のセットアップ・起動・音声生成・インポート・バックアップ復元時によくある問題と対処法をまとめています。まずは `scripts\diagnose.bat`（または `.\scripts\diagnose.ps1`）を実行して環境全体を確認してみてください。
+GochamazeVox のセットアップ・起動・音声生成・インポート・バックアップ復元時によくある問題と対処法をまとめています。まずは `diagnose.bat`（または `.\scripts\diagnose.ps1`）を実行して環境全体を確認してみてください。
 
 ---
 
 ## 1. 起動・ポート・接続トラブル
 
-### ポート 8765 が使用中で起動できない
-- **原因**：GochamazeVox がすでに別ウィンドウで起動しているか、別のローカルアプリがポート `8765` を使用しています。
-- **対処**：
-  1. 自アプリが起動中であれば `scripts\start.bat` がそのままブラウザを開きます。停止したい場合は `scripts\stop.bat` を実行してください。
-  2. 別アプリが使用中の場合は `.\scripts\start.ps1 -Port 8766` のように空きポートを指定して起動してください。
+### ZIP を開いたまま起動した／Windows の警告が出た
 
-### 画面が古いバージョンのまま表示される／真っ白になる
-- **原因**：`frontend/dist` が未ビルド、またはブラウザキャッシュが残っている可能性があります。
-- **対処**：
-  1. `scripts\setup.bat`（または `corepack pnpm build:frontend`）でフロントエンドを再ビルドして再起動します。
-  2. `Ctrl + Shift + R` で強制再読み込みをお試しください。エラー画面（ErrorBoundary）が表示された場合は「設定・診断」→「診断情報を出力」で詳細ログを保存できます。
+公式 GitHub Releases の配布 ZIP を右クリックして **すべて展開** し、OneDrive の外（例：`C:\Tools\GochamazeVox`）に置きます。展開したフォルダーの `start.bat` をダブルクリックしてください。
+
+「Windows によって PC が保護されました」と表示されたら、公式 Releases から取得した ZIP であることを確認し、選択できる場合は **詳細情報 → 実行** を押します。展開前に ZIP を右クリックし、**プロパティ → 全般 → ブロックの解除（または許可する）→ 適用** を選ぶ方法もあります。
+
+### 初回セットアップで止まる
+
+まず `diagnose.bat` と `../user-data/logs/setup.log` の末尾を確認します。インターネット接続と空き容量を確認し、uv の導入に失敗したときは [Windows 向け公式案内](https://docs.astral.sh/uv/getting-started/installation/)に従って導入してから `start.bat` を開き直してください。
+
+### 画面が開かない／ポートが使用中
+
+通常タブで開くには `scripts\start_browser.bat` または `.\start.bat -Browser` を使います。他のアプリがポート 8765 を使っている場合は `.\start.bat -Port 8766` で起動できます。画面が真っ白な場合は通常タブで `Ctrl + Shift + R` を試し、配布版なら完全な ZIP を再展開してください。ソースからの開発では `.\scripts\setup.ps1 -Dev` で画面を再ビルドできます。
 
 ---
 
@@ -51,9 +53,7 @@ GochamazeVox のセットアップ・起動・音声生成・インポート・�
 
 ## 3. FFmpeg・音声加工エラー
 
-### FFmpeg が未検出と表示される
-- **原因**：`ffmpeg.exe` が Windows の環境変数 `PATH` に通っていません。
-- **対処**：FFmpeg を導入し、PowerShell で `ffmpeg -version` が通るように `PATH` を設定してからアプリを再起動してください。
+FFmpeg が見つからなくても音声は生成できます。話速や音量を加工する場合は `setup.bat` で WinGet による導入を再試行してください。WinGet が使えない場合は [Gyan の FFmpeg 配布ページ](https://www.gyan.dev/ffmpeg/builds/)から **release essentials ZIP** をダウンロードして展開し、`ffmpeg.exe` を `../user-data/tools/ffmpeg/bin/` に置くか、展開した `bin` を Windows の `PATH` に追加します。`diagnose.bat` で認識を確認してください。
 
 ---
 
