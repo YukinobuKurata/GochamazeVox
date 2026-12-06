@@ -86,7 +86,7 @@ Irodori-TTS を使って動画のナレーションやキャラクター掛け�
 
 キャラクターごとに声を作って、物語をしゃべらせる使い道の例です。
 
-[![キャラクター音声で物語を作る使用例のサムネイル](https://i.ytimg.com/vi/0PuhykBU84U/hqdefault.jpg)](https://www.youtube.com/watch?v=0PuhykBU84U)
+https://github.com/user-attachments/assets/f1d4d0b0-82ca-4ee1-9018-dc8ad40450a2
 
 <p align="center">使い方の例（声はすべて GochamazeVox で生成）｜<a href="https://www.youtube.com/watch?v=0PuhykBU84U">YouTube</a></p>
 
