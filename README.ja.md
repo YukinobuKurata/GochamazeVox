@@ -1,6 +1,6 @@
 [English](README.md) | **日本語**
 
-# GochamazeVox
+# GochamazeVox（ごちゃまぜボックス）
 
 <p align="center">
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
