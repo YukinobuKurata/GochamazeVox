@@ -32,6 +32,12 @@ https://github.com/user-attachments/assets/f1d4d0b0-82ca-4ee1-9018-dc8ad40450a2
 
 <p align="center">使い方の例（声はすべて GochamazeVox で生成）｜<a href="https://www.youtube.com/watch?v=0PuhykBU84U">YouTube</a></p>
 
+読み間違いを、字幕はそのままに辞書で直す使い方の例です。
+
+https://github.com/user-attachments/assets/b69cd70d-95f3-4a69-82af-780f10f8cc27
+
+<p align="center">使い方の例（声はすべて GochamazeVox で生成）｜<a href="https://www.youtube.com/watch?v=PnP5_04TuH8">YouTube</a></p>
+
 ---
 
 ## 目次
