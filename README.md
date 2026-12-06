@@ -23,8 +23,19 @@ https://github.com/user-attachments/assets/13b5b5b1-21c3-49cc-a9bb-d580925a4778
 
 ---
 
+## Usage Example
+
+This example shows how to give each character a distinct voice and use those voices to tell a story.
+
+https://github.com/user-attachments/assets/f1d4d0b0-82ca-4ee1-9018-dc8ad40450a2
+
+<p align="center">Usage example (all voices were generated with GochamazeVox) | <a href="https://www.youtube.com/watch?v=0PuhykBU84U">YouTube</a></p>
+
+---
+
 ## Table of Contents
 
+- [Usage Example](#usage-example)
 - [Why GochamazeVox?](#why-gochamazevox)
 - [Screenshots](#screenshots)
 - [Voice Samples](#voice-samples)
