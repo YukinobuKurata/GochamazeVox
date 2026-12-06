@@ -6,7 +6,7 @@
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
 </p>
 
-[**Irodori-TTS**](https://github.com/Aratako/Irodori-TTS) を使って、解説動画や音声素材ライブラリ向けのキャラクター読み上げ音声を **一括生成・管理・試聴・比較・リテイク・音声加工・採用・エクスポート** するための Windows 11 向けローカル Web アプリケーションです。
+GochamazeVox（ごちゃまぜボックス）は、[**Irodori-TTS**](https://github.com/Aratako/Irodori-TTS) を使って、解説動画や音声素材ライブラリ向けのキャラクター読み上げ音声を **一括生成・管理・試聴・比較・リテイク・音声加工・採用・エクスポート** するための Windows 11 向けローカル Web アプリケーションです。
 
 すでにお持ちの `Irodori-TTS` 環境を一切改造せずに読み取り専用で再利用し、ソースコードとユーザーデータ（データベース・生成音声・設定・ログ）を分離して安全に運用できる設計になっています。
 

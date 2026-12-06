@@ -6,7 +6,7 @@
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
 </p>
 
-A local Windows 11 web application for **batch-generating, managing, auditioning, comparing, retaking, post-processing, and exporting character voices** using [**Irodori-TTS**](https://github.com/Aratako/Irodori-TTS).
+GochamazeVox is a local Windows 11 web application for **batch-generating, managing, auditioning, comparing, retaking, post-processing, and exporting character voices** using [**Irodori-TTS**](https://github.com/Aratako/Irodori-TTS).
 
 GochamazeVox reuses your existing `Irodori-TTS` environment **read-only without modifying it**, while cleanly separating source code from user data (database, generated WAV files, dictionaries, settings, and logs).
 
