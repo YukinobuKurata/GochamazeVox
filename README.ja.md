@@ -27,8 +27,8 @@ https://github.com/user-attachments/assets/53c157fb-74f6-4931-8608-18f6dc935795
 ## 目次
 
 - [どんな悩みを解決するツールですか？](#どんな悩みを解決するツールですか)
-- [スクリーンショット](#スクリーンショット)
 - [使い方の例](#使い方の例)
+- [スクリーンショット](#スクリーンショット)
 - [サンプル音声](#サンプル音声)
 - [主な特徴](#主な特徴)
 - [動作要件](#動作要件)
@@ -56,6 +56,16 @@ Irodori-TTS を使って動画のナレーションやキャラクター掛け�
 
 ---
 
+## 使い方の例
+
+キャラクターごとに声を作って、物語をしゃべらせる使い道の例です。
+
+https://github.com/user-attachments/assets/f1d4d0b0-82ca-4ee1-9018-dc8ad40450a2
+
+<p align="center">使い方の例（声はすべて GochamazeVox で生成）｜<a href="https://www.youtube.com/watch?v=0PuhykBU84U">YouTube</a></p>
+
+---
+
 ## スクリーンショット
 
 [![セリフ一覧と右側の Take 確認パネル、下部の波形プレイヤー](docs/images/workspace-list-ja.png)](docs/images/workspace-list-ja.png)
@@ -79,16 +89,6 @@ Irodori-TTS を使って動画のナレーションやキャラクター掛け�
 </table>
 
 </details>
-
----
-
-## 使い方の例
-
-キャラクターごとに声を作って、物語をしゃべらせる使い道の例です。
-
-https://github.com/user-attachments/assets/f1d4d0b0-82ca-4ee1-9018-dc8ad40450a2
-
-<p align="center">使い方の例（声はすべて GochamazeVox で生成）｜<a href="https://www.youtube.com/watch?v=0PuhykBU84U">YouTube</a></p>
 
 ---
 
