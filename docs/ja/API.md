@@ -2,7 +2,7 @@
 
 # ローカル REST API ＆ SSE 仕様書
 
-本ドキュメントは、**外部の動画制作システム**および **AI エージェント（Antigravity CLI / Claude Code / Codex / MCP クライアント）** から GochamazeVox（`v0.8.2`）を安全に自動操作するためのローカル API 仕様書です。
+本ドキュメントは、**外部の動画制作システム**および **AI エージェント（Antigravity CLI / Claude Code / Codex / MCP クライアント）** から GochamazeVox（`v0.8.3`）を安全に自動操作するためのローカル API 仕様書です。
 
 ---
 
@@ -303,7 +303,7 @@ HTTP エラー時は FastAPI 標準形式で返却されます：
 本 REST API 層の上に、GUI ダイアログ系 API を除外して主要 13 機能に絞った薄いエージェント連携層（`backend/app/agent/`）を同梱しています：
 
 - **非対話 JSON CLI（`gochamazevox-cli` / `python -m app.agent.cli`）**：引数解析を通過したコマンドは UTF-8 JSON（`{"ok": true, "data": ...}` または `{"ok": false, "error": ...}`）を返します。終了コードは成功が `0`、コマンド実行や API のエラーが `1`、サーバーに接続できない場合は `2` で、JSON の `error.code` は `SERVER_NOT_RUNNING` です。引数解析エラーも `2` で終了し、使い方を標準エラー出力に表示します。`--help` はヘルプをテキストで表示します。自動化では終了コードと JSON のエラー種別を合わせて確認してください。
-- **stdio MCP サーバー（`gochamazevox-mcp` / `python -m app.agent.mcp_server`）**：`cd backend && uv sync --extra mcp` で導入でき、MCP 対応エージェントから 13 ツールを直接呼び出せます。
+- **stdio MCP サーバー（`gochamazevox-mcp` / `python -m app.agent.mcp_server`）**：`cd backend && uv sync --extra mcp` で導入でき、MCP 対応エージェントから 13 ツールを直接呼び出せます。Windows では `.\scripts\setup.ps1 -Mcp` でも導入でき、更新時も維持されます。バックエンドディレクトリからは `uv run --locked --extra mcp gochamazevox-mcp` で起動します。
 - **Agent Skill**：セットアップ手順・禁止事項・定番フローは [`skills/gochamazevox/SKILL.md`](../../skills/gochamazevox/SKILL.md) をご覧ください。
 
 公開 13 機能：`health`, `diagnostics`, `list_characters`, `quick_synthesize`, `list_projects`, `create_project`, `add_dialogues`, `generate_and_wait`, `list_takes`, `adopt_take`, `export_audio`, `preview_dictionary`, `add_dictionary_entry`。

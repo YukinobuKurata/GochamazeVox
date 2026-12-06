@@ -50,6 +50,49 @@ function Find-Uv {
     Find-WinGetExecutable "uv.exe" "astral-sh.uv*"
 }
 
+function Test-VenvPythonHealth([string]$VenvPython) {
+    $result = [pscustomobject]@{
+        Exists = (Test-Path -LiteralPath $VenvPython -PathType Leaf)
+        Ok = $false
+        Version = ""
+        Detail = ""
+    }
+    if (-not $result.Exists) { return $result }
+
+    # Keep stderr available without treating it as a terminating error in PowerShell 5.1.
+    $ErrorActionPreference = "Continue"
+    $PSNativeCommandUseErrorActionPreference = $false
+    try {
+        $output = & $VenvPython -c "import sys; print('.'.join(map(str, sys.version_info[:3])))" 2>&1
+        $version = $output | Where-Object { $_ -is [string] -and $_ -match '^\d+\.\d+\.\d+$' } |
+            Select-Object -First 1
+        if ($LASTEXITCODE -eq 0 -and $version) {
+            $result.Ok = $true
+            $result.Version = $version
+        } else {
+            $result.Detail = ($output -join " ").Trim()
+            if (-not $result.Detail) { $result.Detail = "終了コード: $LASTEXITCODE" }
+        }
+    } catch {
+        $result.Detail = $_.Exception.Message
+    }
+    return $result
+}
+
+function Test-BackendMcpInstalled([string]$BackendDir) {
+    $venvDir = Join-Path $BackendDir ".venv"
+    $sitePackages = Join-Path $venvDir "Lib\site-packages"
+    if ((Test-Path -LiteralPath (Join-Path $venvDir ".mcp_mode") -PathType Leaf) -or
+        (Test-Path -LiteralPath (Join-Path $sitePackages "mcp\__init__.py") -PathType Leaf)) {
+        return $true
+    }
+    if (-not (Test-Path -LiteralPath $sitePackages -PathType Container)) { return $false }
+    # The gochamazevox-mcp launcher exists even when the optional package is absent.
+    $metadata = Get-ChildItem -LiteralPath $sitePackages -Directory -Filter "mcp-*.dist-info" |
+        Select-Object -First 1
+    return ($null -ne $metadata)
+}
+
 function Find-Ffmpeg([string]$UserDataDir) {
     $candidates = @(
         $env:GOCHAMAZEVOX_FFMPEG_PATH

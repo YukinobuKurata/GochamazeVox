@@ -36,7 +36,7 @@ Register the stdio MCP server in your agent configuration:
   "mcpServers": {
     "gochamazevox": {
       "command": "uv",
-      "args": ["--directory", "<GochamazeVox-dir>/backend", "run", "gochamazevox-mcp"]
+      "args": ["--directory", "<GochamazeVox-dir>/backend", "run", "--locked", "--extra", "mcp", "gochamazevox-mcp"]
     }
   }
 }

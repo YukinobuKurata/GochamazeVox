@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import shutil
 from pathlib import Path
+from sqlite3 import Row
 from typing import Any
 
 from app.core.config import AppPaths
@@ -158,6 +159,28 @@ def search_library_audio(
     tag_norm = (tag or "").strip().lower()
     emo_norm = (emotion or "").strip().lower()
 
+    need_snapshot = bool(preset_id or q_norm or min_speed is not None or max_speed is not None)
+    need_tags = bool(tag_norm or q_norm)
+    filters = ["p.archived = 0"]
+    params: list[str | int] = []
+    for condition, value in (
+        ("dc.character_id = ?", character_id),
+        ("d.project_id = ?", project_id),
+        ("d.project_id != ?", exclude_project_id),
+        ("a.review_status = ?", review_status),
+    ):
+        if value:
+            filters.append(condition)
+            params.append(value)
+    # Match the integer conversion used by the response, including older data.
+    if min_duration_ms is not None:
+        filters.append("CAST(COALESCE(a.duration_ms, 0) AS INTEGER) >= ?")
+        params.append(min_duration_ms)
+    if max_duration_ms is not None:
+        filters.append("CAST(COALESCE(a.duration_ms, 0) AS INTEGER) <= ?")
+        params.append(max_duration_ms)
+
+    matched: list[tuple[Row, str, bool, dict | None, list | None]] = []
     with repo.db.readonly() as conn:
         reuse_counts: dict[tuple[str, str], int] = {}
         for rc in conn.execute(
@@ -170,265 +193,139 @@ def search_library_audio(
             for r in conn.execute("SELECT id, name FROM character_presets").fetchall()
         }
 
-        items: list[dict[str, Any]] = []
-
-        # 1. Generated Takes
-        if audio_kind in {"all", "take"}:
-            t_rows = conn.execute(
-                """
-                SELECT t.*,
+        for kind in ("take", "variant"):
+            if audio_kind not in {"all", kind}:
+                continue
+            if kind == "take":
+                source = "audio_takes a"
+                take_fields = ""
+                adopted = "(dc.selected_audio_type IS NULL OR dc.selected_audio_type = 'take')"
+            else:
+                source = "audio_variants a JOIN audio_takes t ON t.id = a.source_take_id"
+                take_fields = "t.take_number, t.snapshot_json,"
+                adopted = "dc.selected_audio_type = 'variant'"
+            adopted += " AND dc.selected_audio_id = a.id"
+            where = " AND ".join(filters + ([adopted] if adopted_only else []))
+            # The SQL fragments come from the fixed clauses above. User values are bound.
+            rows = conn.execute(
+                f"""
+                SELECT a.*, {take_fields}
                        dc.id AS dc_id, dc.dialogue_id, dc.character_id, dc.preset_id,
                        dc.emotion, dc.acting_instruction, dc.caption AS dc_caption,
                        dc.selected_audio_type, dc.selected_audio_id,
                        d.project_id, d.external_id, d.category, d.text, d.tags_json,
                        p.name AS project_name, p.project_type,
                        c.name AS character_name, c.slug AS character_slug
-                FROM audio_takes t
-                JOIN dialogue_characters dc ON dc.id = t.dialogue_character_id
+                FROM {source}
+                JOIN dialogue_characters dc ON dc.id = a.dialogue_character_id
                 JOIN dialogues d ON d.id = dc.dialogue_id
                 JOIN projects p ON p.id = d.project_id
                 JOIN characters c ON c.id = dc.character_id
-                WHERE p.archived = 0
-                ORDER BY t.created_at DESC
-                """
-            ).fetchall()
-            for r in t_rows:
-                is_adopted = (
-                    r["selected_audio_type"] in {None, "take"}
-                    and r["selected_audio_id"] == r["id"]
-                )
-                if adopted_only and not is_adopted:
+                WHERE {where}
+                ORDER BY a.created_at DESC, a.rowid
+                """,
+                params,
+            )
+            for row in rows:
+                if cat_norm and (row["category"] or "").strip() != cat_norm:
                     continue
-                if character_id and r["character_id"] != character_id:
-                    continue
-                if project_id and r["project_id"] != project_id:
-                    continue
-                if exclude_project_id and r["project_id"] == exclude_project_id:
-                    continue
-                if cat_norm and (r["category"] or "").strip() != cat_norm:
-                    continue
-                if review_status and r["review_status"] != review_status:
-                    continue
-                dur = int(r["duration_ms"] or 0)
-                if min_duration_ms is not None and dur < min_duration_ms:
-                    continue
-                if max_duration_ms is not None and dur > max_duration_ms:
+                if emo_norm and emo_norm not in str(row["emotion"] or "").lower():
                     continue
 
-                snap = loads_json(r["snapshot_json"], {})
-                snap_preset_id = snap.get("preset_id") or r["preset_id"]
-                if preset_id and snap_preset_id != preset_id:
-                    continue
-                spd = float(snap.get("speed") or 1.0)
-                if min_speed is not None and spd < min_speed:
-                    continue
-                if max_speed is not None and spd > max_speed:
-                    continue
+                snapshot = loads_json(row["snapshot_json"], {}) if need_snapshot else None
+                if snapshot is not None:
+                    if preset_id and (snapshot.get("preset_id") or row["preset_id"]) != preset_id:
+                        continue
+                    if min_speed is not None or max_speed is not None:
+                        post_speed = row["post_speed"] if kind == "variant" else None
+                        speed = float(post_speed or snapshot.get("speed") or 1.0)
+                        if min_speed is not None and speed < min_speed:
+                            continue
+                        if max_speed is not None and speed > max_speed:
+                            continue
 
-                tags = loads_json(r["tags_json"], [])
-                if tag_norm and not any(tag_norm in str(tg).lower() for tg in tags):
+                tags = loads_json(row["tags_json"], []) if need_tags else None
+                if tag_norm and not any(tag_norm in str(tag_value).lower() for tag_value in tags):
                     continue
-                if emo_norm and emo_norm not in str(r["emotion"] or "").lower():
-                    continue
-
-                caption = str(snap.get("caption") or r["dc_caption"] or "")
-                resolved_text = str(snap.get("resolved_tts_text") or r["text"] or "")
                 if q_norm:
-                    hay = " ".join(
+                    haystack = " ".join(
                         [
-                            str(r["text"] or ""),
-                            resolved_text,
-                            caption,
-                            str(r["category"] or ""),
-                            str(r["emotion"] or ""),
-                            str(r["acting_instruction"] or ""),
-                            str(r["character_name"] or ""),
-                            str(r["project_name"] or ""),
-                            str(r["notes"] or ""),
-                            " ".join(str(tg) for tg in tags),
+                            str(row["text"] or ""),
+                            str(snapshot.get("resolved_tts_text") or row["text"] or ""),
+                            str(snapshot.get("caption") or row["dc_caption"] or ""),
+                            str(row["category"] or ""),
+                            str(row["emotion"] or ""),
+                            str(row["acting_instruction"] or ""),
+                            str(row["character_name"] or ""),
+                            str(row["project_name"] or ""),
+                            str(row["notes"] or ""),
+                            " ".join(str(tag_value) for tag_value in tags),
                         ]
                     ).lower()
-                    if q_norm not in hay:
+                    if q_norm not in haystack:
                         continue
 
-                fp = Path(r["file_path"])
-                items.append(
-                    {
-                        "item_key": f"take:{r['id']}",
-                        "audio_type": "take",
-                        "audio_id": r["id"],
-                        "take_id": r["id"],
-                        "variant_id": None,
-                        "take_number": int(r["take_number"]),
-                        "post_speed": None,
-                        "variant_type": None,
-                        "project_id": r["project_id"],
-                        "project_name": r["project_name"],
-                        "project_type": r["project_type"],
-                        "dialogue_id": r["dialogue_id"],
-                        "dialogue_character_id": r["dc_id"],
-                        "external_id": r["external_id"],
-                        "character_id": r["character_id"],
-                        "character_slug": r["character_slug"],
-                        "character_name": r["character_name"],
-                        "preset_id": snap_preset_id,
-                        "preset_name": snap.get("preset_name") or presets_by_id.get(snap_preset_id or "", ""),
-                        "category": r["category"] or "",
-                        "tags": tags,
-                        "text": r["text"],
-                        "resolved_tts_text": resolved_text,
-                        "caption": caption,
-                        "emotion": r["emotion"] or "",
-                        "acting_instruction": r["acting_instruction"] or "",
-                        "speed": spd,
-                        "duration_ms": dur,
-                        "sample_rate": int(r["sample_rate"] or 48000),
-                        "channels": int(r["channels"] or 1),
-                        "file_path": r["file_path"],
-                        "file_exists": fp.is_file(),
-                        "review_status": r["review_status"],
-                        "issue_tags": loads_json(r["issue_tags_json"], []),
-                        "is_adopted": is_adopted,
-                        "reuse_count": reuse_counts.get(("take", r["id"]), 0),
-                        "notes": r["notes"] or "",
-                        "created_at": r["created_at"],
-                    }
+                selected_type = row["selected_audio_type"]
+                is_adopted = row["selected_audio_id"] == row["id"] and (
+                    selected_type == kind or (selected_type is None and kind == "take")
                 )
+                matched.append((row, kind, is_adopted, snapshot, tags))
 
-        # 2. Processed AudioVariants
-        if audio_kind in {"all", "variant"}:
-            v_rows = conn.execute(
-                """
-                SELECT v.*,
-                       t.take_number, t.snapshot_json,
-                       dc.id AS dc_id, dc.dialogue_id, dc.character_id, dc.preset_id,
-                       dc.emotion, dc.acting_instruction, dc.caption AS dc_caption,
-                       dc.selected_audio_type, dc.selected_audio_id,
-                       d.project_id, d.external_id, d.category, d.text, d.tags_json,
-                       p.name AS project_name, p.project_type,
-                       c.name AS character_name, c.slug AS character_slug
-                FROM audio_variants v
-                JOIN audio_takes t ON t.id = v.source_take_id
-                JOIN dialogue_characters dc ON dc.id = v.dialogue_character_id
-                JOIN dialogues d ON d.id = dc.dialogue_id
-                JOIN projects p ON p.id = d.project_id
-                JOIN characters c ON c.id = dc.character_id
-                WHERE p.archived = 0
-                ORDER BY v.created_at DESC
-                """
-            ).fetchall()
-            for r in v_rows:
-                is_adopted = (
-                    r["selected_audio_type"] == "variant"
-                    and r["selected_audio_id"] == r["id"]
-                )
-                if adopted_only and not is_adopted:
-                    continue
-                if character_id and r["character_id"] != character_id:
-                    continue
-                if project_id and r["project_id"] != project_id:
-                    continue
-                if exclude_project_id and r["project_id"] == exclude_project_id:
-                    continue
-                if cat_norm and (r["category"] or "").strip() != cat_norm:
-                    continue
-                if review_status and r["review_status"] != review_status:
-                    continue
-                dur = int(r["duration_ms"] or 0)
-                if min_duration_ms is not None and dur < min_duration_ms:
-                    continue
-                if max_duration_ms is not None and dur > max_duration_ms:
-                    continue
-
-                snap = loads_json(r["snapshot_json"], {})
-                snap_preset_id = snap.get("preset_id") or r["preset_id"]
-                if preset_id and snap_preset_id != preset_id:
-                    continue
-                eff_spd = float(r["post_speed"] or snap.get("speed") or 1.0)
-                if min_speed is not None and eff_spd < min_speed:
-                    continue
-                if max_speed is not None and eff_spd > max_speed:
-                    continue
-
-                tags = loads_json(r["tags_json"], [])
-                if tag_norm and not any(tag_norm in str(tg).lower() for tg in tags):
-                    continue
-                if emo_norm and emo_norm not in str(r["emotion"] or "").lower():
-                    continue
-
-                caption = str(snap.get("caption") or r["dc_caption"] or "")
-                resolved_text = str(snap.get("resolved_tts_text") or r["text"] or "")
-                if q_norm:
-                    hay = " ".join(
-                        [
-                            str(r["text"] or ""),
-                            resolved_text,
-                            caption,
-                            str(r["category"] or ""),
-                            str(r["emotion"] or ""),
-                            str(r["acting_instruction"] or ""),
-                            str(r["character_name"] or ""),
-                            str(r["project_name"] or ""),
-                            str(r["notes"] or ""),
-                            " ".join(str(tg) for tg in tags),
-                        ]
-                    ).lower()
-                    if q_norm not in hay:
-                        continue
-
-                fp = Path(r["file_path"])
-                items.append(
-                    {
-                        "item_key": f"variant:{r['id']}",
-                        "audio_type": "variant",
-                        "audio_id": r["id"],
-                        "take_id": r["source_take_id"],
-                        "variant_id": r["id"],
-                        "take_number": int(r["take_number"]),
-                        "post_speed": r["post_speed"],
-                        "variant_type": r["variant_type"],
-                        "project_id": r["project_id"],
-                        "project_name": r["project_name"],
-                        "project_type": r["project_type"],
-                        "dialogue_id": r["dialogue_id"],
-                        "dialogue_character_id": r["dc_id"],
-                        "external_id": r["external_id"],
-                        "character_id": r["character_id"],
-                        "character_slug": r["character_slug"],
-                        "character_name": r["character_name"],
-                        "preset_id": snap_preset_id,
-                        "preset_name": snap.get("preset_name") or presets_by_id.get(snap_preset_id or "", ""),
-                        "category": r["category"] or "",
-                        "tags": tags,
-                        "text": r["text"],
-                        "resolved_tts_text": resolved_text,
-                        "caption": caption,
-                        "emotion": r["emotion"] or "",
-                        "acting_instruction": r["acting_instruction"] or "",
-                        "speed": eff_spd,
-                        "duration_ms": dur,
-                        "sample_rate": int(r["sample_rate"] or 48000),
-                        "channels": int(r["channels"] or 1),
-                        "file_path": r["file_path"],
-                        "file_exists": fp.is_file(),
-                        "review_status": r["review_status"],
-                        "issue_tags": loads_json(r["issue_tags_json"], []) if "issue_tags_json" in r.keys() else [],
-                        "is_adopted": is_adopted,
-                        "reuse_count": reuse_counts.get(("variant", r["id"]), 0),
-                        "notes": r["notes"] or "",
-                        "created_at": r["created_at"],
-                    }
-                )
-
-    items.sort(key=lambda x: (x["created_at"], x["is_adopted"]), reverse=True)
-    categories = sorted({it["category"] for it in items if it["category"]})
-    total = len(items)
-    sliced = items[max(0, offset) : max(0, offset) + max(1, min(500, limit))]
-    return {
-        "total": total,
-        "categories": categories,
-        "items": sliced,
-    }
+    matched.sort(key=lambda match: (match[0]["created_at"], match[2]), reverse=True)
+    categories = sorted({row["category"] for row, *_ in matched if row["category"]})
+    start = max(0, offset)
+    items = []
+    for row, kind, is_adopted, snapshot, tags in matched[start : start + max(1, min(500, limit))]:
+        if snapshot is None:
+            snapshot = loads_json(row["snapshot_json"], {})
+        if tags is None:
+            tags = loads_json(row["tags_json"], [])
+        is_variant = kind == "variant"
+        post_speed = row["post_speed"] if is_variant else None
+        snap_preset_id = snapshot.get("preset_id") or row["preset_id"]
+        items.append(
+            {
+                "item_key": f"{kind}:{row['id']}",
+                "audio_type": kind,
+                "audio_id": row["id"],
+                "take_id": row["source_take_id"] if is_variant else row["id"],
+                "variant_id": row["id"] if is_variant else None,
+                "take_number": int(row["take_number"]),
+                "post_speed": post_speed,
+                "variant_type": row["variant_type"] if is_variant else None,
+                "project_id": row["project_id"],
+                "project_name": row["project_name"],
+                "project_type": row["project_type"],
+                "dialogue_id": row["dialogue_id"],
+                "dialogue_character_id": row["dc_id"],
+                "external_id": row["external_id"],
+                "character_id": row["character_id"],
+                "character_slug": row["character_slug"],
+                "character_name": row["character_name"],
+                "preset_id": snap_preset_id,
+                "preset_name": snapshot.get("preset_name") or presets_by_id.get(snap_preset_id or "", ""),
+                "category": row["category"] or "",
+                "tags": tags,
+                "text": row["text"],
+                "resolved_tts_text": str(snapshot.get("resolved_tts_text") or row["text"] or ""),
+                "caption": str(snapshot.get("caption") or row["dc_caption"] or ""),
+                "emotion": row["emotion"] or "",
+                "acting_instruction": row["acting_instruction"] or "",
+                "speed": float(post_speed or snapshot.get("speed") or 1.0),
+                "duration_ms": int(row["duration_ms"] or 0),
+                "sample_rate": int(row["sample_rate"] or 48000),
+                "channels": int(row["channels"] or 1),
+                "file_path": row["file_path"],
+                "file_exists": Path(row["file_path"]).is_file(),
+                "review_status": row["review_status"],
+                "issue_tags": loads_json(row["issue_tags_json"], []) if "issue_tags_json" in row.keys() else [],
+                "is_adopted": is_adopted,
+                "reuse_count": reuse_counts.get((kind, row["id"]), 0),
+                "notes": row["notes"] or "",
+                "created_at": row["created_at"],
+            }
+        )
+    return {"total": len(matched), "categories": categories, "items": items}
 
 
 def find_reuse_candidates_for_dc(

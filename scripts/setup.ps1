@@ -2,6 +2,7 @@
 #Requires -Version 5.1
 param(
     [switch]$Dev,
+    [switch]$Mcp,
     [switch]$RebuildFrontend,
     [switch]$SkipFfmpeg,
     [switch]$NonInteractive,
@@ -88,15 +89,28 @@ try {
             throw "別の Python 環境の変更を防ぐため、リンクされた backend または .venv にはセットアップできません。"
         }
     }
+    $installMcp = [bool]$Mcp -or (-not $Dev -and (Test-BackendMcpInstalled $backendDir))
+    $venvDir = Join-Path $backendDir ".venv"
+    $venvPython = Join-Path $venvDir "Scripts\python.exe"
+    $venvHealth = Test-VenvPythonHealth $venvPython
+    $rebuildVenv = (Test-Path -LiteralPath $venvDir -PathType Container) -and -not $venvHealth.Ok
+
     Push-Location $backendDir
     $previousVenv = $env:UV_PROJECT_ENVIRONMENT
     try {
-        $env:UV_PROJECT_ENVIRONMENT = Join-Path (Get-Location).Path ".venv"
+        $env:UV_PROJECT_ENVIRONMENT = $venvDir
         $lockHash = (Get-FileHash -LiteralPath "uv.lock" -Algorithm SHA256).Hash
-        $options = if ($Dev) { @("--extra", "dev") } else { @("--no-dev") }
+        $options = if ($Dev) { @("--extra", "dev") }
+        elseif ($installMcp) { @("--no-dev", "--extra", "mcp") }
+        else { @("--no-dev") }
         Write-Host "Python 3.12 とバックエンドの依存関係を準備しています..."
         if (Test-Path -LiteralPath ".venv\.uv_lock.sha256") {
             Remove-Item -LiteralPath ".venv\.uv_lock.sha256"
+        }
+        if ($rebuildVenv) {
+            Write-Host "Python 仮想環境を再構築しています..."
+            Invoke-SetupCommand $uv @("venv", "--python", "3.12", "--clear", $venvDir)
+            if ($LASTEXITCODE -ne 0) { throw "Python 仮想環境の再構築に失敗しました（uv の終了コード $LASTEXITCODE）。" }
         }
         Invoke-SetupCommand $uv (@("sync", "--python", "3.12", "--locked") + $options)
         if ($LASTEXITCODE -ne 0) { throw "Python 環境の準備に失敗しました（uv の終了コード $LASTEXITCODE）。" }
@@ -105,7 +119,22 @@ try {
         } elseif (Test-Path -LiteralPath ".venv\.dev_mode") {
             Remove-Item -LiteralPath ".venv\.dev_mode"
         }
+        if (-not $Dev -and $installMcp) {
+            Set-Content -LiteralPath ".venv\.mcp_mode" -Value "mcp" -Encoding Ascii
+        } elseif (Test-Path -LiteralPath ".venv\.mcp_mode") {
+            Remove-Item -LiteralPath ".venv\.mcp_mode"
+        }
         Set-Content -LiteralPath ".venv\.uv_lock.sha256" -Value $lockHash -Encoding Ascii
+    } catch {
+        # The old markers may have been cleared. Keep the requested extra for the next attempt.
+        if ($rebuildVenv -and (Test-Path -LiteralPath $venvDir -PathType Container)) {
+            if ($Dev) {
+                Set-Content -LiteralPath ".venv\.dev_mode" -Value "dev" -Encoding Ascii -ErrorAction SilentlyContinue
+            } elseif ($installMcp) {
+                Set-Content -LiteralPath ".venv\.mcp_mode" -Value "mcp" -Encoding Ascii -ErrorAction SilentlyContinue
+            }
+        }
+        throw
     } finally {
         $env:UV_PROJECT_ENVIRONMENT = $previousVenv
         Pop-Location

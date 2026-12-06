@@ -90,17 +90,26 @@ try {
     }
 
 
-    $firstRun = -not (Test-Path -LiteralPath $VenvPython -PathType Leaf)
+    $venvHealth = Test-VenvPythonHealth $VenvPython
+    $firstRun = -not $venvHealth.Exists
+    $venvBroken = $venvHealth.Exists -and -not $venvHealth.Ok
     $distMissing = -not (Test-Path -LiteralPath (Join-Path $RepoRoot "frontend\dist\index.html") -PathType Leaf)
     $currentHash = (Get-FileHash -LiteralPath (Join-Path $BackendDir "uv.lock") -Algorithm SHA256).Hash
     $hashPath = Join-Path $BackendDir ".venv\.uv_lock.sha256"
     $savedHash = if (Test-Path -LiteralPath $hashPath -PathType Leaf) {
         [IO.File]::ReadAllText($hashPath).Trim()
     }
-    if ($firstRun -or $distMissing -or $savedHash -ne $currentHash) {
-        if ($NoAutoSetup) { throw "セットアップが必要です。setup.bat を実行してください。" }
+    if ($firstRun -or $venvBroken -or $distMissing -or $savedHash -ne $currentHash) {
+        if ($NoAutoSetup) {
+            if ($venvBroken) {
+                throw "Python 仮想環境が起動できません。setup.bat で再構築するか、diagnose.bat で状態を確認してください。"
+            }
+            throw "セットアップが必要です。setup.bat を実行してください。"
+        }
         if ($firstRun) {
             Write-Host "初回セットアップを自動実行します。"
+        } elseif ($venvBroken) {
+            Write-Host "Python 仮想環境が起動できないため再構築します。"
         } else {
             Write-Host "更新されたファイルに合わせてセットアップを実行します。"
         }
@@ -111,6 +120,7 @@ try {
         }
         $setupOptions = @{
             Dev = $devMode
+            Mcp = (-not $devMode -and (Test-BackendMcpInstalled $BackendDir))
             BackendOnly = (-not $firstRun -and -not $distMissing)
             SkipFfmpeg = (-not $firstRun -and -not $distMissing)
             NonInteractive = [bool]$Background

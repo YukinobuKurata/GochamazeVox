@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   AudioLines,
@@ -19,12 +19,14 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api, audioAssetUrl, audioStreamUrl } from '../api/client';
+import { useLatestSearch } from '../hooks/useLatestSearch';
 import { useI18n } from '../i18n';
 import type {
   AudioAsset,
   AudioAssetVerifyResponse,
   Character,
   LibraryAudioItem,
+  LibraryAudioSearchResponse,
   Project,
 } from '../types/api';
 import { formatDurationMs, getReviewStatusMeta } from '../utils/format';
@@ -94,7 +96,6 @@ export function LibraryView({
   const [libAdoptedOnly, setLibAdoptedOnly] = useState(true);
   const [libMinSec, setLibMinSec] = useState('');
   const [libMaxSec, setLibMaxSec] = useState('');
-  const [libLoading, setLibLoading] = useState(false);
   const [libTotal, setLibTotal] = useState(0);
   const [libCategories, setLibCategories] = useState<string[]>([]);
   const [libItems, setLibItems] = useState<LibraryAudioItem[]>([]);
@@ -106,49 +107,37 @@ export function LibraryView({
   const [promoteNotes, setPromoteNotes] = useState('');
   const [promoting, setPromoting] = useState(false);
 
-  const loadLibrary = useCallback(async () => {
-    setLibLoading(true);
-    try {
-      const minMs = libMinSec.trim() ? Math.max(0, Math.round(Number(libMinSec) * 1000)) : null;
-      const maxMs = libMaxSec.trim() ? Math.max(0, Math.round(Number(libMaxSec) * 1000)) : null;
-      const res = await api.searchLibraryAudio({
-        q: libQuery.trim() || undefined,
+  const libInput = useMemo(
+    () => ({ query: libQuery, minSec: libMinSec, maxSec: libMaxSec }),
+    [libQuery, libMinSec, libMaxSec],
+  );
+  const searchLibrary = useCallback(
+    ({ query, minSec, maxSec }: typeof libInput, signal: AbortSignal) => {
+      const minMs = minSec.trim() ? Math.max(0, Math.round(Number(minSec) * 1000)) : null;
+      const maxMs = maxSec.trim() ? Math.max(0, Math.round(Number(maxSec) * 1000)) : null;
+      return api.searchLibraryAudio({
+        q: query.trim() || undefined,
         character_id: libCharId || null,
         project_id: libProjectId || null,
         category: libCategory || null,
         audio_kind: libAudioKind,
         review_status: libReviewStatus || null,
         adopted_only: libAdoptedOnly,
-        min_duration_ms: Number.isFinite(minMs as number) ? minMs : null,
-        max_duration_ms: Number.isFinite(maxMs as number) ? maxMs : null,
+        min_duration_ms: Number.isFinite(minMs) ? minMs : null,
+        max_duration_ms: Number.isFinite(maxMs) ? maxMs : null,
         limit: 200,
-      });
-      setLibTotal(res.total);
-      setLibCategories(res.categories);
-      setLibItems(res.items);
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : String(err), true);
-    } finally {
-      setLibLoading(false);
-    }
-  }, [
-    libQuery,
-    libCharId,
-    libProjectId,
-    libCategory,
-    libAudioKind,
-    libReviewStatus,
-    libAdoptedOnly,
-    libMinSec,
-    libMaxSec,
-    onNotify,
-  ]);
-
-  useEffect(() => {
-    if (subTab === 'generated') {
-      void loadLibrary();
-    }
-  }, [subTab, loadLibrary]);
+      }, { signal });
+    },
+    [libCharId, libProjectId, libCategory, libAudioKind, libReviewStatus, libAdoptedOnly],
+  );
+  const applyLibrary = useCallback((result: LibraryAudioSearchResponse) => {
+    setLibTotal(result.total);
+    setLibCategories(result.categories);
+    setLibItems(result.items);
+  }, []);
+  const { loading: libLoading, reload: loadLibrary } = useLatestSearch(
+    subTab === 'generated', libInput, searchLibrary, applyLibrary, onNotify,
+  );
 
   const openPromoteModal = (item: LibraryAudioItem) => {
     setPromoteTarget(item);
@@ -194,7 +183,6 @@ export function LibraryView({
   const [assetCharId, setAssetCharId] = useState('');
   const [assetTypeFilter, setAssetTypeFilter] = useState('');
   const [assetMissingOnly, setAssetMissingOnly] = useState(false);
-  const [assetsLoading, setAssetsLoading] = useState(false);
   const [assets, setAssets] = useState<AudioAsset[]>([]);
   const [verifyResult, setVerifyResult] = useState<AudioAssetVerifyResponse | null>(null);
   const [verifying, setVerifying] = useState(false);
@@ -232,28 +220,18 @@ export function LibraryView({
   const [editNotes, setEditNotes] = useState('');
   const [savingAsset, setSavingAsset] = useState(false);
 
-  const loadAssets = useCallback(async () => {
-    setAssetsLoading(true);
-    try {
-      const list = await api.listAudioAssets({
-        q: assetQuery.trim() || undefined,
-        character_id: assetCharId || null,
-        asset_type: assetTypeFilter || null,
-        missing_only: assetMissingOnly,
-      });
-      setAssets(list);
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : String(err), true);
-    } finally {
-      setAssetsLoading(false);
-    }
-  }, [assetQuery, assetCharId, assetTypeFilter, assetMissingOnly, onNotify]);
-
-  useEffect(() => {
-    if (subTab === 'assets') {
-      void loadAssets();
-    }
-  }, [subTab, loadAssets]);
+  const searchAssets = useCallback(
+    (query: string, signal: AbortSignal) => api.listAudioAssets({
+      q: query.trim() || undefined,
+      character_id: assetCharId || null,
+      asset_type: assetTypeFilter || null,
+      missing_only: assetMissingOnly,
+    }, { signal }),
+    [assetCharId, assetTypeFilter, assetMissingOnly],
+  );
+  const { loading: assetsLoading, reload: loadAssets } = useLatestSearch(
+    subTab === 'assets', assetQuery, searchAssets, setAssets, onNotify,
+  );
 
   const handlePickSingleFile = async () => {
     try {

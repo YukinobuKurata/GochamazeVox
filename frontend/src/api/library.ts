@@ -29,41 +29,46 @@ export const libraryApi = {
     max_speed?: number | null;
     limit?: number;
     offset?: number;
-  }) =>
-    requestJson<LibraryAudioSearchResponse>(
-      `/api/v1/library/audio${buildQuery({
-        q: params?.q,
-        character_id: params?.character_id,
-        preset_id: params?.preset_id,
-        project_id: params?.project_id,
-        exclude_project_id: params?.exclude_project_id,
-        category: params?.category,
-        tag: params?.tag,
-        emotion: params?.emotion,
-        review_status: params?.review_status,
-        adopted_only: params?.adopted_only,
-        audio_kind: params?.audio_kind,
-        min_duration_ms: params?.min_duration_ms,
-        max_duration_ms: params?.max_duration_ms,
-        min_speed: params?.min_speed,
-        max_speed: params?.max_speed,
-        limit: params?.limit,
-        offset: params?.offset,
-      })}`,
-    ),
+  }, options?: { signal?: AbortSignal }) => {
+    const url = `/api/v1/library/audio${buildQuery({
+      q: params?.q,
+      character_id: params?.character_id,
+      preset_id: params?.preset_id,
+      project_id: params?.project_id,
+      exclude_project_id: params?.exclude_project_id,
+      category: params?.category,
+      tag: params?.tag,
+      emotion: params?.emotion,
+      review_status: params?.review_status,
+      adopted_only: params?.adopted_only,
+      audio_kind: params?.audio_kind,
+      min_duration_ms: params?.min_duration_ms,
+      max_duration_ms: params?.max_duration_ms,
+      min_speed: params?.min_speed,
+      max_speed: params?.max_speed,
+      limit: params?.limit,
+      offset: params?.offset,
+    })}`;
+    return options?.signal
+      ? requestJson<LibraryAudioSearchResponse>(url, { signal: options.signal })
+      : requestJson<LibraryAudioSearchResponse>(url);
+  },
   findReuseCandidates: (
     dcId: string,
     opts?: { q?: string; same_character_only?: boolean; adopted_only?: boolean; limit?: number },
-  ) =>
-    requestJson<ReuseCandidatesResponse>(
-      `/api/v1/library/audio/candidates${buildQuery({
-        dialogue_character_id: dcId,
-        q: opts?.q,
-        same_character_only: opts?.same_character_only,
-        adopted_only: opts?.adopted_only,
-        limit: opts?.limit,
-      })}`,
-    ),
+    options?: { signal?: AbortSignal },
+  ) => {
+    const url = `/api/v1/library/audio/candidates${buildQuery({
+      dialogue_character_id: dcId,
+      q: opts?.q,
+      same_character_only: opts?.same_character_only,
+      adopted_only: opts?.adopted_only,
+      limit: opts?.limit,
+    })}`;
+    return options?.signal
+      ? requestJson<ReuseCandidatesResponse>(url, { signal: options.signal })
+      : requestJson<ReuseCandidatesResponse>(url);
+  },
   listReuseLinks: (dcId: string) =>
     requestJson<AudioReuseLink[]>(`/api/v1/dialogue-characters/${dcId}/reuse-links`),
   applyAudioReuse: (
@@ -84,16 +89,18 @@ export const libraryApi = {
     asset_type?: string | null;
     category?: string | null;
     missing_only?: boolean;
-  }) =>
-    requestJson<AudioAsset[]>(
-      `/api/v1/audio-assets${buildQuery({
-        q: params?.q,
-        character_id: params?.character_id,
-        asset_type: params?.asset_type,
-        category: params?.category,
-        missing_only: params?.missing_only ? true : undefined,
-      })}`,
-    ),
+  }, options?: { signal?: AbortSignal }) => {
+    const url = `/api/v1/audio-assets${buildQuery({
+      q: params?.q,
+      character_id: params?.character_id,
+      asset_type: params?.asset_type,
+      category: params?.category,
+      missing_only: params?.missing_only ? true : undefined,
+    })}`;
+    return options?.signal
+      ? requestJson<AudioAsset[]>(url, { signal: options.signal })
+      : requestJson<AudioAsset[]>(url);
+  },
   registerAudioAsset: (body: {
     file_path: string;
     character_id?: string | null;

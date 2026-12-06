@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Link2, Pause, Play, Search, Star } from 'lucide-react';
 import { api, audioAssetUrl, audioStreamUrl } from '../../api/client';
+import { useLatestSearch } from '../../hooks/useLatestSearch';
 import { useI18n } from '../../i18n';
 import type { AudioAsset, Dialogue, DialogueAssignment, ReuseCandidateItem } from '../../types/api';
 import { formatDurationMs } from '../../utils/format';
@@ -30,7 +31,6 @@ export function AudioReuseModal({
   const [sameCharOnly, setSameCharOnly] = useState(true);
   const [adoptedOnly, setAdoptedOnly] = useState(true);
   const [notes, setNotes] = useState('');
-  const [loading, setLoading] = useState(false);
   const [applyingId, setApplyingId] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<ReuseCandidateItem[]>([]);
   const [assets, setAssets] = useState<AudioAsset[]>([]);
@@ -39,13 +39,13 @@ export function AudioReuseModal({
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [playingUrl, setPlayingUrl] = useState('');
 
-  const stopAudio = () => {
+  const stopAudio = useCallback(() => {
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
     }
     setPlayingKey(null);
-  };
+  }, []);
 
   const togglePlay = (key: string, url: string) => {
     const el = audioRef.current;
@@ -65,40 +65,38 @@ export function AudioReuseModal({
     }, 15);
   };
 
-  const loadCandidates = useCallback(async () => {
-    if (!open || !assignment) return;
-    setLoading(true);
-    try {
-      if (sourceTab === 'generated') {
-        const res = await api.findReuseCandidates(assignment.id, {
-          q: query.trim() || undefined,
-          same_character_only: sameCharOnly,
-          adopted_only: adoptedOnly,
-          limit: 60,
-        });
-        setCandidates(res.candidates);
-      } else {
-        const list = await api.listAudioAssets({
-          q: query.trim() || undefined,
-          character_id: sameCharOnly ? assignment.character_id : null,
-        });
-        setAssets(list.filter((a) => a.file_exists));
-      }
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : String(err), true);
-    } finally {
-      setLoading(false);
+  const assignmentId = assignment?.id;
+  const characterId = assignment?.character_id;
+  const searchSources = useCallback(async (search: string, signal: AbortSignal) => {
+    if (assignmentId === undefined) return { candidates: [] as ReuseCandidateItem[] };
+    const q = search.trim() || undefined;
+    if (sourceTab === 'generated') {
+      const result = await api.findReuseCandidates(assignmentId, {
+        q,
+        same_character_only: sameCharOnly,
+        adopted_only: adoptedOnly,
+        limit: 60,
+      }, { signal });
+      return { candidates: result.candidates } as const;
     }
-  }, [open, assignment, sourceTab, query, sameCharOnly, adoptedOnly, onNotify]);
+    const list = await api.listAudioAssets({
+      q,
+      character_id: sameCharOnly ? characterId : null,
+    }, { signal });
+    return { assets: list.filter((asset) => asset.file_exists) } as const;
+  }, [assignmentId, characterId, sourceTab, sameCharOnly, adoptedOnly]);
+  const applySources = useCallback((result: Awaited<ReturnType<typeof searchSources>>) => {
+    if (result.candidates) setCandidates(result.candidates);
+    else setAssets(result.assets);
+  }, []);
+  const { loading } = useLatestSearch(
+    open && assignmentId !== undefined, query, searchSources, applySources, onNotify,
+  );
 
   useEffect(() => {
-    if (open) {
-      setNotes('');
-      void loadCandidates();
-    } else {
-      stopAudio();
-    }
-  }, [open, loadCandidates]);
+    if (open) setNotes('');
+    else stopAudio();
+  }, [open, assignmentId, stopAudio]);
 
   const handleConfirmReuse = async (sourceType: 'take' | 'variant' | 'asset', sourceId: string) => {
     if (!assignment) return;

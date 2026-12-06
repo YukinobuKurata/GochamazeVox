@@ -28,6 +28,7 @@ https://github.com/user-attachments/assets/53c157fb-74f6-4931-8608-18f6dc935795
 
 - [どんな悩みを解決するツールですか？](#どんな悩みを解決するツールですか)
 - [スクリーンショット](#スクリーンショット)
+- [使い方の例](#使い方の例)
 - [サンプル音声](#サンプル音声)
 - [主な特徴](#主な特徴)
 - [動作要件](#動作要件)
@@ -78,6 +79,16 @@ Irodori-TTS を使って動画のナレーションやキャラクター掛け�
 </table>
 
 </details>
+
+---
+
+## 使い方の例
+
+キャラクターごとに声を作って、物語をしゃべらせる使い道の例です。
+
+[![キャラクター音声で物語を作る使用例のサムネイル](https://i.ytimg.com/vi/0PuhykBU84U/hqdefault.jpg)](https://www.youtube.com/watch?v=0PuhykBU84U)
+
+<p align="center">使い方の例（声はすべて GochamazeVox で生成）｜<a href="https://www.youtube.com/watch?v=0PuhykBU84U">YouTube</a></p>
 
 ---
 

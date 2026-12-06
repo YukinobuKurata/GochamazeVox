@@ -65,7 +65,7 @@ Stop the app, run `git pull`, then run `.\scripts\setup.ps1 -Dev` to sync develo
 
 ## 4. Verified Environment
 
-The current release is **v0.8.2** with [DB schema v6](DATA_SCHEMA.md). The table records the earlier v0.6.0 verification environment.
+The current release is **v0.8.3** with [DB schema v6](DATA_SCHEMA.md). The table records the earlier v0.6.0 verification environment.
 
 | Component | Verified Version / Notes |
 |---|---|

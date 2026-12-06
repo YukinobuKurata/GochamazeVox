@@ -2,7 +2,7 @@
 
 # Local REST API & SSE Specification
 
-This document specifies the local REST API and Server-Sent Events (SSE) interface for automating **GochamazeVox** (`v0.8.2`) from external video production pipelines, CLI scripts, or AI agents (Antigravity CLI, Claude Code, Codex, or MCP clients).
+This document specifies the local REST API and Server-Sent Events (SSE) interface for automating **GochamazeVox** (`v0.8.3`) from external video production pipelines, CLI scripts, or AI agents (Antigravity CLI, Claude Code, Codex, or MCP clients).
 
 ---
 
@@ -290,7 +290,7 @@ Common `generation_jobs.error_code` values: `INTERRUPTED`, `DISK_FULL`, `LORA_MO
 GochamazeVox includes a thin AI-agent interface layer (`backend/app/agent/`) built directly on top of this local REST API, exposing 13 core operations while excluding blocking Windows GUI dialog endpoints:
 
 - **CLI** (`gochamazevox-cli` / `python -m app.agent.cli`): After argument parsing, commands emit UTF-8 JSON (`{"ok": true, "data": ...}` or `{"ok": false, "error": ...}`). Exit codes are `0` for success, `1` for a command/API error, and `2` when the server is unreachable and the error object has `error.code == "SERVER_NOT_RUNNING"`. Argument parsing errors also exit with `2` and print usage to stderr. `--help` prints help text. Check for a JSON response and its error code before interpreting exit `2` as a connection failure.
-- **stdio MCP Server** (`gochamazevox-mcp` / `python -m app.agent.mcp_server`): install optional MCP support via `cd backend && uv sync --extra mcp`.
+- **stdio MCP Server** (`gochamazevox-mcp` / `python -m app.agent.mcp_server`): install optional MCP support via `cd backend && uv sync --extra mcp` (or `.\scripts\setup.ps1 -Mcp` on Windows). From the backend directory, launch with `uv run --locked --extra mcp gochamazevox-mcp`. Windows updates preserve the installed MCP support.
 - **Agent Skill**: see [`skills/gochamazevox/SKILL.md`](../skills/gochamazevox/SKILL.md) for setup snippets and workflows.
 
 Exposed 13 tools/commands: `health`, `diagnostics`, `list_characters`, `quick_synthesize`, `list_projects`, `create_project`, `add_dialogues`, `generate_and_wait`, `list_takes`, `adopt_take`, `export_audio`, `preview_dictionary`, `add_dictionary_entry`.

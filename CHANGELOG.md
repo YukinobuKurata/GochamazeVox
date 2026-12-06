@@ -4,6 +4,13 @@
 
 All notable public releases of **GochamazeVox** will be documented in this file.
 
+## [0.8.3] - 2026-12-06
+
+- Windows updates preserve optional MCP and development dependencies. Startup detects and recreates a broken Python environment, and diagnostics report its status.
+- Audio library searches run faster. The generated audio and external audio views wait briefly for typing to settle and keep older responses from overwriting current results.
+- The audio reuse dialog keeps notes when you change the search term or filters.
+- Added a video example of storytelling with character voices to the Japanese README.
+
 ## [0.8.2] - 2026-12-06
 
 - Clarified Windows ZIP startup, diagnostics, and which features require FFmpeg.

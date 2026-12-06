@@ -1,10 +1,15 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from '../api/client';
+import { clickEl, renderDom, setInputValue, setupDomTestEnv } from '../test/domHelpers';
+import type { Dialogue, DialogueAssignment } from '../types/api';
+import { AudioReuseModal } from './ui/AudioReuseModal';
 import { LibraryView } from './LibraryView';
 
 vi.mock('../api/client', () => ({
   api: {
+    findReuseCandidates: vi.fn(),
     searchLibraryAudio: vi.fn().mockResolvedValue({
       total: 1,
       categories: ['相づち'],
@@ -151,5 +156,122 @@ describe('LibraryView (Phase 4B)', () => {
     await act(async () => {
       root.unmount();
     });
+  });
+});
+
+describe('Audio search requests', () => {
+  const notify = vi.fn();
+  const search = vi.mocked(api.searchLibraryAudio);
+  const list = vi.mocked(api.listAudioAssets);
+  const candidates = vi.mocked(api.findReuseCandidates);
+
+  beforeEach(() => {
+    setupDomTestEnv();
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each(['generated', 'assets'] as const)('debounces typing and ignores stale %s results', async (tab) => {
+    const library = await search.getMockImplementation()!();
+    const assets = await list.getMockImplementation()!();
+    let finishOld = () => {};
+    if (tab === 'generated') {
+      search.mockImplementationOnce(() => new Promise((resolve) => {
+        finishOld = () => resolve(library);
+      })).mockResolvedValueOnce({
+        ...library,
+        items: [{ ...library.items[0], text: '最新の生成音声', resolved_tts_text: '最新の生成音声' }],
+      });
+    } else {
+      list.mockImplementationOnce(() => new Promise((resolve) => {
+        finishOld = () => resolve(assets);
+      })).mockResolvedValueOnce([{ ...assets[0], filename: 'latest-asset.wav', file_path: 'C:/fake/latest-asset.wav' }]);
+    }
+    const view = await renderDom(
+      <LibraryView projects={[]} characters={[]} onRefreshCharacters={vi.fn()} onNotify={notify} />,
+    );
+    try {
+      if (tab === 'assets') {
+        const tabButton = Array.from(view.container.querySelectorAll('button')).find(
+          (button) => button.textContent?.includes('外部音声・参照音声台帳'),
+        );
+        await clickEl(tabButton ?? null);
+      }
+      const request = tab === 'generated' ? search : list;
+      expect(request).toHaveBeenCalledTimes(1);
+      const oldSignal = request.mock.calls[0][1]?.signal;
+      const input = view.container.querySelector<HTMLInputElement>('input[type="search"]');
+      await setInputValue(input, 'n');
+      expect(oldSignal?.aborted).toBe(true);
+      await act(async () => vi.advanceTimersByTimeAsync(100));
+      await setInputValue(input, 'new');
+      await act(async () => vi.advanceTimersByTimeAsync(249));
+      expect(request).toHaveBeenCalledTimes(1);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(request).toHaveBeenLastCalledWith(
+        expect.objectContaining({ q: 'new' }), expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+
+      await act(async () => finishOld());
+      expect(view.container.textContent).toContain(tab === 'generated' ? '最新の生成音声' : 'latest-asset.wav');
+      expect(view.container.textContent).not.toContain(tab === 'generated' ? 'なるほどね！' : 'speaker_a_ref_01.wav');
+      expect(notify).not.toHaveBeenCalled();
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it('keeps reuse notes through searches and filters and ignores stale candidates', async () => {
+    const library = await search.getMockImplementation()!();
+    const result = (text: string) => ({
+      dialogue_character_id: 'dc-1',
+      target_text: '対象の台詞',
+      character_id: 'c-1',
+      candidates: [{ ...library.items[0], text, match_reason: '一致', match_score: 100 }],
+    });
+    let finishOld = () => {};
+    candidates.mockImplementationOnce(() => new Promise((resolve) => {
+      finishOld = () => resolve(result('古い候補'));
+    })).mockResolvedValueOnce(result('新しい候補')).mockResolvedValueOnce(result('絞り込み後'));
+    const props = {
+      dialogue: { text: '対象の台詞' } as Dialogue,
+      assignment: { id: 'dc-1', character_id: 'c-1', character_name: 'キャラクターA' } as DialogueAssignment,
+      onClose: vi.fn(),
+      onReused: vi.fn(),
+      onNotify: notify,
+    };
+    const view = await renderDom(<AudioReuseModal {...props} open />);
+    try {
+      expect(candidates).toHaveBeenCalledTimes(1);
+      const notes = view.container.querySelector<HTMLInputElement>('input[type="text"]');
+      const searchInput = view.container.querySelector<HTMLInputElement>('input[type="search"]');
+      await setInputValue(notes, '残したいメモ');
+      await setInputValue(searchInput, '新しい検索語');
+      expect(candidates.mock.calls[0][2]?.signal?.aborted).toBe(true);
+      await act(async () => vi.advanceTimersByTimeAsync(249));
+      expect(candidates).toHaveBeenCalledTimes(1);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(candidates).toHaveBeenCalledTimes(2);
+      expect(view.container.textContent).toContain('新しい候補');
+
+      await act(async () => finishOld());
+      expect(view.container.textContent).not.toContain('古い候補');
+      await clickEl(view.container.querySelector('input[type="checkbox"]'));
+      expect(candidates).toHaveBeenCalledTimes(3);
+      expect(view.container.textContent).toContain('絞り込み後');
+      expect(notes?.value).toBe('残したいメモ');
+      expect(notify).not.toHaveBeenCalled();
+
+      candidates.mockResolvedValueOnce(result('別の対象'));
+      await view.rerender(<AudioReuseModal {...props} assignment={{ ...props.assignment, id: 'dc-2' }} open />);
+      expect(notes?.value).toBe('');
+    } finally {
+      await view.unmount();
+    }
   });
 });
