@@ -148,7 +148,7 @@ export function AppTopbar({
             <Plus size={13} />
           </button>
 
-          <div className="popover-anchor" ref={projMenuRef}>
+          <div className="popover-anchor topbar-project-actions" ref={projMenuRef}>
             <button
               type="button"
               className="small icon-btn"
@@ -160,10 +160,10 @@ export function AppTopbar({
               <MoreHorizontal size={13} />
             </button>
             {projMenuOpen && (
-              <div className="popover-menu" style={{ left: 0, right: 'auto', minWidth: 210 }}>
+              <div className="studio-menu-dropdown topbar-project-menu">
                 <button
                   type="button"
-                  className="popover-item"
+                  className="studio-menu-item"
                   disabled={!selectedProject}
                   onClick={() => runMenuAction(onOpenEditProject)}
                 >
@@ -171,7 +171,7 @@ export function AppTopbar({
                 </button>
                 <button
                   type="button"
-                  className="popover-item"
+                  className="studio-menu-item"
                   disabled={!selectedProject}
                   onClick={() => runMenuAction(onOpenDuplicateProject)}
                 >
@@ -179,7 +179,7 @@ export function AppTopbar({
                 </button>
                 <button
                   type="button"
-                  className="popover-item"
+                  className="studio-menu-item"
                   disabled={!selectedProject}
                   onClick={() => runMenuAction(onOpenOutputFolder)}
                 >
@@ -187,7 +187,7 @@ export function AppTopbar({
                 </button>
                 <button
                   type="button"
-                  className="popover-item"
+                  className="studio-menu-item"
                   disabled={!selectedProject}
                   onClick={() => runMenuAction(onOpenBackupProject)}
                 >
@@ -195,7 +195,7 @@ export function AppTopbar({
                 </button>
                 <button
                   type="button"
-                  className="popover-item"
+                  className="studio-menu-item"
                   disabled={!selectedProject}
                   onClick={() => runMenuAction(onExportProject)}
                 >
@@ -203,15 +203,15 @@ export function AppTopbar({
                 </button>
                 <button
                   type="button"
-                  className="popover-item"
+                  className="studio-menu-item"
                   onClick={() => runMenuAction(onOpenImportProject)}
                 >
                   <Upload size={12} /> {t('topbar.importProjectAria')}
                 </button>
-                <div className="popover-sep" />
+                <div className="topbar-project-menu-divider" aria-hidden="true" />
                 <button
                   type="button"
-                  className="popover-item danger"
+                  className="studio-menu-item danger"
                   disabled={!selectedProject}
                   onClick={() => runMenuAction(onOpenDeleteProject)}
                 >

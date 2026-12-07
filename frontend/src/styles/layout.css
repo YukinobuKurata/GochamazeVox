@@ -79,6 +79,19 @@
   flex-shrink: 0;
 }
 
+.topbar-project-menu {
+  width: max-content;
+  min-width: min(210px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+}
+
+.topbar-project-menu-divider {
+  border-top: 1px solid var(--border);
+  margin: 2px 0;
+}
+
 .nav-tabs {
   display: flex;
   align-items: center;
@@ -529,6 +542,15 @@
     order: 3;
     width: 100%;
     overflow-x: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .topbar-left {
+    position: relative;
+  }
+  .topbar-project-actions {
+    position: static;
   }
 }
 
