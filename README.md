@@ -37,6 +37,12 @@ https://github.com/user-attachments/assets/b69cd70d-95f3-4a69-82af-780f10f8cc27
 
 <p align="center">Usage example (all voices were generated with GochamazeVox) | <a href="https://www.youtube.com/watch?v=PnP5_04TuH8">YouTube</a></p>
 
+The characters explain the *kagami-ita*, the back panel of a Noh stage with a painting of an old pine tree.
+
+https://github.com/user-attachments/assets/36951986-8397-4987-8f43-dfca91b683da
+
+<p align="center">Usage example (character voices generated with GochamazeVox) | <a href="https://www.youtube.com/watch?v=cePBa1-XAPc">YouTube</a></p>
+
 ---
 
 ## Table of Contents

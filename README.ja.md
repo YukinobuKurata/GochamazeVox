@@ -38,6 +38,12 @@ https://github.com/user-attachments/assets/b69cd70d-95f3-4a69-82af-780f10f8cc27
 
 <p align="center">使い方の例（声はすべて GochamazeVox で生成）｜<a href="https://www.youtube.com/watch?v=PnP5_04TuH8">YouTube</a></p>
 
+穿山うき、餅草かさね、苔椿あかりが、能舞台の背景に老松が描かれた「鏡板」について話す動画です。
+
+https://github.com/user-attachments/assets/36951986-8397-4987-8f43-dfca91b683da
+
+<p align="center">使い方の例（キャラクターの声は GochamazeVox で生成）｜<a href="https://www.youtube.com/watch?v=cePBa1-XAPc">YouTube</a></p>
+
 ---
 
 ## 目次
