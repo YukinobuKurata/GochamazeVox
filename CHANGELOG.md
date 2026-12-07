@@ -4,6 +4,11 @@
 
 All notable public releases of **GochamazeVox** will be documented in this file.
 
+## [0.8.4] - 2026-12-07
+
+- The project actions menu now opens below its button and stays within the window at narrow widths.
+- Added videos demonstrating the use of character voices to both READMEs.
+
 ## [0.8.3] - 2026-12-06
 
 - Windows updates preserve optional MCP and development dependencies. Startup detects and recreates a broken Python environment, and diagnostics report its status.
