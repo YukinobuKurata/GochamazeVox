@@ -265,6 +265,7 @@ Examples generated using custom character presets (built from Irodori-TTS VoiceD
 
 - Windows 11 and an internet connection for first setup
 - Voice generation requires a CUDA-capable NVIDIA GPU and a working Irodori-TTS installation with its own `.venv` and models.
+- **GochamazeVox 0.8.x supports the Irodori-TTS v4 line only** (v4 / v4.1 / v4-Large). Since 2026-12-08 the `main` branch of the official Irodori-TTS repository is v5-only (Python 3.12 or later, a different inference API) and cannot load v4.1 models. **Do not run `git pull` or `uv sync` on the Irodori-TTS folder you connect to GochamazeVox.** To set up a new v4 environment, use the official `v4` tag. See [Troubleshooting](docs/TROUBLESHOOTING.md#irodori-tts-was-updated-to-v5-and-generation-stopped-working).
 - FFmpeg is optional for speed, volume, and other audio adjustments. Setup tries to install it with WinGet.
 
 ---

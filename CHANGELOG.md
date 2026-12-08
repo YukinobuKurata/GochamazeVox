@@ -4,6 +4,11 @@
 
 All notable public releases of **GochamazeVox** will be documented in this file.
 
+## [0.8.5] - 2026-12-09
+
+- Since 2026-12-08 the `main` branch of the official Irodori-TTS repository is v5-only and cannot load v4.1 models. The README, Getting Started guide and Troubleshooting guide now state that GochamazeVox 0.8.x supports the Irodori-TTS v4 line only.
+- Added guidance not to update the connected Irodori-TTS folder, to use the official `v4` tag for new setups, and to rebuild a v4 environment in a separate folder if generation stopped after an update.
+
 ## [0.8.4] - 2026-12-07
 
 - The project actions menu now opens below its button and stays within the window at narrow widths.

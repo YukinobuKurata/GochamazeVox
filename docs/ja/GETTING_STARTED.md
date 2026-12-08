@@ -41,6 +41,8 @@ Git でソースをクローンし、Node.js 22 以上と Corepack を用意し�
    - 空欄になっている場合は、すでにお持ちの `Irodori-TTS` フォルダと、その中にある `.venv\Scripts\python.exe` を選んで **「保存」** を押してください。
 3. **「ワーカー＆GPU実測診断」** を押し、Irodori-TTS との接続と GPU を確認します。FFmpeg の状態は、話速や音量などの加工を使うときに確認してください。
 
+> **ご注意**：GochamazeVox 0.8.x が対応しているのは Irodori-TTS の **v4 系**（v4 / v4.1 / v4-Large）です。公式リポジトリの `main` ブランチは 2026-12-08 から v5 専用になったため、つないだフォルダを `git pull` や `uv sync` で更新しないでください。新しく用意するときは、公式リポジトリを clone して `v4` タグに切り替えます（`git checkout v4` のあと `uv sync --extra cu128`）。更新後に生成できなくなった場合は [トラブルシューティング](TROUBLESHOOTING.md#irodori-tts-を-v5-に更新したら生成できなくなった) を参照してください。
+
 ---
 
 ## ステップ 5：キャラクターを 1 人登録する

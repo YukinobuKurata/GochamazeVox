@@ -26,6 +26,15 @@ GochamazeVox のセットアップ・起動・音声生成・インポート・�
 
 ## 2. GPU・Irodori-TTS・生成エラー
 
+### Irodori-TTS を v5 に更新したら生成できなくなった
+- **原因**：GochamazeVox 0.8.x が対応しているのは Irodori-TTS の v4 系だけです。公式リポジトリの `main` ブランチは 2026-12-08 から v5 専用になり、Python 3.12 以上が必要で、推論 API も異なり、v4.1 のモデルを読み込めません。つないでいる Irodori-TTS のフォルダで `git pull` や `uv sync` を実行すると、ワーカーが起動できない、または生成できなくなります（例：「Failed to import Irodori-TTS」や、`compile_model` など想定外の引数のエラー）。
+- **対処**（更新したフォルダはそのままにして、別に v4 の環境を作ります）：
+  1. 新しいフォルダで `git clone https://github.com/Aratako/Irodori-TTS.git Irodori-TTS-v4` を実行し、`cd Irodori-TTS-v4`、`git checkout v4`、`uv sync --extra cu128` の順に実行します。
+  2. 「設定・診断」タブで **「Irodori-TTS フォルダ」** を新しいフォルダに、**「Python パス」** をその中の `.venv\Scripts\python.exe` に変更し、**「保存」** と **「ワーカー＆GPU実測診断」** を押します。
+  3. Hugging Face のキャッシュにあるモデルは再利用されるので、もう一度ダウンロードする必要はありません。
+- **予防**：GochamazeVox につないでいるフォルダでは、`git pull` や `uv sync` を実行しないでください。プリセットや Take は `../user-data/` にあるので、この問題の影響は受けません。
+- Irodori-TTS v5 への対応は、今後のリリースで検討しています。
+
 ### GPU メモリ不足（`CUDA_OOM`）が発生する
 - **原因**：`v4-Large`（FP32 約 14.6 GiB）使用時や、他アプリ（動画生成 AI・ゲーム・ブラウザなど）が VRAM を大量消費しています。
 - **対処**：

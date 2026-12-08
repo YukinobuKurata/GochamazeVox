@@ -26,6 +26,15 @@ Use `scripts\start_browser.bat` or `.\start.bat -Browser` to open a normal brows
 
 ## 2. GPU, Irodori-TTS & Generation Errors
 
+### Irodori-TTS was updated to v5 and generation stopped working
+- **Cause**: GochamazeVox 0.8.x supports the Irodori-TTS v4 line only. Since 2026-12-08 the `main` branch of the official Irodori-TTS repository is v5-only: it needs Python 3.12 or later, uses a different inference API, and cannot load v4.1 models. If you ran `git pull` or `uv sync` in the connected Irodori-TTS folder, the worker can no longer start or generate (for example "Failed to import Irodori-TTS" or an error about an unexpected argument such as `compile_model`).
+- **Fix** (leave the updated folder as it is and build a separate v4 environment):
+  1. In a new folder, run `git clone https://github.com/Aratako/Irodori-TTS.git Irodori-TTS-v4`, then `cd Irodori-TTS-v4`, `git checkout v4` and `uv sync --extra cu128`.
+  2. In the **Settings & Diagnostics** tab, set **Irodori-TTS Folder** to the new folder and **Python Path** to its `.venv\Scripts\python.exe`, then click **Save** and **Probe Worker & GPU**.
+  3. Models already in the Hugging Face cache are reused, so they are not downloaded again.
+- **Prevention**: Do not run `git pull` or `uv sync` on the folder connected to GochamazeVox. Your presets and Takes are not affected, because they live in `../user-data/`.
+- Support for Irodori-TTS v5 is under consideration for a future release.
+
 ### Out of GPU memory (`CUDA_OOM`)
 - **Cause**: Using `v4-Large` (FP32 ~14.6 GiB) or other GPU-heavy apps consuming VRAM.
 - **Fix**:

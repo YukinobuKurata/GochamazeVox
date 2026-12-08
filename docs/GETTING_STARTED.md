@@ -43,6 +43,8 @@ Clone the source with Git. Install Node.js 22+ with Corepack and install [uv](ht
    - If they are empty, select your existing `Irodori-TTS` folder and its `.venv\Scripts\python.exe` file, then click **Save**.
 3. Click **Probe Worker & GPU** to check the Irodori-TTS connection and GPU. The FFmpeg status matters when you use audio processing such as speed or volume adjustment.
 
+> **Note:** GochamazeVox 0.8.x works with the Irodori-TTS **v4 line** (v4 / v4.1 / v4-Large). The official repository's `main` branch became v5-only on 2026-12-08, so do not update the connected folder with `git pull` or `uv sync`. For a fresh install, clone the official repository and check out the `v4` tag (`git checkout v4`, then `uv sync --extra cu128`). If generation stopped after an update, see [Troubleshooting](TROUBLESHOOTING.md#irodori-tts-was-updated-to-v5-and-generation-stopped-working).
+
 ---
 
 ## Step 5: Register Your First Character

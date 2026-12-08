@@ -257,6 +257,7 @@ Irodori-TTS の VoiceDesign 由来で作成したオリジナルキャラクタ�
 
 - Windows 11 と、初回セットアップ用のインターネット接続
 - 音声生成には CUDA 対応の NVIDIA GPU と、動作する既存の Irodori-TTS 環境（`.venv` とモデル）が必要です。
+- **GochamazeVox 0.8.x が対応しているのは Irodori-TTS の v4 系（v4 / v4.1 / v4-Large）だけです。** 公式の Irodori-TTS は、2026-12-08 から `main` ブランチが v5 専用（Python 3.12 以上・推論 API が別物）になり、v4.1 のモデルは読み込めません。**GochamazeVox につないでいる Irodori-TTS のフォルダでは、`git pull` や `uv sync` を実行しないでください。** v4 の環境を新しく作るときは、公式の `v4` タグを使います。詳しくは [トラブルシューティング](docs/ja/TROUBLESHOOTING.md#irodori-tts-を-v5-に更新したら生成できなくなった) を参照してください。
 - FFmpeg は話速・音量などの加工用です。セットアップ時に WinGet で導入を試みます。
 
 ---
