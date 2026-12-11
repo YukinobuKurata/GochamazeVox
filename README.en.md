@@ -20,7 +20,7 @@ Note: this is an app for Windows 11. It uses the voice generation AI model [**Ir
 ## What it does
 
 <p align="center">
-  <img src="docs/images/work-en.png" alt="The Projects screen: the line list on the left (speakers Uki Ugayama, Kasane Mochigusa and Akari Koketsubaki), line details and takes on the right" width="100%" />
+  <img src="docs/images/readme-project-en.png" alt="The Projects screen shows the line list on the left (with speakers Uki Ugayama, Kasane Mochigusa and Akari Koketsubaki), line details at the top right, and star-rated takes at the bottom right" width="100%" />
 </p>
 
 | Step | Details |
@@ -32,6 +32,57 @@ Note: this is an app for Windows 11. It uses the voice generation AI model [**Ir
 | Export | Put the adopted audio into one folder with export file names, plus one combined audio file (WAV), subtitles (SRT), and a manifest (CSV and JSON) |
 | Protect | Daily automatic backups, full backup and restore, and project ZIPs |
 | Use from AI | Ask AI apps such as Claude Code to generate, rate, adopt, and export through MCP |
+
+---
+
+## Screens
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-paste-en.png" alt="The Paste script window shows three pasted lines ready to add" width="100%" /><br />
+      <strong>Paste script</strong><br />
+      Paste text in the format “Speaker name: Line” to add lines.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-source-update-en.png" alt="The Import from source script confirmation window lists new lines, changed lines, and conflicts" width="100%" /><br />
+      <strong>Import from source script</strong><br />
+      Review changes to a Google Sheets, Excel, or CSV script in a list before importing them.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-speakers-en.png" alt="The Speakers screen shows a group of three speakers, with one selected" width="100%" /><br />
+      <strong>Set up voices for each speaker</strong><br />
+      Set each speaker's voice using reference audio groups, voice descriptions, LoRA, and more.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-dictionary-en.png" alt="The Dictionary screen shows two entries added to the project dictionary and the line whose pronunciation changes with 小径 → こみち (ID 6)" width="100%" /><br />
+      <strong>Fix pronunciation</strong><br />
+      When you fix a word's pronunciation in the dictionary, you can see which lines are affected.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-generating-en.png" alt="During batch generation, the Projects screen lists completed and waiting lines, with progress in the bottom bar" width="100%" /><br />
+      <strong>Generate in batches</strong><br />
+      Generate several lines in one batch and make multiple takes per line. You can also see progress and the time remaining.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-colab-en.png" alt="The open menu next to Generate shows this PC and Google Colab as options for where to generate" width="100%" /><br />
+      <strong>Generate with Google Colab</strong><br />
+      Switch between this PC's GPU and Google Colab for generation.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-export-en.png" alt="The Export window shows Adopted audio selected before export" width="100%" /><br />
+      <strong>Export</strong><br />
+      Export adopted takes with export file names. You can also create subtitles (SRT) and a combined audio file (WAV).
+    </td>
+    <td width="50%"></td>
+  </tr>
+</table>
 
 ---
 
@@ -111,7 +162,7 @@ These videos are from 0.8 (Irodori-TTS v4 series). The screens differ from 0.9.
 - **License**: the GochamazeVox source code is released under the [MIT License](LICENSE) (`Copyright (c) Yukinobu Kurata`).
 - **Unofficial tool**: GochamazeVox is an **unofficial** tool for [Aratako/Irodori-TTS](https://github.com/Aratako/Irodori-TTS) (MIT License, `Copyright (c) 2026 Aratako`). Many thanks to the author and the community for releasing such a wonderful speech synthesis model and framework.
 - **Rights to models and audio**: the MIT License applies only to the GochamazeVox source code. Please check the terms of each distributor yourself for trained models, LoRA, Speaker Inversion, reference audio, and the audio you make.
-- **Rights to the original characters (not covered by the MIT License)**: the names, illustrations, and voices of the original characters in the introduction videos and elsewhere (Uki Ugayama, Kasane Mochigusa, Akari Koketsubaki) belong to the author (`Copyright (c) Yukinobu Kurata`) and are not covered by the MIT License. Please do not repost or redistribute them, or use them for voice training or voice cloning.
+- **Rights to the original characters (not covered by the MIT License)**: the names, illustrations, and voices of the original characters in the introduction videos, README images, and elsewhere (Uki Ugayama, Kasane Mochigusa, Akari Koketsubaki) belong to the author (`Copyright (c) Yukinobu Kurata`) and are not covered by the MIT License. Please do not repost or redistribute them, or use them for voice training or voice cloning.
 
 ## Support
 

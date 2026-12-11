@@ -7,6 +7,8 @@ All notable public releases of **GochamazeVox** will be documented in this file.
 ## [Unreleased]
 
 - The main README is now in Japanese, so the repository's top page shows the Japanese README. The English README is `README.en.md`.
+- The README now shows eight screenshots of the app (Japanese and English).
+- In the "Import from source script" review window, "last synced" now shows this PC's local time instead of UTC (from the next release ZIP).
 - The link in the on-screen Google Sheets setup help now opens the guide "Google Sheets setup" instead of the README (from the next release ZIP). In 0.9.0, the Japanese link still leads to the right explanation; the English link opens the top of the README, which links to the English README.
 
 ## [0.9.0] - 2026-12-11

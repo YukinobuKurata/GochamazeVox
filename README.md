@@ -20,7 +20,7 @@ GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの�
 ## できること
 
 <p align="center">
-  <img src="docs/images/work-ja.png" alt="プロジェクトの画面。左側にセリフの一覧（話者は穿山うき・餅草かさね・苔椿あかり）、右側にセリフの詳細とテイクが表示されている" width="100%" />
+  <img src="docs/images/readme-project-ja.png" alt="プロジェクトの画面。左側にセリフの一覧、右上にセリフの詳細、右下に★で評価したテイクの一覧が表示されている" width="100%" />
 </p>
 
 | 作業の流れ | できること |
@@ -32,6 +32,57 @@ GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの�
 | 書き出す | 採用したテイクを、書き出し用のファイル名を付けて、1つのフォルダに書き出します。すべてのセリフを1つにつないだ音声（WAV）、字幕（SRT）、manifest（CSV・JSON）のファイルも、一緒に書き出せます |
 | データを守る | 毎日の自動バックアップ、全体のバックアップと復元、プロジェクトの ZIP での保存ができます |
 | AI から使う | Claude Code などの AI アプリから、MCP という仕組みを使って、生成・評価・採用・書き出しを頼むことができます |
+
+---
+
+## 画面の例
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-paste-ja.png" alt="「台本を貼り付け」のウィンドウに、追加する前の3つのセリフが表示されている" width="100%" /><br />
+      <strong>台本を貼り付ける</strong><br />
+      「話す人の名前：セリフ」の形の文を貼り付けるだけで、セリフを足せます。
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-source-update-ja.png" alt="「元の台本から取り込み」の確認ウィンドウに、新しいセリフ・変わったセリフ・衝突が表示されている" width="100%" /><br />
+      <strong>元の台本から取り込む</strong><br />
+      Google スプレッドシート・Excel・CSV の台本で変わった所を、一覧で確かめてから取り込めます。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-speakers-ja.png" alt="話者の画面で、話者グループ「メイン」の3人のうち1人が選ばれている" width="100%" /><br />
+      <strong>話者ごとに声を決める</strong><br />
+      参照音声グループ・声質・LoRA などで、話者ごとの声を登録します。
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-dictionary-ja.png" alt="辞書の画面に、プロジェクトの辞書に足した2つの項目と、「小径 → こみち」で読みが変わるセリフ（ID 6）が表示されている" width="100%" /><br />
+      <strong>読み方を直す</strong><br />
+      辞書で言葉の読み方を直すと、読みが変わるセリフが一覧で分かります。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-generating-ja.png" alt="生成中のプロジェクトの画面に、生成が済んだセリフと待っているセリフが並び、一番下に進み具合が表示されている" width="100%" /><br />
+      <strong>まとめて生成する</strong><br />
+      複数のセリフをまとめて生成し、1つのセリフにつき何本ものテイクを作れます。進み具合と残りの時間も表示されます。
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-colab-ja.png" alt="「生成する」の右のメニューが開き、生成する場所にこのパソコンと Google Colab が表示されている" width="100%" /><br />
+      <strong>Google Colab でも生成できる</strong><br />
+      生成する場所を、このパソコンの GPU と Google Colab で切り替えられます。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-export-ja.png" alt="書き出す前のウィンドウで「採用した音声」が選ばれている" width="100%" /><br />
+      <strong>書き出す</strong><br />
+      採用したテイクを、ファイル名を付けて書き出します。字幕（SRT）やつないだ音声（WAV）も一緒に作れます。
+    </td>
+    <td width="50%"></td>
+  </tr>
+</table>
 
 ---
 
@@ -115,7 +166,7 @@ Google スプレッドシートで書いた台本を使う場合は、ご自分�
 - **ライセンス**：GochamazeVox のソースコードは、[MIT ライセンス](LICENSE)（`Copyright (c) Yukinobu Kurata`）で公開しています。
 - **非公式のツールであること**：GochamazeVox は、[Aratako/Irodori-TTS](https://github.com/Aratako/Irodori-TTS)（MIT License, `Copyright (c) 2026 Aratako`）のための、**非公式**のツールです。すばらしい音声合成のモデルと仕組みを公開してくださった作者の方と、コミュニティの皆さまに、心から感謝いたします。
 - **モデルと音声の権利**：MIT ライセンスが当てはまるのは、GochamazeVox のソースコードだけです。学習済みのモデル、LoRA、Speaker Inversion、参照音声、このアプリで作った音声の権利と利用の決まりについては、それぞれの配布元の規約を、ご自身で確かめてください。
-- **オリジナルキャラクターの権利（MIT ライセンスの対象外）**：紹介動画などに出てくるオリジナルキャラクター（穿山うき・餅草かさね・苔椿あかり）の名前・イラスト・声の権利は作者（`Copyright (c) Yukinobu Kurata`）にあり、MIT ライセンスの対象外です。無断の転載・再配布、音声の学習や声の複製への利用はご遠慮ください。
+- **オリジナルキャラクターの権利（MIT ライセンスの対象外）**：紹介動画や README の画像などに出てくるオリジナルキャラクター（穿山うき・餅草かさね・苔椿あかり）の名前・イラスト・声の権利は作者（`Copyright (c) Yukinobu Kurata`）にあり、MIT ライセンスの対象外です。無断の転載・再配布、音声の学習や声の複製への利用はご遠慮ください。
 
 ## サポート
 

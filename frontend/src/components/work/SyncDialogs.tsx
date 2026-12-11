@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { newSourceApi, projectLocations, sync, type ImportPreview, type WritebackPreview } from '../../api/work'
 import { ApiError } from '../../api/client'
+import { formatLocalDateTime } from '../../app/dateTime'
 import { useI18n, type MessageKey } from '../../i18n'
 import { useWork } from '../../state/WorkProvider'
 import { Dialog } from '../ui/Dialog'
@@ -82,7 +83,7 @@ export function ImportDialog({ open, onClose, pendingProject }: { open: boolean;
   const stale = p ? p.changes.filter((c) => c.columns.some((x) => x.key !== 'order')).length : 0
   const nothing = p && !(p.new.length || p.changes.length || p.passthrough_only.length || p.gone.length || p.conflicts.length || p.restored.length)
   return (
-    <Dialog open={open} onClose={onClose} wide title={t('sync.import.title')} subtitle={p ? `${p.source.display_name}${p.source.last_imported_at ? ` ／ ${t('sync.last')}：${p.source.last_imported_at.slice(0, 16).replace('T', ' ')}` : ''}` : undefined}
+    <Dialog open={open} onClose={onClose} wide title={t('sync.import.title')} subtitle={p ? `${p.source.display_name}${p.source.last_imported_at ? ` ／ ${t('sync.last')}：${formatLocalDateTime(p.source.last_imported_at)}` : ''}` : undefined}
       footer={<><span className="num" style={{ fontSize: 12 }}>{p ? t('sync.import.summary', { a: p.new.length, b: stale, c: p.gone.length }) : ''}</span><span className="spacer" />
         <button className="btn" type="button" onClick={onClose}>{t('common.cancel')}</button>
         <button className="btn primary" type="button" disabled={!p || busy || (!pendingProject && Boolean(nothing && !p.issues.length))} onClick={() => { void apply() }}>{t('sync.apply')}</button></>}>
