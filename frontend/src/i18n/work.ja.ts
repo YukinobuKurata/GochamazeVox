@@ -555,7 +555,7 @@ export const jaWork = {
   "np.google.howto.step4": "JSON ファイルを保存する",
   "np.google.howto.step5": "上の「JSON ファイルを選ぶ…」から、保存した JSON を選ぶ",
   "np.google.howto.official": "Google の公式の説明ページを開く",
-  "np.google.howto.readme": "README の詳しい手順を開く",
+  "np.google.howto.readme": "説明書「Google スプレッドシートの準備」を開く",
   "paste.count.add": "追加 {n} 件",
   "paste.count.skip": "追加 {n} 件・飛ばす {m} 件（同じ ID がある）",
   "paste.table.detected": "見出しのある表として読み込みます（{cols}）",

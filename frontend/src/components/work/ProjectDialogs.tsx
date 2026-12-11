@@ -20,9 +20,10 @@ const GOOGLE_OAUTH_GUIDE_URL = {
   ja: 'https://developers.google.com/workspace/guides/create-credentials?hl=ja#oauth-client-id',
   en: 'https://developers.google.com/workspace/guides/create-credentials#oauth-client-id',
 } as const
-const README_OAUTH_GUIDE_URL = {
-  ja: 'https://github.com/YukinobuKurata/GochamazeVox/blob/main/README.ja.md#google-oauth-クライアントの-json-の作り方',
-  en: 'https://github.com/YukinobuKurata/GochamazeVox/blob/main/README.md#how-to-create-a-google-oauth-client-json-file',
+// The Google Sheets setup guide; its path stays the same even when the README changes (0.9.0 linked to the README).
+const SHEETS_SETUP_GUIDE_URL = {
+  ja: 'https://github.com/YukinobuKurata/GochamazeVox/blob/main/docs/ja/GOOGLE_SHEETS_SETUP.md',
+  en: 'https://github.com/YukinobuKurata/GochamazeVox/blob/main/docs/GOOGLE_SHEETS_SETUP.md',
 } as const
 
 function useErrorText() {
@@ -100,7 +101,7 @@ export function SourcePicker({ onPick }: { onPick: (value: Picked) => void }) {
               </ol>
               <div className="guide-links">
                 <a href={GOOGLE_OAUTH_GUIDE_URL[locale]} target="_blank" rel="noopener noreferrer">{t('np.google.howto.official')}</a>
-                <a href={README_OAUTH_GUIDE_URL[locale]} target="_blank" rel="noopener noreferrer">{t('np.google.howto.readme')}</a>
+                <a href={SHEETS_SETUP_GUIDE_URL[locale]} target="_blank" rel="noopener noreferrer">{t('np.google.howto.readme')}</a>
               </div>
             </div>
           )}

@@ -415,7 +415,7 @@ def test_system_open_url_accepts_only_https(c: TestClient, monkeypatch: pytest.M
     opened: list[str] = []
     monkeypatch.setattr(work_routes, "_open_external_url", opened.append)
 
-    good = "https://github.com/YukinobuKurata/GochamazeVox/blob/main/README.ja.md#google-oauth-クライアントの-json-の作り方"
+    good = "https://github.com/YukinobuKurata/GochamazeVox/blob/main/docs/ja/GOOGLE_SHEETS_SETUP.md"
     r = c.post("/api/v1/system/open-url", json={"url": good})
     assert r.status_code == 200 and r.json() == {"opened": True}
     assert opened == [good]

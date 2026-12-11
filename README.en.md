@@ -1,0 +1,120 @@
+[日本語](README.md) | **English**
+
+# GochamazeVox
+
+<p align="center">
+  <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
+</p>
+
+GochamazeVox is an app that makes voice audio for the lines of characters in a script, such as a story or a dialogue drama.
+
+You can register a particular voice as a "speaker" (character), generate several clips of one line at once, generate many lines in one batch, compare the clips and choose with 5-star ratings, set the speaking speed, register several scripts, manage the audio for each script, generate with the cloud GPUs of Google Colab, and control the app from AI agents through MCP.
+
+Note: this is an app for Windows 11. It uses the voice generation AI model [**Irodori-TTS**](https://github.com/Aratako/Irodori-TTS) v5.
+
+> [!IMPORTANT]
+> **GochamazeVox version 0.9 works only with Irodori-TTS v5.** It is not an update of version 0.8, but a separate app. If you use 0.8, read "[For version 0.8 users](docs/FOR_V08_USERS.md)" before extracting.
+
+---
+
+## What it does
+
+<p align="center">
+  <img src="docs/images/work-en.png" alt="The Projects screen: the line list on the left (speakers Uki Ugayama, Kasane Mochigusa and Akari Koketsubaki), line details and takes on the right" width="100%" />
+</p>
+
+| Step | Details |
+|---|---|
+| Import the script | Google Sheets, Excel, CSV, or pasted text. Your edits can be written back to the source script |
+| Set up voices | For each speaker, register reference audio (recordings whose voice is imitated), a voice description in words, a LoRA, and more. Fix pronunciation with dictionaries |
+| Make | Make several clips per line (on this PC's GPU or on Google Colab). One clip is called a "take" |
+| Choose | Compare takes with waveforms, rate them with ★, and "adopt" the one to use. Actions can be undone with Ctrl+Z |
+| Export | Put the adopted audio into one folder with export file names, plus one combined audio file (WAV), subtitles (SRT), and a manifest (CSV and JSON) |
+| Protect | Daily automatic backups, full backup and restore, and project ZIPs |
+| Use from AI | Ask AI apps such as Claude Code to generate, rate, adopt, and export through MCP |
+
+---
+
+## Requirements
+
+- Windows 11 (64-bit)
+- An NVIDIA GPU (on the author's RTX 4090, the standard model used about 6 GB of GPU memory; the low-memory model uses about half)
+- Microsoft Edge
+- An [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5 inference environment (verified version: `8761685`) and the v5 models ([standard](https://huggingface.co/Aratako/Irodori-TTS-v5-Small) / [low-memory](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-Quantized))
+
+Instead of this PC's GPU, you can also generate with Google Colab on your own Google account.
+
+---
+
+## Getting started
+
+1. Download `GochamazeVox-v0.9.0-win11.zip` from [Releases](https://github.com/YukinobuKurata/GochamazeVox/releases), right-click it → **Extract All**, and extract it into a folder named `app` at a short path (for example `C:\Tools\GochamazeVox\app`). Your data is saved in the `user-data` folder next to it (for example `C:\Tools\GochamazeVox\user-data`).
+2. Prepare the Irodori-TTS v5 inference environment and the models.
+3. Double-click `start.bat` in the extracted folder. The first time, setup runs automatically.
+4. In **Settings** → **Irodori-TTS and model**, enter the v5 folder and model locations, and run the **Environment check**.
+
+If you are not very familiar with computers, follow the **[Getting Started (for beginners)](docs/EASY_GUIDE.md)** from the top. The detailed steps are in **[Getting Started](docs/GETTING_STARTED.md)**. To stop, use `stop.bat`.
+
+---
+
+## How to create a Google OAuth client JSON file
+
+To use scripts in Google Sheets, create an OAuth client in your own Google Cloud and register its JSON file in this app.
+
+1. Create a project in Google Cloud.
+2. Enable the Google Sheets API and Google Drive API.
+3. Set up the OAuth consent screen, and create an OAuth client of type "Desktop app".
+4. Save the JSON file.
+5. In this app, choose the saved JSON with **Choose JSON file…** under **Settings** → **Google Sheets**.
+
+For the detailed steps, see **[Google Sheets setup](docs/GOOGLE_SHEETS_SETUP.md)**.
+
+---
+
+## Guides
+
+| Guide | Contents |
+|---|---|
+| [Getting Started (for beginners)](docs/EASY_GUIDE.md) | For people new to computers. From setup to your first voice |
+| [Getting Started](docs/GETTING_STARTED.md) | From setup to your first project, with every option and setting |
+| [For version 0.8 users](docs/FOR_V08_USERS.md) | What 0.8 users should know before starting 0.9 |
+| [User Guide](docs/USER_GUIDE.md) | Every feature |
+| [Troubleshooting](docs/TROUBLESHOOTING.md) | What to do when something goes wrong |
+| [Google Sheets setup](docs/GOOGLE_SHEETS_SETUP.md) | Creating the OAuth client and signing in |
+| [Using MCP](docs/MCP.md) | Control this app from AI apps |
+| [Changelog](CHANGELOG.md) | Changes in each version |
+
+For developers: [architecture](docs/ARCHITECTURE.md) and [data schema](docs/DATA_SCHEMA.md) (in Japanese).
+
+---
+
+## Safety
+
+- This app runs only inside this PC (`127.0.0.1`).
+- Take and reference audio files are never overwritten, moved, or deleted automatically.
+- The Irodori-TTS v5 folder and models are only read, never changed.
+- Google sign-in information is saved only in the data folder, and is never included in logs or backups.
+
+---
+
+## 0.8 introduction videos
+
+These videos are from 0.8 (Irodori-TTS v4 series). The screens differ from 0.9.
+
+- [About 1-minute introduction](https://www.youtube.com/watch?v=b0We6P-fTb8) (YouTube)
+- [Example 1](https://www.youtube.com/watch?v=0PuhykBU84U), [Example 2](https://www.youtube.com/watch?v=PnP5_04TuH8), [Example 3](https://www.youtube.com/watch?v=cePBa1-XAPc) (YouTube)
+
+---
+
+## Acknowledgments, license, and disclaimer
+
+- **License**: the GochamazeVox source code is released under the [MIT License](LICENSE) (`Copyright (c) Yukinobu Kurata`).
+- **Unofficial tool**: GochamazeVox is an **unofficial** tool for [Aratako/Irodori-TTS](https://github.com/Aratako/Irodori-TTS) (MIT License, `Copyright (c) 2026 Aratako`). Many thanks to the author and the community for releasing such a wonderful speech synthesis model and framework.
+- **Rights to models and audio**: the MIT License applies only to the GochamazeVox source code. Please check the terms of each distributor yourself for trained models, LoRA, Speaker Inversion, reference audio, and the audio you make.
+- **Rights to the original characters (not covered by the MIT License)**: the names, illustrations, and voices of the original characters in the introduction videos and elsewhere (Uki Ugayama, Kasane Mochigusa, Akari Koketsubaki) belong to the author (`Copyright (c) Yukinobu Kurata`) and are not covered by the MIT License. Please do not repost or redistribute them, or use them for voice training or voice cloning.
+
+## Support
+
+- This is open-source software developed by one person.
+- Please report bugs and request features in [GitHub Issues](https://github.com/YukinobuKurata/GochamazeVox/issues). Replies and fixes happen at the author's own pace.
+- Development happens in a private repository and is published for each release, so outside pull requests are generally not accepted. If you want to suggest code changes, please open an issue first.

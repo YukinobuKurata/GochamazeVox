@@ -1053,10 +1053,10 @@ describe('Work screen', () => {
     fireEvent.click(howto)
     expect(within(dialog).getByText(/Google Sheets API と Google Drive API/)).toBeTruthy()
     const official = within(dialog).getByRole('link', { name: 'Google の公式の説明ページを開く' }) as HTMLAnchorElement
-    const readme = within(dialog).getByRole('link', { name: 'README の詳しい手順を開く' }) as HTMLAnchorElement
+    const readme = within(dialog).getByRole('link', { name: '説明書「Google スプレッドシートの準備」を開く' }) as HTMLAnchorElement
     expect(official.href).toContain('developers.google.com/workspace/guides/create-credentials')
     expect(official.target).toBe('_blank')
-    expect(readme.href).toContain('README.ja.md')
+    expect(readme.href).toContain('docs/ja/GOOGLE_SHEETS_SETUP.md')
     expect(readme.target).toBe('_blank')
   })
 

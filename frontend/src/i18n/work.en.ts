@@ -557,7 +557,7 @@ export const enWork: Record<keyof typeof jaWork, string> = {
   "np.google.howto.step4": "Download and save the JSON file",
   "np.google.howto.step5": "Choose the saved JSON file with \"Choose the JSON file…\" above",
   "np.google.howto.official": "Open Google's official guide",
-  "np.google.howto.readme": "Open detailed steps in README",
+  "np.google.howto.readme": "Open the Google Sheets setup guide",
   "paste.count.add": "Add {n}",
   "paste.count.skip": "Add {n}, skip {m} (same ID exists)",
   "paste.table.detected": "Reading as a table with headers ({cols})",

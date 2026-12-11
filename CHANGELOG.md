@@ -4,6 +4,11 @@
 
 All notable public releases of **GochamazeVox** will be documented in this file.
 
+## [Unreleased]
+
+- The main README is now in Japanese, so the repository's top page shows the Japanese README. The English README is `README.en.md`.
+- The link in the on-screen Google Sheets setup help now opens the guide "Google Sheets setup" instead of the README (from the next release ZIP). In 0.9.0, the Japanese link still leads to the right explanation; the English link opens the top of the README, which links to the English README.
+
 ## [0.9.0] - 2026-12-11
 
 **GochamazeVox 0.9 is a rebuild that works only with Irodori-TTS v5.** Data from 0.8 (Irodori-TTS v4 series) cannot be carried over; 0.9 saves its data anew in the `user-data` folder next to the 0.9 app folder (extract the app into `GochamazeVox\app`, and the data goes into `GochamazeVox\user-data`; if that `user-data` is a 0.8 data folder, 0.9 does not use it and stops). You can keep using 0.8 in its own folder.
