@@ -1,4 +1,4 @@
-**English** | [日本語](ja/GOOGLE_SHEETS_SETUP.md)
+[日本語](ja/GOOGLE_SHEETS_SETUP.md) | **English**
 
 # Google Sheets setup (GochamazeVox 0.9)
 

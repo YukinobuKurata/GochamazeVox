@@ -1,4 +1,4 @@
-**English** | [日本語](ja/TROUBLESHOOTING.md)
+[日本語](ja/TROUBLESHOOTING.md) | **English**
 
 # Troubleshooting (GochamazeVox 0.9)
 

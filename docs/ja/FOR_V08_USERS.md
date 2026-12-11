@@ -1,4 +1,4 @@
-[English](../FOR_V08_USERS.md) | **日本語**
+**日本語** | [English](../FOR_V08_USERS.md)
 
 # バージョン 0.8 を使っている方へ
 

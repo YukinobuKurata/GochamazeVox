@@ -1,4 +1,4 @@
-[English](../EASY_GUIDE.md) | **日本語**
+**日本語** | [English](../EASY_GUIDE.md)
 
 # 利用開始の手引き（初心者向け）
 

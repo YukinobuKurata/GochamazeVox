@@ -1,4 +1,4 @@
-**English** | [日本語](ja/FOR_V08_USERS.md)
+[日本語](ja/FOR_V08_USERS.md) | **English**
 
 # For version 0.8 users
 

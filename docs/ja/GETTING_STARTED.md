@@ -1,4 +1,4 @@
-[English](../GETTING_STARTED.md) | **日本語**
+**日本語** | [English](../GETTING_STARTED.md)
 
 # 利用開始の手引き（標準版）
 

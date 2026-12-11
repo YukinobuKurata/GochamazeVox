@@ -1,4 +1,4 @@
-**English** | [日本語](ja/USER_GUIDE.md)
+[日本語](ja/USER_GUIDE.md) | **English**
 
 # User Guide (GochamazeVox 0.9)
 

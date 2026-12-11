@@ -1,4 +1,4 @@
-[English](../USER_GUIDE.md) | **日本語**
+**日本語** | [English](../USER_GUIDE.md)
 
 # 使い方（GochamazeVox 0.9）
 

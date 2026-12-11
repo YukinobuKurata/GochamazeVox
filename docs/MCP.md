@@ -1,4 +1,4 @@
-**English** | [日本語](ja/MCP.md)
+[日本語](ja/MCP.md) | **English**
 
 # Using MCP (control this app from AI apps)
 

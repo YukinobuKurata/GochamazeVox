@@ -1,4 +1,4 @@
-[English](../TROUBLESHOOTING.md) | **日本語**
+**日本語** | [English](../TROUBLESHOOTING.md)
 
 # 困った時（GochamazeVox 0.9）
 

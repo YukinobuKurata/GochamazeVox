@@ -1,4 +1,4 @@
-**English** | [日本語](ja/EASY_GUIDE.md)
+[日本語](ja/EASY_GUIDE.md) | **English**
 
 # Getting Started (for beginners)
 

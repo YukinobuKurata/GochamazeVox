@@ -1,4 +1,4 @@
-**English** | [日本語](ja/GETTING_STARTED.md)
+[日本語](ja/GETTING_STARTED.md) | **English**
 
 # Getting Started (GochamazeVox 0.9)
 

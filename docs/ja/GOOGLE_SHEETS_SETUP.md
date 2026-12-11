@@ -1,4 +1,4 @@
-[English](../GOOGLE_SHEETS_SETUP.md) | **日本語**
+**日本語** | [English](../GOOGLE_SHEETS_SETUP.md)
 
 # Google スプレッドシートの準備（GochamazeVox 0.9）
 
