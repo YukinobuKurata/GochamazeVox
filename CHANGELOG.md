@@ -4,6 +4,22 @@
 
 All notable public releases of **GochamazeVox** will be documented in this file.
 
+## [0.9.0] - 2026-12-11
+
+**GochamazeVox 0.9 is a rebuild that works only with Irodori-TTS v5.** Data from 0.8 (Irodori-TTS v4 series) cannot be carried over; 0.9 saves its data anew in the `user-data` folder next to the 0.9 app folder (extract the app into `GochamazeVox\app`, and the data goes into `GochamazeVox\user-data`; if that `user-data` is a 0.8 data folder, 0.9 does not use it and stops). You can keep using 0.8 in its own folder.
+
+- Irodori-TTS v5 support: the standard model (v5-Small) and the low-memory INT8 model, with an environment check in Settings that only reports and never changes your v5 folder.
+- Script workflow: import from Google Sheets, Excel, Calc, CSV, or pasted text; review changes before importing; write edits back to the source script, with conflict handling.
+- Voices per speaker: reference audio groups, Voice Caption, Speaker Inversion, or none; LoRA (standard model); speaker groups; test generation.
+- Dictionaries: project, speaker, and common dictionaries, with a preview of the lines whose pronunciation changes and test reading.
+- Takes: compare with waveforms, rate, mark ✕, adopt, and undo or redo actions with Ctrl+Z / Ctrl+Shift+Z.
+- Generate on this PC or on Google Colab (with consent, GPU order, wait limit, and compute unit limit).
+- Export adopted audio with a manifest (JSON and CSV), one combined WAV, combined subtitles (SRT), and per-line subtitles.
+- Daily automatic backups, full backup and scheduled restore, project duplicate and ZIP.
+- Completion notices (sound and Windows notifications), and diagnostics and cleanup.
+- An MCP server for AI apps such as Claude Code.
+- New guides in English and Japanese. The 0.8 guides remain available with the 0.8 releases.
+
 ## [0.8.5] - 2026-12-09
 
 - Since 2026-12-08 the `main` branch of the official Irodori-TTS repository is v5-only and cannot load v4.1 models. The README, Getting Started guide and Troubleshooting guide now state that GochamazeVox 0.8.x supports the Irodori-TTS v4 line only.

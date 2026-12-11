@@ -1,4 +1,4 @@
-"""SQLite database connection, transaction helper, and schema version management."""
+"""SQLite connection (WAL, foreign keys) and small helpers."""
 from __future__ import annotations
 
 import json
@@ -16,7 +16,8 @@ def utc_now_iso() -> str:
 
 
 def new_id() -> str:
-    return uuid.uuid4().hex
+    """Primary keys are UUID strings (docs/DATA_SCHEMA.md, chapter 2)."""
+    return str(uuid.uuid4())
 
 
 def dumps_json(value: Any) -> str:
@@ -24,27 +25,22 @@ def dumps_json(value: Any) -> str:
 
 
 def loads_json(raw: str | None, default: Any) -> Any:
-    if raw is None or raw == "":
+    if not raw:
         return default
     try:
         return json.loads(raw)
-    except Exception:
+    except ValueError:
         return default
 
 
 class Database:
-    """Lightweight thread-safe SQLite wrapper (WAL + foreign keys enabled)."""
-
     def __init__(self, db_path: Path) -> None:
         self.db_path = Path(db_path).resolve()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
 
     def connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(
-            str(self.db_path),
-            timeout=30.0,
-            isolation_level=None,  # explicit transaction control
-            check_same_thread=False,
+            str(self.db_path), timeout=30.0, isolation_level=None, check_same_thread=False
         )
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode = WAL;")
@@ -59,9 +55,8 @@ class Database:
         try:
             conn.execute("BEGIN IMMEDIATE;")
             yield conn
-            if conn.in_transaction:
-                conn.execute("COMMIT;")
-        except Exception:
+            conn.execute("COMMIT;")
+        except BaseException:
             if conn.in_transaction:
                 conn.execute("ROLLBACK;")
             raise
@@ -76,15 +71,19 @@ class Database:
         finally:
             conn.close()
 
-    def backup_to(self, destination_path: Path) -> Path:
-        """Consistent online backup using SQLite Online Backup API."""
-        dest = Path(destination_path).resolve()
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        src = self.connect()
-        dst = sqlite3.connect(str(dest))
+    def user_version(self) -> int:
+        with self.readonly() as conn:
+            return int(conn.execute("PRAGMA user_version;").fetchone()[0])
+
+    def backup_to(self, destination: Path) -> Path:
+        """Consistent copy with SQLite's online backup API."""
+        destination = Path(destination).resolve()
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        source = self.connect()
+        target = sqlite3.connect(str(destination))
         try:
-            src.backup(dst)
+            source.backup(target)
         finally:
-            dst.close()
-            src.close()
-        return dest
+            target.close()
+            source.close()
+        return destination

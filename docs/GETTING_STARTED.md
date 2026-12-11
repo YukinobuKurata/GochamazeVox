@@ -1,111 +1,220 @@
 **English** | [日本語](ja/GETTING_STARTED.md)
 
-# Getting Started with GochamazeVox
+# Getting Started (GochamazeVox 0.9)
 
-Welcome to **GochamazeVox**!  
-This guide is written in plain language for anyone who wants to generate character voices for videos or audio libraries without needing deep IT or programming knowledge.
+This guide walks you through everything you need before you start using GochamazeVox 0.9. If you are not very familiar with computers, see the [Getting Started (for beginners)](EASY_GUIDE.md) first. For every feature, see the [User Guide](USER_GUIDE.md). If something goes wrong, see [Troubleshooting](TROUBLESHOOTING.md).
 
-Follow the steps below in order to go from download to exporting your first voice files.
-
----
-
-## What You Need Before Starting
-
-- Windows 11 and an internet connection for first setup
-- Voice generation requires a CUDA-capable NVIDIA GPU and a working Irodori-TTS installation with its own `.venv` and models.
-- FFmpeg is optional for speed, volume, and other audio adjustments. Setup tries to install it with WinGet.
-
-## Steps 1–3: Download, Extract, and Launch
-
-1. From the official [GitHub Releases](https://github.com/YukinobuKurata/GochamazeVox/releases), download **GochamazeVox-…-win11.zip** under **Assets**.
-2. Right-click the ZIP, choose **Extract All…**, and set the destination to `C:\Tools\GochamazeVox` or another short path outside OneDrive. Open the extracted folder that contains `start.bat`.
-3. Double-click `start.bat`. Keep the console window open while using the app. First launch prepares Python 3.12 and may take a few minutes. The packaged UI needs no Node.js or pnpm.
-
-GochamazeVox opens at `http://127.0.0.1:8765` in an Edge or Chrome app window when available. To use an ordinary browser tab, double-click `scripts\start_browser.bat` or run `.\start.bat -Browser` in PowerShell. To stop or check the installation, use `stop.bat` or `diagnose.bat` in the same folder.
-
-If **Windows protected your PC** appears, verify the ZIP came from the official Releases page. Then choose **More info → Run anyway** if Windows offers it. You can also right-click the downloaded ZIP before extracting it, open **Properties → General**, tick **Unblock** if shown, and click **Apply**.
-
-On first launch, uv obtains Python 3.12 if needed. Your existing Irodori-TTS installation can stay where it is. See [Troubleshooting](TROUBLESHOOTING.md) if setup fails.
-
-When upgrading, stop the app and extract the new ZIP to the same folder name and parent location after moving the old application folder aside. Scripts, voices, and settings stay in the sibling `../user-data/` folder. Keep that folder in place. See the [upgrade guide](MAINTENANCE.md#3-upgrades--rollback).
-
-### Build from source
-
-Clone the source with Git. Install Node.js 22+ with Corepack and install [uv](https://docs.astral.sh/uv/getting-started/installation/) if WinGet is unavailable. Run `.\scripts\setup.ps1 -Dev` to install development dependencies and build the UI. Launch with `.\start.bat`.
+> [!IMPORTANT]
+> **GochamazeVox version 0.9 works only with Irodori-TTS v5.** It is not an update of version 0.8, but a separate app. If you use 0.8, read "[For version 0.8 users](FOR_V08_USERS.md)" before extracting.
 
 ---
 
-## Step 4: Connect Your Existing Irodori-TTS Folder (First Time Only)
+## 1. What this app does
 
-1. Click the **Settings** tab at the top of the screen.
-2. Check the **Irodori-TTS Folder** and **Python Path** fields.
-   - If they are already filled in automatically, you are good to go!
-   - If they are empty, select your existing `Irodori-TTS` folder and its `.venv\Scripts\python.exe` file, then click **Save**.
-3. Click **Probe Worker & GPU** to check the Irodori-TTS connection and GPU. The FFmpeg status matters when you use audio processing such as speed or volume adjustment.
+GochamazeVox makes voice audio for each line of a script (for videos and similar work) with [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5.
 
-> **Note:** GochamazeVox 0.8.x works with the Irodori-TTS **v4 line** (v4 / v4.1 / v4-Large). The official repository's `main` branch became v5-only on 2026-12-08, so do not update the connected folder with `git pull` or `uv sync`. For a fresh install, clone the official repository and check out the `v4` tag (`git checkout v4`, then `uv sync --extra cu128`). If generation stopped after an update, see [Troubleshooting](TROUBLESHOOTING.md#irodori-tts-was-updated-to-v5-and-generation-stopped-working).
-
----
-
-## Step 5: Register Your First Character
-
-To generate a single clip, open **Quick Gen** in the top bar, enter text, and click **Generate Now**. To work with a script without creating a preset, go to Step 6 and choose **No Character (Free)**. To reuse a character's voice, register a preset below.
-
-1. Open the **Presets** tab.
-2. Click **`+ Add`** in the left sidebar.
-3. Enter:
-   - **Character ID**: Short English letters/numbers (e.g., `speaker_a` — used in exported filenames)
-   - **Display Name**: Any name you like (e.g., `Character A`)
-4. Choose how to specify the voice (pick **one**):
-   - **Reference Audio**: Select a short WAV file of the voice you want to imitate
-   - **Speaker Inversion**: Select a `.speaker.safetensors` file
-   - **No Reference (Caption Only)**: Describe the voice style in text
-5. Try the **Audition / Test Speech** box on the right side to hear a quick test voice!
+- It imports your script (Google Sheets, Excel, CSV, or pasted text).
+- It makes several audio clips for each line, lets you compare them, and you choose the one to use.
+  - One audio clip made by one generation is called a **take**.
+  - Choosing the one to use is called **adopting** it.
+- It exports the adopted audio into one folder with export file names. It can also make one combined audio file and subtitles (SRT).
+- It can write your edits back to the source script.
 
 ---
 
-## Step 6: Create a Project & Add Dialogue Lines
+## 2. What you need
 
-1. Open the **Dialogues** tab.
-2. Click the **`+`** button next to the project selector in the top bar and give your project a name (e.g., `Episode 01`).
-3. Add dialogue lines using any of these easy ways:
-   - **Quick Add Bar** at the bottom: Choose a character or **No Character (Free)**, type a line, and press `Enter`.
-   - **Bulk Paste**: Paste multiple lines at once (you can write `speaker_a: Hello!` to auto-assign characters).
-   - **Import Script**: Import a CSV file, paste from Excel/Sheets, or connect Google Sheets.
+| Item | Details |
+|---|---|
+| PC | Windows 11 (64-bit) |
+| GPU | An NVIDIA GPU. On the author's PC (RTX 4090), the standard model used about 6 GB of GPU memory while generating. The low-memory model uses about half of that |
+| Browser | Microsoft Edge (the app opens in an app window) |
+| Internet | Needed for the first setup, to download the Python parts and the models |
+| Disk space | About 15 GB for the models and Python environments, plus room for the audio you make |
+| Git | Used to get Irodori-TTS v5 ([Git for Windows](https://gitforwindows.org/)) |
+| uv | A tool that creates Python environments. This app's setup installs it if it is missing. It is also used to set up Irodori-TTS v5 ([installing uv](https://docs.astral.sh/uv/getting-started/installation/)) |
 
----
-
-## Step 7: Generate, Listen, Compare & Pick Your Favorite
-
-1. Check the lines you want to generate (or click **Generate All Ungenerated**).
-2. GochamazeVox generates voices one by one in the background while keeping the model loaded in GPU memory.
-3. Click any generated line to play it from the bottom audio bar:
-   - Press **`Space`** to play/pause.
-   - If you want another take, click **Retake** (or press `R`). Previous takes are **never overwritten**.
-   - If a word is mispronounced, click **Fix Reading** to register the reading in your dictionary without changing your subtitle text.
-   - When you like a take, click **Adopt** (or press `A`).
+> [!NOTE]
+> Instead of this PC's GPU, you can also generate with the **Google Colab** GPU of your own Google account. See [Generate with Google Colab](USER_GUIDE.md#8-generate-with-google-colab) in the User Guide.
 
 ---
 
-## Step 8: Export Your Adopted Voices
+## 3. Overview of the setup
 
-1. Click **Batch Export Audio** on the toolbar.
-2. Choose which Takes to export and the filename pattern. Select the manifest formats you want. CSV and JSON are both selected by default.
-3. Click **Export**, then click **Open Folder** in the notification to find your WAV files and any manifests you selected.
-
----
-
-## Step 9: How to Close Safely
-
-When you are finished:
-- Double-click **`stop.bat`**, or simply close the black server window that opened in Step 3.
-- Your projects, takes, and settings are automatically saved in the `user-data` folder next to GochamazeVox.
+| Step | What to do | Only once? |
+|---|---|---|
+| 1 | Extract this app | Yes |
+| 2 | Prepare the Irodori-TTS v5 folder | Yes |
+| 3 | Place the models and tokenizers | Yes |
+| 4 | Prepare the caches (codec and watermark) | Yes |
+| 5 | Start this app (the first start sets things up automatically) | Setup only the first time |
+| 6 | In Settings, enter the Irodori-TTS v5 and model locations and check them | Yes |
 
 ---
 
-## Where to Go Next?
+## 4. Extract this app
 
-Once you are comfortable with the basics, explore all advanced features (Matrix View, FFmpeg speed/loudness processing, multiple dictionaries, Google Sheets sync, and backups) in:
+1. Download `GochamazeVox-v0.9.0-win11.zip` from [Releases](https://github.com/YukinobuKurata/GochamazeVox/releases) on GitHub.
+2. Right-click the ZIP → **Extract All**, and extract it into a folder named `app` at a short path (for example `C:\Tools\GochamazeVox\app`).
+   - Do not run files from inside the ZIP without extracting it.
+   - Avoid folders synced by OneDrive and very long paths.
+3. Your data goes into the `user-data` folder **next to** the extracted folder (for example `C:\Tools\GochamazeVox\user-data`). This way, everything for this app stays together in the `C:\Tools\GochamazeVox` folder.
+   - To update to a newer version, replace only the `app` folder. Keep the `user-data` folder as it is.
+   - If you use version 0.8, take care where you extract (for example, if 0.8 is in `C:\Tools\GochamazeVox`). See "3. Where to extract 0.9" in "[For version 0.8 users](FOR_V08_USERS.md)".
 
-- **[Full User Guide](USER_GUIDE.md)**
-- **[Troubleshooting](TROUBLESHOOTING.md)** (if anything goes wrong)
+---
+
+## 5. Prepare the Irodori-TTS v5 folder
+
+Prepare the Irodori-TTS v5 inference environment in its own folder, separate from this app. This app only **reads** that folder and never changes its contents.
+
+Open PowerShell and run the following (`C:\Tools` is an example):
+
+```powershell
+cd C:\Tools
+git clone https://github.com/Aratako/Irodori-TTS.git Irodori-TTS-v5
+cd Irodori-TTS-v5
+git checkout 8761685dfca6fa5fd56a4f1db0316f8254a4ee6a
+```
+
+### Verified version (commit)
+
+This app has been verified with Irodori-TTS v5 commit **`8761685`** (`8761685dfca6fa5fd56a4f1db0316f8254a4ee6a`). The `git checkout` above selects that version.
+
+- Other versions may work, but they have not been verified. The **Environment check** in Settings shows a different version as a caution.
+- Running `git pull` in this folder changes the version. Check the notes for a newer version of this app before you update.
+
+### Prepare the Python environment
+
+In the same folder, run the following. It installs Python 3.12 and parts such as PyTorch into `.venv` (it downloads several GB).
+
+```powershell
+uv sync --extra cu128
+```
+
+- When it finishes, `C:\Tools\Irodori-TTS-v5\.venv\Scripts\python.exe` exists. This app normally uses this Python.
+- `cu128` selects PyTorch for CUDA 12.8.
+
+---
+
+## 6. Place the models
+
+Download the models from Hugging Face. There are two kinds.
+
+| Kind | On Hugging Face | Notes |
+|---|---|---|
+| Standard | [Aratako/Irodori-TTS-v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small) | Default. A little faster |
+| Low-memory (INT8) | [Aratako/Irodori-TTS-v5-Small-Quantized](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-Quantized) | About half the GPU memory. In the author's listening test, it could not be told apart from the standard model |
+
+You can use just one of them. In the Irodori-TTS v5 folder, run the following (`C:\Tools\models` is an example):
+
+```powershell
+cd C:\Tools\Irodori-TTS-v5
+.\.venv\Scripts\hf.exe download Aratako/Irodori-TTS-v5-Small --local-dir C:\Tools\models\Irodori-TTS-v5-Small
+.\.venv\Scripts\hf.exe download Aratako/Irodori-TTS-v5-Small-Quantized --local-dir C:\Tools\models\Irodori-TTS-v5-Small-Quantized
+```
+
+### Place the tokenizers
+
+A `tokenizer` folder (with `tokenizer.json` and `tokenizer_config.json`) is needed in the same folder as the model file (`model.safetensors`), or one folder above it.
+
+When you are done, it looks like this:
+
+```text
+C:\Tools\models\
+├─ Irodori-TTS-v5-Small\
+│  ├─ model.safetensors          ← standard model location
+│  └─ tokenizer\
+│     ├─ tokenizer.json
+│     └─ tokenizer_config.json
+└─ Irodori-TTS-v5-Small-Quantized\
+   ├─ int8-weight-only\
+   │  └─ model.safetensors       ← low-memory model location
+   └─ tokenizer\                 ← if missing, copy the standard model's tokenizer folder
+      ├─ tokenizer.json
+      └─ tokenizer_config.json
+```
+
+If the low-memory folder has no `tokenizer` folder, copy the standard model's `tokenizer` folder as it is.
+
+---
+
+## 7. Prepare the caches
+
+This app does not connect to the internet while generating (it uses Hugging Face in offline mode). So download the **codec** (the part that makes the audio) and the **watermark** (an inaudible mark added to the audio) that Irodori-TTS v5 uses, in advance.
+
+```powershell
+cd C:\Tools\Irodori-TTS-v5
+.\.venv\Scripts\hf.exe download Aratako/Semantic-DACVAE-Japanese-32dim
+.\.venv\Scripts\hf.exe download sony/silentcipher
+```
+
+They go into the shared Hugging Face cache (usually `%USERPROFILE%\.cache\huggingface\hub`).
+
+---
+
+## 8. Check the GPU
+
+In PowerShell, run the following and make sure your GPU name appears.
+
+```powershell
+nvidia-smi
+```
+
+If it does not appear, reinstall the NVIDIA driver.
+
+---
+
+## 9. Start this app
+
+1. Double-click `start.bat` in the extracted folder.
+2. **Only the first time**, setup runs automatically.
+   - If uv is missing, it is installed with WinGet.
+   - Python 3.12 and this app's parts are prepared.
+   - At the end, it asks whether to create a start shortcut on the desktop.
+3. When setup finishes, this app opens in Microsoft Edge as an app window (address `http://127.0.0.1:8766`).
+   - This app runs only inside this PC. Other PCs cannot connect to it.
+
+**To stop**, double-click `stop.bat`.
+
+---
+
+## 10. Connect Irodori-TTS v5 and the models in Settings
+
+1. Open the **Settings** tab, and choose **Irodori-TTS and model** in the list on the left.
+2. Enter full paths in these fields (you can also use **Choose folder…** and **Choose file…**).
+
+| Field | Example |
+|---|---|
+| Irodori-TTS v5 folder (full path) | `C:\Tools\Irodori-TTS-v5` |
+| Python location (full path) | Leave empty (uses `.venv\Scripts\python.exe` in the folder above) |
+| Model to use | Standard or Low-memory |
+| Standard model location (full path) | `C:\Tools\models\Irodori-TTS-v5-Small\model.safetensors` |
+| Low-memory model location (full path) | `C:\Tools\models\Irodori-TTS-v5-Small-Quantized\int8-weight-only\model.safetensors` |
+
+3. Under **Environment check**, press **Also check GPU and worker**. When every item has a ✓, setup is complete.
+   - Items without a ✓ show which part of this guide to read.
+   - This app only checks and reports. It does not change anything.
+
+---
+
+## 11. Make your first project
+
+1. Press the **Projects** tab at the top of this app's window. The first time you use this app, a box called **Getting started** is shown in the middle of the window; press the blue **+ New project…** button in it. For later projects, press the **⋯** button at the top left of this app's window and choose **+ New project…** at the top of the menu.
+2. In the **New project** window, enter a name in **Project name**, then choose one of the two options below it (**From a source script** is selected at first).
+   - **From a source script**: under **Kind of source script**, choose **File (Excel, Calc, CSV)** or **Google Sheets**, choose a tab with **Find tabs**, and press **Next (review contents)**. Google Sheets needs some preparation first ([Google Sheets setup](GOOGLE_SHEETS_SETUP.md)).
+   - **Empty project (create a script in this app)**: after it is made, you can paste text such as `Akari: Good morning!` with **Paste script**.
+3. When the line list appears, select lines and press **Generate**. Change the number of takes per line in the field next to it.
+4. In **Takes** at the bottom right, press ▶ to compare, rate with ★, and press **Adopt** on the one to use.
+5. Use **Export** at the top to export the **Adopted audio**.
+
+If you set up a voice for each speaker (for example, by registering reference audio), you get the same voice every time. See the [User Guide](USER_GUIDE.md).
+
+---
+
+## What to read next
+
+- [User Guide](USER_GUIDE.md): every feature
+- [Troubleshooting](TROUBLESHOOTING.md): what to do when something goes wrong
+- [Google Sheets setup](GOOGLE_SHEETS_SETUP.md)
+- [Using MCP](MCP.md): control this app from AI apps such as Claude Code

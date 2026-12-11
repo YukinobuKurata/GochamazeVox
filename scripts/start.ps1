@@ -1,7 +1,7 @@
 ﻿
 #Requires -Version 5.1
 param(
-    [ValidateRange(1, 65535)][int]$Port = 8765,
+    [ValidateRange(1, 65535)][int]$Port = 8766,
     [switch]$NoBrowser,
     [switch]$Background,
     [switch]$Browser,
@@ -16,7 +16,7 @@ $env:PYTHONIOENCODING = "utf-8"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Assert-ExtractedInstall $RepoRoot
 $UserDataDir = Get-GochamazeVoxDataDir $RepoRoot
-$PidFile = Join-Path $UserDataDir "config\studio_server.pid"
+$PidFile = Join-Path $UserDataDir "run\server.pid"
 $Url = "http://127.0.0.1:$Port"
 $BackendDir = Join-Path $RepoRoot "backend"
 $VenvPython = Join-Path $BackendDir ".venv\Scripts\python.exe"
@@ -24,6 +24,9 @@ $VenvPython = Join-Path $BackendDir ".venv\Scripts\python.exe"
 function Open-Studio {
     if ($NoBrowser) { return }
     if (-not $Browser) {
+        # P-12: open with the user's own browser profile. A separate profile made Edge sign in
+        # to the Windows account and turn on sync, so instead we size the window ourselves.
+        $windowSize = Get-StudioWindowSettings (Join-Path $UserDataDir "config\app_window.json")
         $browserInstalls = [ordered]@{
             "msedge.exe" = "Microsoft\Edge\Application\msedge.exe"
             "chrome.exe" = "Google\Chrome\Application\chrome.exe"
@@ -39,7 +42,15 @@ function Open-Studio {
             foreach ($path in $paths) {
                 if (Test-Path -LiteralPath $path -PathType Leaf) {
                     try {
-                        Start-Process -FilePath $path -ArgumentList "--app=$Url"
+                        $browserArgs = @("--app=$Url")
+                        # If this browser is not running yet, it takes the size hint and opens at the
+                        # right size from the start; if it is running, Set-StudioWindowSize fixes it.
+                        if (-not (Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($name)) -ErrorAction SilentlyContinue)) {
+                            if ($windowSize.Maximized) { $browserArgs += "--start-maximized" }
+                            else { $browserArgs += "--window-size=$($windowSize.Width),$($windowSize.Height)" }
+                        }
+                        Start-Process -FilePath $path -ArgumentList $browserArgs
+                        Set-StudioWindowSize "GochamazeVox" ($Url -replace '^https?://', '') $windowSize | Out-Null
                         return
                     } catch {
                         Write-Warning "$name でアプリウィンドウを開けませんでした。"
@@ -53,7 +64,7 @@ function Open-Studio {
 
 function Test-StudioHealth {
     try {
-        $resp = Invoke-RestMethod -Uri "$Url/api/v1/system/health" -TimeoutSec 2
+        $resp = Invoke-RestMethod -Uri "$Url/api/v1/health" -TimeoutSec 2
         return ($resp.status -eq "ok" -and [bool]$resp.app_name)
     } catch {
         return $false
@@ -86,7 +97,7 @@ try {
         Where-Object { $_.Port -eq $Port -and $_.Address.ToString() -in @("127.0.0.1", "0.0.0.0", "::") } |
         Select-Object -First 1
     if ($listener) {
-        throw "ポート $Port は別のアプリケーションが使用中です。start.bat -Port 8766 のように別ポートを指定してください。"
+        throw "ポート $Port は別のアプリケーションが使用中です。start.bat -Port 8767 のように別ポートを指定してください。"
     }
 
 
@@ -120,9 +131,7 @@ try {
         }
         $setupOptions = @{
             Dev = $devMode
-            Mcp = (-not $devMode -and (Test-BackendMcpInstalled $BackendDir))
             BackendOnly = (-not $firstRun -and -not $distMissing)
-            SkipFfmpeg = (-not $firstRun -and -not $distMissing)
             NonInteractive = [bool]$Background
             NoShortcutPrompt = (-not $firstRun -or [bool]$NoBrowser)
         }

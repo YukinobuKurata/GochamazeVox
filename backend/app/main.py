@@ -1,175 +1,144 @@
-"""FastAPI application factory, lifecycle management, and static frontend serving."""
 from __future__ import annotations
 
 import logging
+import os
 import threading
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routers import ALL_API_ROUTERS
-from app.core.config import APP_DISPLAY_NAME, APP_VERSION, AppPaths
-from app.core.i18n import RequestLanguageMiddleware
-from app.core.security import LocalSecurityMiddleware, redact_secrets
+from app.api import (
+    backup_routes,
+    character_routes,
+    diagnostics_routes,
+    dictionary_routes,
+    export_routes,
+    generation_routes,
+    history_routes,
+    sync_routes,
+    trial_routes,
+    work_routes,
+)
+from app.api.deps import Container
+from app.api.routes import router
+from app.core.config import (
+    APP_NAME,
+    APP_VERSION,
+    DEV_ENV,
+    AppPaths,
+    adopt_legacy_db,
+    check_app_folder,
+    check_not_v08_data,
+    default_data_dir,
+    repo_root,
+)
+from app.core.errors import error_body, install_error_handlers
+from app.core.logging_setup import setup_logging
+from app.core.security import HostOriginMiddleware, is_within
 from app.db.database import Database
-from app.db.migrations import run_migrations
-from app.engines.base import TTSEngineAdapter
-from app.engines.local_worker import LocalIrodoriWorkerAdapter
-from app.services.backup_service import run_daily_auto_backup_if_needed
-from app.services.google_sheets_service import GoogleSheetsService
-from app.services.queue_service import EventBroadcaster, GenerationQueueService
-from app.services.repository import StudioRepository
+from app.db.migrations import migrate
+from app.engine.client import WorkerCommand
+from app.engine.engine import v5_worker_command
+from app.services.backup_service import BackupService, DailyBackups, apply_pending_restore
+from app.services.events import EventBus
+from app.services.generation_service import GenerationService
+from app.services.line_service import LineService
+from app.services.settings_service import SettingsService
+from app.services.sync_service import SyncService
+from app.services.task_exchange import TaskExchange
+from colab_runner.runner import ColabRunner
 
+log = logging.getLogger(__name__)
 
-class RedactingFilter(logging.Filter):
-    def filter(self, record: logging.LogRecord) -> bool:
-        if isinstance(record.msg, str):
-            record.msg = redact_secrets(record.msg)
-        return True
-
-
-def _configure_logging(logs_dir: Path) -> None:
-    logs_dir.mkdir(parents=True, exist_ok=True)
-    root = logging.getLogger("app")
-    if root.handlers:
-        return
-    root.setLevel(logging.INFO)
-    handler = RotatingFileHandler(
-        logs_dir / "backend.log",
-        maxBytes=5 * 1024 * 1024,
-        backupCount=5,
-        encoding="utf-8",
-    )
-    handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
-    handler.addFilter(RedactingFilter())
-    root.addHandler(handler)
-
-
-@dataclass
-class StudioState:
-    paths: AppPaths
-    db: Database
-    repo: StudioRepository
-    engine: TTSEngineAdapter
-    broadcaster: EventBroadcaster
-    queue: GenerationQueueService
-    google_sheets: GoogleSheetsService
-    recent_export_paths: set[Path] = field(default_factory=set)
+DEV_ORIGINS = ("http://127.0.0.1:5173", "http://localhost:5173")
 
 
 def create_app(
+    data_dir: Path | None = None,
     *,
-    paths: AppPaths | None = None,
-    engine_override: TTSEngineAdapter | None = None,
-    start_worker: bool = True,
+    dist_dir: Path | None = None,
+    worker_command: Callable[[dict[str, Any]], WorkerCommand] | None = None,
+    google_api: Callable[[], Any] | None = None,
+    colab_cli: Callable[[dict[str, Any]], Any] | None = None,
 ) -> FastAPI:
-    app_paths = paths or AppPaths()
-    app_paths.ensure_directories()
-    _configure_logging(app_paths.logs_dir)
-
-    db = Database(app_paths.db_path)
-    run_migrations(db, backups_dir=app_paths.backups_dir)
-    repo = StudioRepository(db, app_paths)
-    repo.ensure_system_unassigned_character()
-    settings = repo.get_app_settings()
-
-    if engine_override is not None:
-        engine: TTSEngineAdapter = engine_override
-    else:
-        engine = LocalIrodoriWorkerAdapter(
-            irodori_python_path=settings.get("irodori_python_path", ""),
-            irodori_tts_dir=settings.get("irodori_tts_dir", ""),
-            worker_script_path=app_paths.worker_script_path,
-        )
-
-    broadcaster = EventBroadcaster()
-    queue_service = GenerationQueueService(
-        db=db,
-        paths=app_paths,
-        repo=repo,
-        engine=engine,
-        broadcaster=broadcaster,
-    )
-    google_sheets = GoogleSheetsService(app_paths)
-    studio_state = StudioState(
-        paths=app_paths,
-        db=db,
-        repo=repo,
-        engine=engine,
-        broadcaster=broadcaster,
-        queue=queue_service,
-        google_sheets=google_sheets,
-    )
+    """``worker_command``, ``google_api`` and ``colab_cli`` replace the v5 worker, the Google API and
+    the Colab CLI. Automated tests only."""
+    paths = AppPaths(Path(data_dir).resolve() if data_dir else default_data_dir())
+    dist = dist_dir if dist_dir is not None else paths.frontend_dist_dir
 
     @asynccontextmanager
-    async def lifespan(_app: FastAPI):
-        if start_worker:
-            queue_service.start()
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Before anything is written: 0.8 app and data folders must stay untouched.
+        check_app_folder(repo_root())
+        check_not_v08_data(paths.data_dir)
+        setup_logging(paths.logs_dir)
+        log.info("Starting %s %s (data folder: %s)", APP_NAME, APP_VERSION, paths.data_dir.name)
+        adopt_legacy_db(paths.data_dir)
+        apply_pending_restore(paths)
+        paths.ensure_directories()
+        db = Database(paths.db_path)
+        migrate(db, paths.pre_migrate_dir)
+        settings = SettingsService(db)
+        app.state.backup = BackupService(paths, db)
+        bus = EventBus()
+        generation = GenerationService(db, paths, settings, bus, worker_command or v5_worker_command)
+        sync = SyncService(db, paths, settings, google_api)
+        exchange = TaskExchange(db, paths, settings, bus)
+        colab = ColabRunner(paths, exchange, cli_factory=colab_cli)
+        generation.runners["colab"] = colab
+        colab.notify = lambda: generation.publish_status()
+        app.state.container = Container(
+            paths=paths, db=db, settings=settings, bus=bus, generation=generation, sync=sync,
+            lines=LineService(db, paths, settings), exchange=exchange, colab=colab,
+        )
+        if settings.get_all().get("colab_consented"):
+            # Sessions of this app left from an earlier run (the PC or the app stopped).
+            threading.Thread(target=colab.sweep, args=(settings.get_all(),), daemon=True, name="colab-sweep").start()
+        with DailyBackups(db, paths, lambda: settings.get_all()["daily_backup_keep"]):
+            generation.start()
+            try:
+                yield
+            finally:
+                generation.stop()
+        log.info("Stopped %s", APP_NAME)
 
-            def _bg_auto_backup() -> None:
-                try:
-                    run_daily_auto_backup_if_needed(db=db, paths=app_paths, repo=repo)
-                except Exception as exc:
-                    logging.getLogger("app.backup").warning("Daily auto backup skipped/failed: %s", exc)
-
-            threading.Thread(
-                target=_bg_auto_backup,
-                name="irodori-auto-backup",
-                daemon=True,
-            ).start()
-        try:
-            yield
-        finally:
-            if start_worker:
-                queue_service.stop()
-
-    app = FastAPI(title=APP_DISPLAY_NAME, version=APP_VERSION, lifespan=lifespan)
-    app.state.studio = studio_state
-
-    app.add_middleware(LocalSecurityMiddleware)
-    app.add_middleware(RequestLanguageMiddleware)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=[
-            "http://127.0.0.1:5173",
-            "http://localhost:5173",
-            "http://127.0.0.1:8765",
-            "http://localhost:8765",
-        ],
-        allow_credentials=False,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-    for api_router in ALL_API_ROUTERS:
-        app.include_router(api_router, prefix="/api/v1")
-
-    # Serve built React SPA if frontend/dist exists
-    dist_dir = app_paths.frontend_dist_dir
-    if dist_dir.is_dir():
-        assets_dir = dist_dir / "assets"
-        if assets_dir.is_dir():
-            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
-
-        @app.get("/{full_path:path}", include_in_schema=False)
-        def serve_spa(full_path: str):
-            candidate = (dist_dir / full_path).resolve()
-            if full_path and dist_dir.resolve() in candidate.parents and candidate.is_file():
-                if candidate.name == "index.html":
-                    return FileResponse(
-                        str(candidate),
-                        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
-                    )
-                return FileResponse(str(candidate))
-            return FileResponse(
-                str(dist_dir / "index.html"),
-                headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
-            )
-
+    app = FastAPI(title=f"{APP_NAME} API", version=APP_VERSION, lifespan=lifespan)
+    extra = DEV_ORIGINS if os.environ.get(DEV_ENV) == "1" else ()
+    app.add_middleware(HostOriginMiddleware, extra_origins=extra)
+    install_error_handlers(app)
+    app.include_router(router)
+    app.include_router(generation_routes.router)
+    app.include_router(sync_routes.router)
+    app.include_router(export_routes.router)
+    app.include_router(work_routes.router)
+    app.include_router(history_routes.router)
+    app.include_router(dictionary_routes.router)
+    app.include_router(character_routes.router)
+    app.include_router(character_routes.group_router)
+    app.include_router(trial_routes.router)
+    app.include_router(backup_routes.router)
+    app.include_router(diagnostics_routes.router)
+    _mount_frontend(app, dist)
     return app
 
+
+def _mount_frontend(app: FastAPI, dist: Path) -> None:
+    index = dist / "index.html"
+    if not index.is_file():
+        return
+    if (dist / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        if path.startswith("api/"):
+            return JSONResponse(error_body("not_found"), status_code=404)
+        candidate = (dist / path).resolve()
+        if path and candidate.is_file() and is_within(candidate, dist):
+            return FileResponse(candidate)
+        return FileResponse(index)

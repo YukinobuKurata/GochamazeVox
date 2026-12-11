@@ -1,49 +1,247 @@
-**English** | [日本語](ja/DATA_SCHEMA.md)
+# データの作り（GochamazeVox 0.9）
 
-# Database Schema
-
-GochamazeVox persists state in SQLite 3 (WAL mode, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 10000`) at `../user-data/database/irodori_studio.db`. All internal primary keys are immutable UUID strings separated from external CSV IDs, display names, and filenames.
-
-Current schema version: **`v6`** (migrations `001`–`006`). Before applying any new migration, a snapshot is automatically written to `user-data/backups/pre-migrate_*.db` via the SQLite Online Backup API.
+作成：2026-12-09（段階0）。0.8 系の同名の文書は `main` ブランチにあります。
+関連：[ARCHITECTURE.md](ARCHITECTURE.md)、[SYNC_DESIGN.md](SYNC_DESIGN.md)。
 
 ---
 
-## 1. Migration History
+## 1. データフォルダ（`..\user-data`）
 
-| Version | Name | Summary |
-|---:|---|---|
-| 1 | `001_initial_schema` | Core tables (projects, characters, presets, dialogues, assignments, jobs, takes, variants, dictionaries, import sources & mappings) |
-| 2 | `002_preset_lora_enabled` | `character_presets.lora_enabled` (independent LoRA toggle while preserving path) |
-| 3 | `003_character_sort_order` | `characters.sort_order` (persistent character ordering synced to Matrix columns) |
-| 4 | `004_phase3_variants_and_staleness` | `audio_variants.variant_number`, `issue_tags_json`, `dialogue_characters.staleness_ack_json` |
-| 5 | `005_phase4_library_and_processing` | Extended `audio_assets`, `audio_reuse_links`, `generation_jobs.queue_order`, search & diff indexes |
-| 6 | `006_unassigned_and_quick_generation` | `characters.is_system` (built-in preset-free unassigned slot), `quick_generations` (standalone quick synthesis history) |
+```text
+user-data\
+├ gochamazevox.sqlite3                  データベース（WAL。開発中の名前 gochamazevox-itts-v5.sqlite3 は起動時にこの名前に変える）
+├ projects\<プロジェクトのフォルダ名>\
+│   ├ takes\                             テイクの WAV（作ったら変えない。決定 3-2h、3-2l）
+│   └ source-backups\                    CSV・Excel の書き戻し前の控え（決定 3-2d、27-3）
+├ characters\<キャラクターID>\
+│   ├ image.<拡張子>                      キャラクターの画像
+│   ├ refs\                               参照音声のコピー（決定 6-10）
+│   ├ lora\                               LoRA のフォルダのコピー
+│   └ speaker-inversion\                  Speaker Inversion のファイルのコピー
+├ trials\                                 試し生成と辞書の試し読みの音声（キャッシュの整理で消せる。決定 25-6）
+├ exports\<プロジェクト名>_YYYYMMDD_HHMMSS\ 採用した音声・manifest・選んだ字幕と通しの音声
+├ backups\
+│   ├ daily\                              毎日の DB の控え（決定 12-5）
+│   ├ pre-migrate\                        データの作りを更新する前の控え（12-3）
+│   └ pre-restore\                        復元の前の控え（12-3）
+├ secrets\                                Google の OAuth のトークンと client_secret のコピー
+├ logs\
+├ cache\
+│   └ waveforms\<テイクID>.json            テイクの波形（バックアップの対象外）
+└ run\                                    サーバーの PID（起動・停止のスクリプトが使う）
+```
+
+- 全体のバックアップ（決定 12-2）は、利用者が選んだ保存先に ZIP で作る。既定は、データフォルダと同じ階層の `<データフォルダの名前>-backups\`（ふだんは `user-data-itts-v5-backups\`。確認用データ `user-data-itts-v5-check` なら `user-data-itts-v5-check-backups\` になり、混ざらない）。ZIP の形と復元は [5章](#5-バックアップのファイル) を参照。
+- 採用した音声は既定で `exports\` に書き出す。保存先を変更した場合も、選んだフォルダに日時付きの新しいフォルダを作る（[STAGE6.md](STAGE6.md) A-1）。
+- 波形のキャッシュには元の WAV のサイズと更新時刻を記録する。WAV が変わった時や、「診断と整理」でキャッシュを消した後は、次に波形を表示する時に作り直す（[STAGE_U.md](STAGE_U.md) U-8）。
 
 ---
 
-## 2. Main Tables
+## 2. データベースの基本
 
-| Table | Key Columns & Role |
+- データの作りの更新：1 番 `app_settings`（段階1）、2 番 生成に使う表（段階2）、3 番 `sources`・`line_baseline`・`exports`・`export_items`（段階3。書き出しの表は、結果の列「書き出しファイル」の計算に使うため先に作った）。
+
+- SQLite 3、WAL、`foreign_keys = ON`、`busy_timeout = 10000`。
+- 主キーは、UUID の文字列（プロジェクト単位の ZIP を別の PC で読み込んでも重ならないように）。元の台本の ID・表示名・ファイル名とは分ける。
+- データの作りの版は `PRAGMA user_version`。更新は `backend/app/db/migrations.py` に番号付きで足し、適用の直前に `backups\pre-migrate\` に控えを作る。
+- 更新 8（段階6）は `projects.export_prefs_json` を追加する。既存のプロジェクトは `{}` から始める。
+- 時刻は UTC の ISO 8601 文字列。
+- JSON の列は、中身の形を [ARCHITECTURE.md](ARCHITECTURE.md) と下の説明で決め、自由に使わない。
+
+---
+
+## 3. 表
+
+### 3-1. 設定
+**`app_settings`**：`key`（主キー）、`value_json`。
+例：表示言語、カラーモード、お知らせ、v5 のフォルダ、Python の場所、使うモデル（`normal`／`int8`）、テイクと書き出しのファイル名の形式、書き戻しのオン・オフ、全体のバックアップの保存先、毎日のバックアップの日数、前回の生成の本数。
+
+### 3-2. プロジェクト
+**`projects`**
+
+| 列 | 内容 |
 |---|---|
-| `schema_migrations` | `version` (PK), `name`, `applied_at` |
-| `app_settings` | `key` (PK), `value_json`, `updated_at` (engine paths, naming templates, auto-backup, `min_free_disk_mb`, etc.) |
-| `projects` | `id`, `name`, `description`, `project_type` (`video_script`/`voice_library`), `thumbnail_path`, `tags_json`, `default_settings_json`, `output_dir`, `archived`, `notes`, timestamps |
-| `characters` | `id`, `slug` (UNIQUE, e.g. `speaker_a`), `name`, `thumbnail_path`, `description`, `tags_json`, `notes`, `sort_order`, `archived`, `is_system` (built-in unassigned character slot), timestamps |
-| `character_presets` | `id`, `character_id` (FK), `name`, `is_default`, `base_model`, `model_precision`, `speaker_mode`, `ref_audio_paths_json`, `ref_latent_paths_json`, `speaker_inversion_path`, `lora_adapter_path`, `lora_enabled`, `base_caption`, `duration_mode`, `default_speed`, `target_seconds`, `seed_mode`, `fixed_seed`, `inference_params_json`, `dictionary_ids_json`, `version`, timestamps |
-| `audio_assets` | External/reference audio registry (`id`, `character_id`, `asset_type`, `storage_mode` [`reference`/`managed`], `filename`, `file_path`, `sha256`, `duration_ms`, `sample_rate`, `channels`, `file_size`, `content_text`, `is_missing`, etc.) |
-| `audio_reuse_links` | Confirmed cross-project audio reuse links (`id`, `dialogue_character_id` (FK), `source_type` [`take`/`variant`/`asset`], `source_id`, `file_path_snapshot`, `duration_ms`, etc.) |
-| `dialogues` | Dialogue metadata (`id`, `project_id` (FK), `external_id`, `category`, `original_text`, `text`, `tts_text`, `scene_id`, `cut_id`, `sort_order`, `common_caption`, `common_speed`, `extra_metadata_json`, `import_source_id`, etc.) |
-| `dialogue_characters` | **M:N junction for dialogue × character** (`id`, `dialogue_id` (FK), `character_id` (FK), `preset_id`, `tts_text`, `dictionary_enabled`, `caption_mode`, `caption`, `duration_mode`, `speed`, `target_seconds`, `seed`, `generation_status`, `review_status`, `staleness_flags_json`, `staleness_ack_json`, `selected_audio_type`, `selected_audio_id`). `UNIQUE(dialogue_id, character_id)` |
-| `generation_jobs` | Persistent queue (`id`, `batch_id`, `project_id`, `dialogue_character_id`, `status`, `priority`, `queue_order`, `num_candidates`, `snapshot_json`, `effective_generation_hash`, `error_code`, `error_message`, `error_detail`, timestamps) |
-| `audio_takes` | Generated Takes (`id`, `dialogue_character_id` (FK), `job_id`, `take_number`, `file_path`, `file_size`, `duration_ms`, `sample_rate`, `channels`, `used_seed`, immutable `snapshot_json`, `effective_generation_hash`, `review_status`, `issue_tags_json`, `is_incomplete`, `created_at`). `UNIQUE(dialogue_character_id, take_number)` |
-| `quick_generations` | Standalone quick-generation history (`id`, `text`, `resolved_tts_text`, `caption`, `base_model`, `model_precision`, `used_seed`, `snapshot_json`, `created_at`). `file_path` points to the WAV under `outputs/quick/`. Records `file_size`, `duration_ms`, `sample_rate`, and `channels`. |
-| `audio_variants` | Non-destructive FFmpeg processed variants (`id`, `source_take_id` (FK), `dialogue_character_id` (FK), `variant_number`, `variant_type`, `post_speed`, `params_json`, `file_path`, `duration_ms`, `review_status`, `issue_tags_json`, `created_at`) |
-| `dictionaries`, `dictionary_entries`, `dictionary_assignments`, `reading_overrides` | 6-tier multi-dictionary system, entry exclusions, and per-dialogue/per-assignment overrides |
-| `import_sources`, `import_mappings` | Re-import source history and saved column mapping presets |
+| `id` | UUID |
+| `name` | 表示名（`{project}`） |
+| `folder_name` | 保存フォルダの名前。作った時の名前で固定（決定 3-2l）。重なりなし |
+| `project_code` | `{project_id}` に使う短い番号（例：`p001`）。作った時に振る |
+| `description` | 説明メモ（B10） |
+| `export_prefs_json` | 採用した音声の前回の書き出し設定。保存先 `folder`、通しの字幕 `combined_srt`、通しの音声 `combined_wav`、セリフの間 `gap_sec`、字幕に話者名を付ける `speaker_names`、セリフごとの字幕 `per_line_srt` |
+| `created_at`、`updated_at`、`last_opened_at` | 最近開いた順（決定 25-24）に使う |
+| `deleted_at` | 削除の印（テイクのファイルは消さない。決定 B04） |
+
+**`project_dictionaries`**：`project_id`、`dictionary_id`、`sort_order`（使う共通辞書。決定 10-2、25-20）。
+
+### 3-3. 元の台本とのつながり
+**`sources`**（1つのプロジェクトに 0 か 1）
+
+| 列 | 内容 |
+|---|---|
+| `id`、`project_id` | |
+| `kind` | `google`／`xlsx`／`ods`／`csv` |
+| `locator` | Google はスプレッドシートの ID、ファイルはフルパス |
+| `tab_name`、`tab_id` | タブの名前と、Google のシートの ID（`gid`。名前が変わっても追えるように） |
+| `display_name` | 画面に出す名前（例：「台本」の「第1話」タブ） |
+| `id_prefix` | ID の頭に付ける文字（決定 4-5）。なければ空 |
+| `header_json` | 前回読んだ時の列の並び（列名と位置） |
+| `csv_encoding`、`csv_newline` | CSV の文字コードと改行（書き戻しで元に合わせる。決定 3-2d） |
+| `last_imported_at`、`last_written_at` | |
+
+### 3-4. セリフ
+**`lines`**
+
+| 列 | 内容 | 元の台本の列 |
+|---|---|---|
+| `id` | UUID | |
+| `project_id` | | |
+| `source_id_text` | 元の台本に書いてある ID の文字そのまま（決定 4-7。頭の文字は付けない形） | ID |
+| `match_key` | 照合用の鍵：頭の文字＋（数字だけなら数値にした文字、それ以外はそのまま）（決定 4-5、4-8） | |
+| `order_value` | 並び順（小数も可。文字は元の台本の書き方を `order_text` に保つ） | 並び順 |
+| `order_text` | 並び順の元の文字（書き戻しで形を変えないため） | |
+| `generate` | 生成する（1）／しない（0） | 生成 |
+| `speaker` | 話者の名前 | 話者 |
+| `voice_caption` | 声質 | 声質 |
+| `text` | セリフ（字幕用。辞書で書き換えない） | セリフ |
+| `reading` | 読み上げ（空なら `text` を使う） | 読み上げ |
+| `ref_set_name` | 参照の組の名前（空なら既定の組） | 参照の組 |
+| `style_caption` | 演技指示 | 演技指示 |
+| `speed` | 話速（空なら標準） | 話速 |
+| `seed` | シード（空なら乱数） | シード |
+| `cfg_override_json` | 強さの上書き（決定 23-6。元の台本の列にはしない） | |
+| `dict_enabled`、`dict_on_reading` | 辞書の ON／OFF、読み上げにもかける（D06） | |
+| `dict_excludes_json` | このセリフだけ外す辞書の項目の ID（D10） | |
+| `passthrough_json` | 引き継ぐ列の中身：`[[列名, 値], ...]`（元の台本の並びのまま） | 引き継ぐ列 |
+| `origin` | `source`（元の台本から）／`app`（このアプリで足した） | |
+| `in_source` | 元の台本にある（1）／消えた（0）（決定 5-5） | |
+| `deleted_at` | このアプリで消した印（元の台本からは消さない。決定 3-2d） | |
+| `adopted_take_id` | 採用中のテイク（1つ。決定 8-7） | |
+| `stale_ack_fingerprint` | 「作り直さずに印を消す」をした時の指紋（決定 9-5、25-8） | |
+| `sheet_row_hint` | 前回読んだ時の元の台本の行の番号（書き戻しの目安。照合は `match_key` で行う） | |
+| `created_at`、`updated_at` | | |
+
+- 一意：(`project_id`, `match_key`)。
+- 結果の3列（採用ファイル、書き出しファイル、長さ）は `lines` に持たず、採用と書き出しの記録から計算する（決定 3-2f〜3-2j）。
+
+**`line_baseline`**（前回そろえた時の値。衝突の判定に使う。決定 3-2d）
+
+| 列 | 内容 |
+|---|---|
+| `line_id`、`column_key` | 主キー。`column_key` は `order`、`generate`、`speaker`、`voice_caption`、`text`、`reading`、`ref_set_name`、`style_caption`、`speed`、`seed`、`result_adopted`、`result_exported`、`result_duration`、`id` |
+| `value` | そろえた時の値（元の台本の書き方の文字） |
+
+### 3-5. テイク
+**`takes`**
+
+| 列 | 内容 |
+|---|---|
+| `id` | UUID |
+| `line_id` | |
+| `take_no` | セリフの中の通し番号（1 から。続きから振る。決定 7-2）。画面の `t007` は 3 桁の表示 |
+| `file_rel_path` | データフォルダからの場所（フルパスは表示と書き戻しの時に作る） |
+| `duration_sec`、`sample_rate` | |
+| `seed`、`base_seed`、`candidate_index` | 実際のシード、基本のシード、何本目か（[ARCHITECTURE.md](ARCHITECTURE.md) 3-5） |
+| `fingerprint`、`fingerprint_parts_json` | 指紋と、部分ごとの値（理由の表示に使う。決定 9 章） |
+| `conditions_json` | 生成条件の記録：モデル、送った読み上げ文、演技指示、声の決め方と中身（参照音声のファイルと SHA-256）、LoRA、強さ、話速、`num_steps`、v5 の版、v5 の警告。**後から書き換えない** |
+| `rating` | 未評価は NULL、1〜5（決定 8-7） |
+| `rejected` | ✕（ボツ） |
+| `job_id` | どの生成の仕事で作ったか |
+| `created_at` | |
+| `file_deleted_at` | ✕ のテイクを利用者がまとめて削除した時（決定 7-8）。行は残す |
+| `location` | どこで作ったか：`local`（この PC）／`colab`／`external`（書き出した仕事を外で動かして取り込んだもの）。データの作りの更新 4（D-43） |
+| `gpu_name` | 作った GPU の名前（分かる時） |
+| `task_id` | 生成の仕事（D-41）の ID。`task_id` と `candidate_index` の組は重ならない（同じ結果の二重の取り込みを防ぐ） |
+
+### 3-6. 生成の仕事
+**`generation_jobs`**
+
+| 列 | 内容 |
+|---|---|
+| `id`、`project_id`（試しは NULL） | |
+| `kind` | `line`（セリフ）／`trial`（試し生成）／`try_read`（辞書の試し読み） |
+| `line_id`、`requested_count`、`done_count` | |
+| `options_json` | 今回だけ LoRA なし、同じシードで作り直す（基本のシード）など |
+| `status` | `queued`／`running`／`done`／`failed`／`canceled`／`paused` |
+| `error_code`、`error_detail` | |
+| `queue_order` | 並び（台本順。割り込みは小さい値） |
+| `created_at`、`started_at`、`finished_at` | |
+
+### 3-6-2. 書き出した生成の仕事
+**`external_tasks`**（データの作りの更新 4。D-44）
+
+| 列 | 内容 |
+|---|---|
+| `id` | 生成の仕事の ID（`task_id`） |
+| `package_id` | 書き出したパッケージの ID（結果の `results.json` と照らし合わせる） |
+| `project_id`、`line_id` | |
+| `task_json` | 書き出した時の仕事の全体（指紋、シード、入力のファイルの SHA-256） |
+| `fingerprint`、`take_count`、`imported_count` | |
+| `created_at`、`last_imported_at` | |
+
+### 3-7. キャラクター
+**`characters`**
+
+| 列 | 内容 |
+|---|---|
+| `id` | UUID |
+| `slug` | ID（英数字。`{character}`。一意。G03） |
+| `display_name` | 表示名。**セリフの「話者」と照合する名前**（→ [DECISIONS.md](DECISIONS.md) D-4） |
+| `sort_order` | 並び（決定 25-14） |
+| `image_rel_path` | 画像 |
+| `voice_mode` | `reference`／`speaker_inversion`／`voice_caption`／`none`（決定 6-1） |
+| `voice_caption` | 声の決め方が Voice Caption の時の声質 |
+| `default_style_caption`、`default_speed` | 既定の演技指示・話速（G07、G08） |
+| `seed_mode`、`fixed_seed` | 毎回変える／固定（G09） |
+| `cfg_json` | 5つの強さ（決定 23 章） |
+| `si_rel_path`、`si_base_model`、`si_sha256` | Speaker Inversion（決定 6-7） |
+| `lora_rel_path`、`lora_base_model`、`lora_sha256` | LoRA（決定 6-6） |
+| `speaker_group_id` | 話者グループ（`speaker_groups.id`）。NULL は「話者グループなし」（更新 7、[STAGE_S.md](STAGE_S.md) S-3） |
+| `created_at`、`updated_at`、`deleted_at` | |
+
+**`speaker_groups`**：`id`、`name`（一意）、`sort_order`、`created_at`。話者をまとめる箱。1人の話者は1つにだけ入る。消すと、中の話者は話者グループなしに移る（更新 7）。参照音声グループ（`ref_sets`）とは別のもの。
+
+**`ref_sets`**：`id`、`character_id`、`name`（キャラクターの中で一意）、`is_default`、`sort_order`（決定 6-12〜6-15）。
+**`ref_clips`**：`id`、`ref_set_id`、`file_rel_path`、`original_name`、`sha256`、`duration_sec`、`sort_order`（決定 6-13、25-15）。
+
+### 3-8. 辞書
+**`dictionaries`**：`id`、`kind`（`common`／`character`／`project`）、`owner_id`（キャラクターかプロジェクト。共通は NULL）、`name`、`sort_order`、`use_for_new_projects`（決定 25-20）。
+**`dictionary_entries`**：`id`、`dictionary_id`、`surface`（言葉）、`reading`（読み方）、`match_mode`（`exact`／`word_boundary`／`case_insensitive`）、`enabled`、`memo`、`sort_order`。
+
+- 効く順番：プロジェクト → キャラクター → 共通辞書（プロジェクトで選んだ順）。同じ言葉は先の辞書が勝つ（決定 10-2）。
+
+### 3-9. 試し生成・試し読み
+**`trial_audios`**：`id`、`kind`（`trial`／`try_read`）、`character_id`、`file_rel_path`、`duration_sec`、`seed`、`conditions_json`、`created_at`。
+
+### 3-10. 書き出し
+**`exports`**：`id`、`project_id`、`kind`（`audio`／`csv`）、`folder`（フルパス）、`filename_template`、`created_at`。
+**`export_items`**：`export_id`、`line_id`、`take_id`、`file_path`（フルパス）。
+
+- 「書き出しファイル」の列は、そのセリフの**最新の書き出し**の `take_id` が今の採用と同じで、ファイルがまだある時だけ埋める（決定 3-2j）。
+- `manifest.json` は先頭に `format: 1`、`project`、`created_at`、`gap_sec`、`combined_wav`、`combined_srt` を置き、`lines` に書き出し対象のセリフを台本順に並べる。`line_id` は台本での ID、`order` は台本全体での並び順（1 始まり）、`speaker_id` は登録済み話者の UUID。引き継ぐ列の名前はそのまま `passthrough` に置き、`manifest.csv` では末尾に並べる。音声の長さは個別の WAV、通しの時刻は形式をそろえた後のフレーム数から求める。
 
 ---
 
-## 3. Configuration Inheritance & Normalized Hash
-- Priority: `Job Override > DialogueCharacter > Dialogue Common > CharacterPreset > Project Default > App Default`.
-- Distinguishes `NULL` (inherit) from explicit disable (`caption_mode = 'none'`, `lora_enabled = 0`).
-- `effective_generation_hash` computes a SHA-256 over the normalized final engine inputs, preventing false staleness warnings on subtitle-only, thumbnail, display-name, or note changes.
+## 4. 計算で出す値（DB に持たない）
+
+| 値 | 出し方 |
+|---|---|
+| 採用ファイル | `adopted_take_id` のテイクのフルパス |
+| 長さ（秒） | 採用中のテイクの `duration_sec`（小数第2位まで） |
+| 書き出しファイル | 3-10 の規則 |
+| 作り直しの印と理由 | [ARCHITECTURE.md](ARCHITECTURE.md) 5 章 |
+| セリフの状態 | 未生成、生成中、テイクの数、未評価の数、★の最高、採用済み、未反映（`line_baseline` と今の値が違う）、声質だけ、声の指定なし、参照の組が見つからない、生成しない |
+
+---
+
+## 5. バックアップのファイル
+
+### 全体のバックアップ
+
+- `GochamazeVox-backup_YYYYMMDD_HHMMSS.zip` の中に、SQLite のバックアップ機能で作った DB と、`projects/`、`characters/`、`dictionaries/`、`config/` の中身を入れる。辞書とアプリの設定は DB にも含まれる。
+- `backup.json` に `format: 1`、`app_version`、`db_version`、`created_at`（UTC）、`projects`（削除済みを除くプロジェクト数）、`takes`（テイク記録数）を記録する。秘密情報、ログ、キャッシュ、試し生成、書き出し、ほかのバックアップ、一時ファイルは含めない。
+- 復元の予約は `run/restore-request.json` に保存する。次の起動時に ZIP を検査してから、対象の DB とフォルダを `backups/pre-restore/日時/` に控えて置き換える。中断時には `run/restore-transaction.json` をもとに元の状態へ戻す。成功・失敗は `run/restore-result.json` に記録する。
+- 毎日の自動バックアップは `backups/daily/GochamazeVox-daily_YYYYMMDD.sqlite3`。日付は PC の現地時刻を使い、設定で選んだ最新の日数分を残す。
+
+### プロジェクトの ZIP
+
+- `<プロジェクト名>_YYYYMMDD_HHMMSS.zip` の `project.json` に `format: 1`、`app_version`、`db_version`、`project`、`lines`、`takes`、`dictionaries`、`entries`、`speakers`、`source` を記録する。話者は表示名と ID の控えだけ。元の台本の場所は `source` に控える。
+- 音声は `takes/` に入れる。利用者がファイルを削除済みのテイクは記録だけを入れる。読み込み時は新しいプロジェクトとセリフ・テイクを作り、採用テイクとプロジェクトの辞書の参照を新しい ID に付け替える。元の台本は読み込み後に接続できる。

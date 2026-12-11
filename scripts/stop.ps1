@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "runtime_tools.ps1")
 $UserDataDir = Get-GochamazeVoxDataDir $RepoRoot
-$PidFile = Join-Path $UserDataDir "config\studio_server.pid"
+$PidFile = Join-Path $UserDataDir "run\server.pid"
 
 if (-not (Test-Path $PidFile)) {
     Write-Host "起動中の GochamazeVox プロセス記録が見つかりませんでした。" -ForegroundColor Yellow

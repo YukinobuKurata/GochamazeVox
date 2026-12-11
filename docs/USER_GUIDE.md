@@ -1,115 +1,355 @@
 **English** | [日本語](ja/USER_GUIDE.md)
 
-# User Guide (Full Feature Manual)
+# User Guide (GochamazeVox 0.9)
 
-This guide covers all features of **GochamazeVox** — from character presets and batch voice generation to waveform auditioning, parallel candidate comparison, FFmpeg post-processing, multi-dictionary management, cross-project asset reuse, batch export, and backups.
+This guide explains every feature of GochamazeVox 0.9, screen by screen. If you have not set it up yet, see [Getting Started](GETTING_STARTED.md) first.
 
-> New to GochamazeVox or IT tools? Start with the beginner-friendly **[Getting Started Guide](GETTING_STARTED.md)** first.
+## Contents
 
----
+1. [The screens](#1-the-screens)
+2. [Projects and source scripts](#2-projects-and-source-scripts)
+3. [The line list and line details](#3-the-line-list-and-line-details)
+4. [Generate](#4-generate)
+5. [Compare and adopt](#5-compare-and-adopt)
+6. [Needs-regeneration marks](#6-needs-regeneration-marks)
+7. [Undo and redo](#7-undo-and-redo)
+8. [Generate with Google Colab](#8-generate-with-google-colab)
+9. [Speakers (voice settings)](#9-speakers-voice-settings)
+10. [Dictionaries (fixing pronunciation)](#10-dictionaries-fixing-pronunciation)
+11. [Export](#11-export)
+12. [Backup and restore](#12-backup-and-restore)
+13. [Settings](#13-settings)
+14. [Where your data is, and safety](#14-where-your-data-is-and-safety)
 
-## 1. Setup, Launch, Stop & Diagnostics
+### Words used in this guide
 
-For the Windows release ZIP, extract the archive before running the commands below from the extracted folder.
-
-| Action | Double-click | PowerShell |
-|---|---|---|
-| Launch and set up on first run (`http://127.0.0.1:8765`) | `start.bat` | `.\start.bat` |
-| Stop | `stop.bat` | `.\stop.bat` |
-| Check the environment and database | `diagnose.bat` | `.\diagnose.bat` |
-| Open in a regular browser tab | `scripts\start_browser.bat` | `.\start.bat -Browser` |
-
-For a Git checkout, see [Build from source](GETTING_STARTED.md#build-from-source).
-
-- Your existing `Irodori-TTS` environment, `.venv`, and pretrained/fine-tuned models (Speaker Inversion / LoRA) are used **read-only** and are never modified.
-- You can also restart the server safely from the **Settings** tab using the **Restart App** button.
-- **UI Language & Theme**: Click **`JA / EN`** in the top-right bar to switch between Japanese and English (browser language is auto-detected on first visit and synced across tabs), or pick **Browser Auto / 日本語 / English** and **System / Light / Dark** under **Settings → Appearance & Theme (Dark / Light & Language)**.
-
----
-
-## 2. Characters & Voice Presets ("Presets" Tab)
-
-1. **Register & Edit Characters**: Click **`+ Add`** in the top-left sidebar to register a Character ID (e.g., `speaker_a`) and Display Name (e.g., `Character A`). You can also rename the ID (`slug`) or display name later via the pencil icon in the preset toolbar without breaking internal dialogue links or existing Takes. If a machine-local `local_defaults.json` is configured, you can also use the **Bootstrap Local Defaults** button.
-2. **Reorder Characters**: Drag and drop or click `↑` / `↓` in the left sidebar to reorder characters; the order automatically syncs to the Matrix view columns and dropdown menus.
-3. **Speaker Mode (Mutually Exclusive)**: Choose exactly one of Reference Audio (single/multi), Speaker Inversion (`.speaker.safetensors`), Reference Latent, or No Reference (Caption only).
-4. **Independent LoRA Toggle & Compatibility Check**: Toggle LoRA ON/OFF without losing the saved adapter path. Model/LoRA/Speaker Inversion size mismatches are automatically detected before generation with a 1-click fix banner.
-5. **Audition & Reference Comparison Bench**: Compare reference audio against instant test generations in the right pane; speed multiplier and target duration (`seconds`) can be saved to presets. You can also open the preview cache folder (`user-data/cache/previews/`) directly in Windows Explorer from the test generation card.
-6. **Preset-Scoped Dictionaries**: Assign character-specific dialect or pronunciation dictionaries directly to a preset.
-
----
-
-## 3. Dialogue Scripts, List / Matrix Views & Batch Generation ("Dialogues" Tab)
-
-### 3-1. Four Ways to Add Scripts
-1. **Inline Quick Add / `+ Add Dialogue` (Preset-Free Supported)**: Rapidly add lines from the bottom bar by pressing `Enter`. You can select **"No Character (Free)"** (or leave 0 characters checked in **Add Dialogue**) to synthesize from `text` (+ optional `caption`) without creating any character presets first. Supports inline ruby (`|赤い花《レッドフラワー》`) and all 45 official style emojis.
-   - **Standalone `Quick Gen` (top bar)**: Generate a WAV to `user-data/outputs/quick/`. From the history, **Reuse Text & Seed** fills in the original text and caption and restores the Seed when recorded. Import a clip into a project as Take 1, or register it as reference audio for a new character, an existing preset, or the audio library. For archiving the standalone WAVs, see [Maintenance](MAINTENANCE.md#2-backups--restores).
-2. **Bulk Paste**: Paste multi-line scripts (e.g., `speaker_a: Hello!`) to auto-assign characters.
-3. **Unified Script Import Wizard (CSV / TSV Copy-Paste / Read-Only Google Sheets)**:
-   - Supports both Wide (standard A–P compatible + dynamic `<slug>_caption`) and Long formats.
-   - Re-import shows a detailed per-row / per-character diff preview (new, text changed, settings changed, metadata only, removed) while preserving existing Takes.
-4. **Project Duplicate / JSON Import**: Duplicate, export/import JSON, or create project ZIP backups from the top project bar.
-
-### 3-2. List View & Character Matrix View
-- Switch between **List** and **Matrix** views in 1 click (remembered per project; Voice Library mode defaults to Matrix).
-- In Matrix view, rows = lines and columns = characters, showing generation/adoption status and Take counts, with 1-click cell/column assignment, row/column bulk selection, and per-character summaries.
-- Lightweight virtual scrolling automatically activates above 80 rows for smooth editing at 500–1,000+ lines.
-
-### 3-3. Bulk Edit, Filtering & Shortcuts
-- **Advanced Filters, Sort & Column Visibility**: Filter by category, scene ID, tags, review status, dictionary application, and staleness flags; 6 sort modes and saved column visibility preferences.
-- **Bulk Edit Modal**: Apply preset, Caption (overwrite/append/clear), speed/target seconds, dictionary ON/OFF, category, scene ID, and tags across selected rows.
-- **Batch Generation & Model/LoRA Grouping**: Choose candidate count (1–4) and execution order (Script Order / **Model & LoRA Grouped** / By Character) to minimize VRAM reloads.
-
-### 3-4. Keyboard Shortcuts (Press `?` to view)
-| Key | Action |
+| Word | Meaning |
 |---|---|
-| `Space` | Play / Pause |
-| `↑` / `↓` or `J` / `K` | Previous / Next dialogue line |
-| `[` / `]` | Switch Take on selected line |
-| `A` | Adopt current Take |
-| `R` | Retake (new Seed) |
-| `C` | Open Parallel Candidate Comparison Modal |
-| `1` / `2` / `3` / `4` | Set review status (Adopted / Pending / Needs Retake / Rejected) |
-| `?` | Show Keyboard Shortcuts modal |
+| Source script | The Google Sheets, Excel, Calc, or CSV file where your script is written |
+| Line | One row of the script (including sound-effect rows) |
+| Speaker | The name of the person who speaks the line |
+| Take | One audio clip made by one generation. You make several from the same line and choose one to use |
+| Adopt | Choose the one take that the line actually uses |
+| Reading | The text that is actually read aloud. You write tags and pronunciation fixes here |
+| Delivery | How to speak (Style Caption in v5) |
+| Voice description | The voice described in words (Voice Caption in v5) |
 
 ---
 
-## 4. Auditioning, Waveform Scrubbing, Parallel Comparison & FFmpeg Post-Processing
+## 1. The screens
 
-- **Bottom Transport Dock & Lazy-Loaded Waveforms**: Continuous playback, non-destructive playback speed, Canvas waveform click/drag seek, open folder, and copy file path.
-- **Parallel Candidate Comparison & Quality Review (`C`)**: View all Takes and AudioVariants side by side (A/B/C cards) with instant waveform switching, parameter diffs, 13 issue tags, notes, and adoption.
-- **FFmpeg Non-Destructive Audio Processing**:
-  - Always derives a new `AudioVariant` from the original Take — original WAVs are never overwritten or degraded.
-  - Supports **speed (`atempo`), gain (dB), loudness normalization (LUFS), silence trim, silence padding (ms), and sample rate conversion (48kHz / 44.1kHz / 24kHz)** in a single pass, with A/B auditioning and batch processing.
+Use the tabs at the top to switch between four screens.
 
----
+| Tab | What you do there |
+|---|---|
+| **Projects** | List the lines of a script, make takes, compare them, adopt, and export. You usually work here |
+| **Speakers** | Register how each speaker's voice is made (reference audio and so on). You can also try test generation |
+| **Dictionary** | Make tables that fix pronunciation |
+| **Settings** | Irodori-TTS and model, Google, Colab, backups, diagnostics, and more |
 
-## 5. User Dictionaries, Ruby Notation & Staleness Diff Management ("Dictionaries" Tab)
-
-- Manage global, domain, character-preset, and project dictionaries under strict 6-tier priority (plus inline ruby Tier 0). See [DICTIONARY.md](DICTIONARY.md).
-- Fix misreadings directly from the audition dock via **Fix Reading & Retake**.
-- Use **Staleness Report** to inspect exactly which generated Takes were affected by script, dictionary, setting, or reference asset changes, and either regenerate only affected lines or acknowledge and keep current takes.
+The Projects screen has the **line list** on the left, **Line details** at the top right, **Takes** at the bottom right, and the **playback bar** and **generation progress** at the bottom.
 
 ---
 
-## 6. Cross-Project Audio Library & Reuse ("Library" Tab)
+## 2. Projects and source scripts
 
-- **Search Across All Projects**: Filter and audition adopted/all Takes and Variants from past projects, or promote any generated audio into a character's reference audio.
-- **Confirmed Reuse**: Reuse existing audio in another project as a reference link without duplicating WAV files (automatically reflected in export manifests).
-- **External / Reference Audio Registry**: Register single files or scan folders (`reference` / `managed`) with SHA-256 deduplication and missing-file detection/relinking.
+One project matches one script (one tab of a source script).
+
+### Make a project
+
+The first time you use this app, a box called **Getting started** is shown in the middle of the window; press the blue **+ New project…** button in it. For later projects, press the **⋯** button at the top left of this app's window and choose **+ New project…** at the top of the menu. You can also choose **+ New project…** at the bottom of the menu that opens from "▾" next to the project name.
+
+In the **New project** window, enter a name in **Project name**, then choose one of the two options below it.
+
+- **From a source script**: choose a file (Excel, Calc, CSV) or Google Sheets, then **Find tabs** → **Next (review contents)**. You can check what will be imported before importing it.
+- **Empty project**: write the script inside this app. You can connect a source script later with **Connect or change the source script…**.
+
+### Source script columns
+
+Each column is recognized by its name in the first row. The official English names include `ID`, `Order`, `Generate`, `Speaker`, `Voice description`, `Line`, `Reading`, `Reference set`, `Delivery`, and `Speed` (Japanese column names are recognized too).
+
+- Columns this app does not use (scene, cut, and so on) are kept as they are, as **pass-through columns**.
+- If there is an export-file column, the location (full path) of the exported audio can be written into it.
+
+### Make a script by pasting
+
+With **Paste script**, paste text like the following to add lines. You can also paste a table copied from a spreadsheet.
+
+```text
+Akari: Good morning!
+Uki: Hey, can I tell you something?
+```
+
+### Go back and forth with the source script
+
+| Button | What it does |
+|---|---|
+| **Import from source script** | Brings changes in the source script into this app. First you review a list of what changes (new lines, changed lines, lines gone from the source script, conflicts), then apply it |
+| **Write to source script** | Writes your changes in this app (reading, speaker, and so on) back to the source script. You can review it before writing |
+
+- **Conflict**: the same place was changed to different values both in this app and in the source script. You choose which value to keep.
+- Lines that disappeared from the source script are not deleted from this app. They move to "lines not in the source script" at the bottom of the list. Their takes are not deleted either.
+- To write back to Google Sheets, turn on **Write back to source script** in Settings and sign in with the "view and edit" permission ([Google Sheets setup](GOOGLE_SHEETS_SETUP.md)).
+
+### The project "⋯" menu
+
+You can rename, choose common dictionaries, connect or change the source script, open the source script location, open the project folder, duplicate, save to a ZIP, and remove from the list. A project removed from the list can be brought back with **Undo** in the notice that appears at that time. Its audio files and folder stay on your PC.
 
 ---
 
-## 7. Batch Adopted Audio Export & Script CSV Export
+## 3. The line list and line details
 
-- **Batch Export Audio**: Non-destructively copies adopted Takes and Variants, with an optional fallback to the latest Take. Choose `manifest.csv` (UTF-8 BOM, optional CSV formula escaping) and `manifest.json` (including `duration_ms` and ruby-stripped `subtitle_text`) independently. Both are selected by default.
-- **Export CSV**: Export edited scripts in Wide or Long CSV format and open the destination folder directly from the completion toast.
+### The line list
+
+- Columns: order, ID, speaker, line, length, state, actions. Drag the right edge of the state column to change its width.
+- At the top, filter by speaker and state, and choose the sort order. When sorted by script order, drag the handle on the left to reorder.
+- **Selecting**: use the checkboxes on the left. The header checkbox shows a dash when some lines are selected; pressing it clears the selection. When nothing is selected, pressing it selects all lines shown.
+- With lines selected, you can: **Generate**, **Edit together…** (speaker, reference audio group, delivery, speed, voice description), generate or skip, **Keep as is** (clear the needs-regeneration mark), and duplicate the checked lines.
+- Row actions on the right: ▶ (play the adopted take), generate, open folder, remove from the list, duplicate.
+
+### Line details
+
+At the top right, edit the selected line. Changes are saved automatically after a short pause.
+
+| Field | Contents |
+|---|---|
+| Speaker | Choose from the list or type. Registered speakers have a colored name tag; unregistered speakers have a dotted circle. Register an unregistered speaker with **＋ Register** |
+| Line | The original text, used for subtitles |
+| Reading | The text actually read aloud. If empty, the line text is read. Use **Tag ▾** to insert [tags](#tags), and **Ruby** to insert a pronunciation (`｜漢字《かんじ》`) |
+| Reference audio group | If empty, the speaker's default reference audio group is used |
+| Voice description | A voice described in words, used for unregistered speakers |
+| Delivery | How to speak. Putting a tag at the start of the reading sometimes works better |
+
+- **Before sending (the text that is sent)**: check the actual text sent, after dictionaries and tags are applied.
+- **Advanced**: speed, seed, and overrides of the five strengths (CFG).
+- **Remove this line from the list**: the audio files stay, and **Undo** brings it back.
+
+### Tags
+
+Write `[...]` or `<...>...</...>` in the reading to ask for acting such as laughing or whispering. Pick from the quick reference in **Tag ▾** to insert them. The available tags follow the Irodori-TTS v5 list.
 
 ---
 
-## 8. Backup, Restore & Maintenance ("Settings & Diagnostics" Tab)
+## 4. Generate
 
-1. **Full Backup ZIP**: Uses the SQLite Online Backup API. The default includes the database and settings. The audio option also includes Takes, Variants, and managed assets. Archive standalone quick-generation WAVs separately. See [backup coverage](MAINTENANCE.md#2-backups--restores).
-2. **Project Backup ZIP**: Export an individual project ZIP (with optional WAVs) from the project toolbar.
-3. **Restore**: Review the dry-run results (SHA-256, schema compatibility, item counts) before applying. If a full restore fails, GochamazeVox attempts to roll back the database. Audio files already extracted can remain. See [the restore procedure](MAINTENANCE.md#2-3-safe-restore-procedure). A project backup restores as a new project.
-4. **Automatic Backups**: Creates daily lightweight DB backups on startup (default retention: 10) and automatic pre-migration backups.
-5. **Diagnostics, Cache Cleanup & Logs**: Check DB integrity and corrupted WAVs, clean preview/waveform caches safely, inspect secret-masked logs, and export a diagnostic JSON bundle.
+1. Select lines (under the list), and press **Generate**.
+2. In **Takes per line**, set how many takes to make per line.
+3. With "▾" to the right of **Generate**, switch where to generate (this PC / Google Colab) and **Generate without LoRA**.
+
+### Generation progress
+
+The bar at the bottom shows overall progress, the current generation's progress, and an estimate of the time left.
+
+- You can **Pause**, **Resume**, and **Cancel**. Under **Details**, check waiting and failed generations, and use **Generate again**.
+- The first generation after starting the app loads the model, which takes a while. Meanwhile it says "Getting ready to generate".
+- The top bar shows the engine state (starting, loading the model, generating) only when there is something to know.
+- When all generation is done, you are notified with a sound and a Windows notification (change this in [Settings](#13-settings)).
+
+---
+
+## 5. Compare and adopt
+
+**Takes** at the bottom right lists the takes of the selected line.
+
+| Control | What it does |
+|---|---|
+| ▶ | Play or pause |
+| Waveform | Plays from the point you press. The played part changes color |
+| ★ | Rating (1–5). Press the same star again to clear it |
+| ✕ | Marks a take you will not use. Marking the adopted take also un-adopts it |
+| Adopt | Makes this take the one this line uses |
+| ⋯ | Regenerate with the same seed, edit reading and regenerate, overwrite the line details with this take's generation settings, add this voice to a reference audio group, copy file location (full path), open folder |
+
+- At the top, filter by rating and choose the order (newest, number, rating). You can also switch **Show ✕** and **Play the next take automatically**.
+- **Edit reading and regenerate**: fix the reading, then make new takes. You can also register the selected words in a dictionary. The line (subtitle text) does not change.
+
+### Keyboard (takes)
+
+| Key | What it does |
+|---|---|
+| Space | Play or stop |
+| ↑ ↓ | Previous or next take |
+| J K | Previous or next line |
+| 1–5 | Stars |
+| 0 | Clear stars |
+| X | ✕ |
+| Enter | Adopt or un-adopt |
+
+### Playback bar
+
+The bar at the bottom moves to the previous or next line, plays the script through (the adopted takes, in script order), and sets the playback speed and volume. Press the bar's waveform to jump to that point. While the bar's waveform is selected, ← → move 1 second and Space plays or pauses.
+
+---
+
+## 6. Needs-regeneration marks
+
+If a line's conditions change after its takes were made (reading, the speaker's reference audio, dictionaries, the model in use, and so on), the line and its takes get a **needs-regeneration** mark. What changed is shown in the state column and in the line details.
+
+- To regenerate, just press **Generate**.
+- If you do not need to regenerate, clear only the mark with **Keep as is**.
+
+---
+
+## 7. Undo and redo
+
+Actions on the Projects screen can be undone.
+
+| Action | How |
+|---|---|
+| Undo | Ctrl+Z, or ↶ in the top bar |
+| Redo | Ctrl+Shift+Z or Ctrl+Y, or ↷ |
+
+- Hover over ↶ to see what will be undone. After undoing, you can also press **Redo** in the notice at the bottom.
+- **Can be undone**: removing lines, reordering, editing together, editing line details (after they are saved), ratings, ✕, adopting and un-adopting, overwriting with generation settings.
+- **Cannot be undone**: generating, importing, writing to the source script, exporting, backup and restore, actions on the Speakers and Dictionary screens, and actions from AI (MCP).
+- While you are typing in a text field, Ctrl+Z is the normal text undo.
+- The undo history is kept per project, only while this app is open (up to 50 actions).
+- If the line was changed elsewhere (another tab or an AI), nothing is changed and you see a message that it cannot be undone because it changed elsewhere.
+
+---
+
+## 8. Generate with Google Colab
+
+Instead of this PC's GPU, you can generate with the Google Colab GPU of your own Google account.
+
+### Preparation
+
+1. Install Google's official Colab CLI (the `colab` command) and sign in once, following its instructions.
+   - The Colab CLI officially supports Linux and macOS. It worked on the author's Windows 11, but it may not work in every environment.
+2. In **Generation and Colab** in Settings, set the Colab CLI location (if empty, it is found on PATH), the GPU preference order, the GPU wait limit, the auto-stop idle time, and the max compute units per run.
+
+### Generate
+
+1. With "▾" to the right of **Generate**, set where to generate to **Google Colab**.
+2. The first time, a confirmation window appears. Check what is sent to Colab (reading text, delivery, voice description, reference audio) and agree. You can withdraw your consent in **Generation and Colab** in Settings.
+3. Getting a GPU can take a few minutes.
+4. When you are done, press **Stop Colab**, or it stops automatically after the time you set.
+
+- Using Colab may cost money or compute units from Google. Setting a compute unit limit is a good idea.
+- Speakers with a LoRA can also be generated on Colab (with the standard model).
+
+---
+
+## 9. Speakers (voice settings)
+
+On the **Speakers** screen, register each speaker's voice. If you register a speaker with the same display name as in the script, it is used for that speaker's lines.
+
+- **＋ Add speaker**: register a new speaker.
+- **Speaker groups**: boxes for grouping speakers (for example main, supporting, title A). Each speaker belongs to one group. Move them by dragging.
+- Add an image, and it appears in the list and in suggestions.
+
+### How the voice is made
+
+| Method | Contents |
+|---|---|
+| Reference audio | Register recordings whose voice is imitated. A set of recordings is called a **reference audio group**, and each speaker can have several (for example everyday, shouting). One of them is the default reference audio group, used when a line's reference audio group field is empty |
+| Voice Caption | Describe the voice in words |
+| Speaker Inversion | Use a Speaker Inversion file for v5 |
+| None | No voice is specified |
+
+- You can also set the **default delivery, default speed, and seed** (random each time / fixed).
+- **LoRA**: register a LoRA folder trained on Irodori-TTS v5-Small. It works only with the standard model.
+- Change the five strengths (CFG) under **Advanced**.
+
+### Test generation
+
+With **Test generation** on the right, try the speaker's voice without putting it into a project. If you like a voice, register it as reference audio with "add this voice to a reference audio group".
+
+### Export and import
+
+From the speaker's "⋯", export the speaker settings to a ZIP and import them in another environment (reference audio, image, and LoRA are included).
+
+---
+
+## 10. Dictionaries (fixing pronunciation)
+
+On the **Dictionary** screen, make tables that fix how words are read.
+
+| Dictionary | Where it applies |
+|---|---|
+| Project dictionaries | Only that project |
+| Speaker dictionaries | Only that speaker's lines |
+| Common dictionaries | Projects you choose. Make as many as you like |
+
+- From highest priority: **project → speaker → common dictionaries**. Reorder the common dictionaries in the list on the left.
+- Entries: word, reading, match type (exact match, English word boundary, ignore case), enabled or disabled, notes.
+- When you add or change entries, **Lines whose pronunciation changes** appears on the right. Lines that already have takes get a needs-regeneration mark.
+- **Try pronunciation** reads text with the dictionaries applied.
+- From "⋯", import from CSV, JSON, or Google Sheets, and export to CSV or JSON. Entries can also be moved or copied to another dictionary.
+- Tags in the reading are sent as they are. You can write ruby directly, like `｜赤い花《レッドフラワー》`.
+
+---
+
+## 11. Export
+
+With **Export** at the top, choose what to export.
+
+### Adopted audio
+
+Copies the adopted takes into one folder, with export file names.
+
+- **Target**: all adopted lines, or the selected lines.
+- **Location**: by default, `exports\<project name>_date-time\` in the data folder. With **Change…** you can choose another folder, and it is remembered per project. A new folder with the date and time is made every time, so earlier exports are never overwritten.
+- **File names**: the script order number is added at the start. Change the pattern in **File names** in Settings.
+- **manifest**: `manifest.json` and `manifest.csv` contain the line ID, speaker, text, file name, length, rating, pass-through columns, and more. Use them in video editors and other tools.
+- **Also export**:
+  - Subtitles (SRT, with times that match the combined audio)
+  - Audio with all lines joined into one file (WAV). You set the gap between lines (seconds)
+  - The speaker's name before each subtitle (for example, Aoi: Good morning)
+  - Per-line subtitles (SRT, one for each audio file)
+- If some lines are not adopted, or some adopted takes need regeneration, you are told before exporting.
+- With **Write to the source script after exporting** checked, the audio locations (full paths) can be written into the source script's export-file column.
+- After exporting, **Open folder** opens the export folder.
+
+### Script CSV and more
+
+Saves the lines with the same columns as the source script, to CSV, Excel, or Google Sheets. Use it also to save a script made in an empty project as a table.
+
+---
+
+## 12. Backup and restore
+
+| Kind | Contents |
+|---|---|
+| Daily automatic backup | Backs up only the database every day. You choose how many days to keep (default 14) |
+| Full backup | Puts the database, audio, dictionaries, and speaker settings and files into one ZIP. Make it with **Back up now** in **Backup and restore** in Settings. It is never deleted automatically |
+| Project ZIP | Saves one project to a ZIP, which can be imported as a new project in another environment. From the project "⋯" |
+| Duplicate project | Duplicates a project in the same environment (you choose whether to copy the takes too) |
+
+- Full backups are saved by default to `user-data-backups` next to the data folder. You can change this in Settings.
+- **Restore**: check the contents in the list first, then schedule the restore. The restore happens **the next time this app starts**. Right before it, your current data is saved automatically (`backups\pre-restore`).
+
+---
+
+## 13. Settings
+
+| Section | Contents |
+|---|---|
+| General | Language (日本語 / English), color mode, completion notices (sound / Windows notification / both; also when stopped partway) |
+| Irodori-TTS and model | Irodori-TTS v5 folder, Python location, model to use (standard / low-memory), model locations, environment check |
+| File names | Patterns for take file names and export file names |
+| Google Sheets | Register client_secret, sign in, write back to the source script |
+| Generation and Colab | Where you usually generate, Colab consent, CLI location, GPU order and wait times, compute unit limit |
+| Backup and restore | Location, days to keep daily backups, full backups, restore |
+| Diagnostics and cleanup | Release VRAM when not generating, integrity check, clean up cache, folder usage, latest log, and a diagnostics report for asking for help |
+| Export and import settings | Export this screen's settings to JSON and import them in another environment (Google sign-in information and secrets are not included) |
+| About this app | Version, data location, this app's address, links to the guides |
+
+- Changing the model gives needs-regeneration marks to the takes made with the previous model.
+- Windows notifications need Microsoft Edge's notification permission. If no permission prompt appears, follow the steps shown under **General** in Settings.
+
+---
+
+## 14. Where your data is, and safety
+
+- Your data goes into `user-data` next to this app's folder (for example, if the app folder is `C:\Tools\GochamazeVox\app`, the data is in `C:\Tools\GochamazeVox\user-data`). You can change it with the environment variable `GOCHAMAZEVOX_ITTS_V5_DATA_DIR`.
+  - `projects\`: take audio for each project
+  - `characters\`: speakers' reference audio, images, and LoRA
+  - `exports\`: exports
+  - `backups\`: daily automatic backups and the copies saved before a restore
+- This app runs only inside this PC (`127.0.0.1`). Other PCs cannot connect to it.
+- Take and reference audio files are never overwritten, moved, or deleted automatically.
+- Google sign-in information is saved only in `secrets\` in the data folder, and is never included in logs, settings exports, or diagnostic information.
+- The Irodori-TTS v5 folder and models are only read, never changed.
+
+You can also control this app from AI apps (such as Claude Code). See [Using MCP](MCP.md).

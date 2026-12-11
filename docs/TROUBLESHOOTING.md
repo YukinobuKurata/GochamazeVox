@@ -1,96 +1,207 @@
 **English** | [日本語](ja/TROUBLESHOOTING.md)
 
-# Troubleshooting Guide
+# Troubleshooting (GochamazeVox 0.9)
 
-Common issues and solutions for setup, startup, GPU voice synthesis, imports, and backup restoration. Start by running `diagnose.bat` (or `.\scripts\diagnose.ps1`) to inspect your environment.
-
----
-
-## 1. Startup, Port & Browser Issues
-
-### The ZIP is still open or Windows shows a warning
-
-Right-click the official release ZIP and choose **Extract All…**. Use a short path outside OneDrive, such as `C:\Tools\GochamazeVox`, then double-click `start.bat` in the extracted folder.
-
-If **Windows protected your PC** appears, verify the ZIP came from the official Releases page. Then choose **More info → Run anyway** if Windows offers it. You can also right-click the downloaded ZIP before extracting it, open **Properties → General**, tick **Unblock** if shown, and click **Apply**.
-
-### First-time setup stops
-
-Run `diagnose.bat` and check the end of `../user-data/logs/setup.log`. Check your internet connection and disk space. If uv could not be installed, follow the [official Windows instructions](https://docs.astral.sh/uv/getting-started/installation/) and reopen `start.bat`.
-
-### The app window does not open or the port is in use
-
-Use `scripts\start_browser.bat` or `.\start.bat -Browser` to open a normal browser tab. If another app uses port 8765, run `.\start.bat -Port 8766`. For a blank page, try `Ctrl + Shift + R` in a regular tab and re-extract the full ZIP if necessary. For a source checkout, rebuild with `.\scripts\setup.ps1 -Dev`.
+Common causes and fixes when something does not work. If this does not solve it, ask for help with the information in [the last section](#8-asking-for-help).
 
 ---
 
-## 2. GPU, Irodori-TTS & Generation Errors
+## 1. Starting
 
-### Irodori-TTS was updated to v5 and generation stopped working
-- **Cause**: GochamazeVox 0.8.x supports the Irodori-TTS v4 line only. Since 2026-12-08 the `main` branch of the official Irodori-TTS repository is v5-only: it needs Python 3.12 or later, uses a different inference API, and cannot load v4.1 models. If you ran `git pull` or `uv sync` in the connected Irodori-TTS folder, the worker can no longer start or generate (for example "Failed to import Irodori-TTS" or an error about an unexpected argument such as `compile_model`).
-- **Fix** (leave the updated folder as it is and build a separate v4 environment):
-  1. In a new folder, run `git clone https://github.com/Aratako/Irodori-TTS.git Irodori-TTS-v4`, then `cd Irodori-TTS-v4`, `git checkout v4` and `uv sync --extra cu128`.
-  2. In the **Settings & Diagnostics** tab, set **Irodori-TTS Folder** to the new folder and **Python Path** to its `.venv\Scripts\python.exe`, then click **Save** and **Probe Worker & GPU**.
-  3. Models already in the Hugging Face cache are reused, so they are not downloaded again.
-- **Prevention**: Do not run `git pull` or `uv sync` on the folder connected to GochamazeVox. Your presets and Takes are not affected, because they live in `../user-data/`.
-- Support for Irodori-TTS v5 is under consideration for a future release.
+### "Right-click the ZIP → Extract All, then run it" appears
 
-### Out of GPU memory (`CUDA_OOM`)
-- **Cause**: Using `v4-Large` (FP32 ~14.6 GiB) or other GPU-heavy apps consuming VRAM.
-- **Fix**:
-  1. Click **Unload VRAM Model** in the **Settings & Diagnostics** tab.
-  2. Switch the preset base model to `v4.1-Small` or an INT8 quantized variant (`v4.1-Small-Quantized/int8-weight-only` or `v4-Large-Quantized/int8-weight-only`).
-  3. Use **Model/LoRA Grouped** queue ordering during multi-character batch generation to minimize model swaps.
+You are running `start.bat` from inside the ZIP. Right-click the ZIP → **Extract All**, then run `start.bat` in the extracted folder.
 
-### LoRA or Speaker Inversion mismatch (`LORA_MODEL_MISMATCH` / `SI_MODEL_MISMATCH`)
-- **Cause**: Mixing `Small` adapters (`model_dim=1280`, `speaker_dim=768`) with a `Large` base model (or vice versa).
-- **Fix**: GochamazeVox inspects `.safetensors` headers before generation and blocks incompatible pairs. Use the warning banner to switch base model, turn LoRA off, or generate without LoRA for this run.
+### The first setup stops
 
-### Missing Reference Audio / LoRA / Speaker Inversion
-- **Cause**: The source file was moved or renamed.
-- **Fix**: Re-link the file path from the **Presets** tab or **Library → External/Reference Audio Registry** (existing Takes remain intact).
+- Check your internet connection. The first setup downloads Python 3.12 and other parts.
+- If it says uv was not found, install uv with the Windows steps in [installing uv](https://docs.astral.sh/uv/getting-started/installation/), then run `start.bat` again.
+- Setup can fail in OneDrive-synced folders or very long paths. Extract again to a short path such as `C:\Tools\GochamazeVox\app`.
+- The setup log is `logs\setup.log` in the data folder.
 
-### Cut-off, skipped, or repeated speech
-- **Cause**: Target duration (`seconds`) is too short/long for the text length, or the text contains ambiguous readings.
-- **Fix**: Switch speed mode to **Auto** or **Speed Multiplier (0.8–1.4x)** and retake, or generate at normal speed and adjust duration via **FFmpeg Audio Processing (`atempo`)**. For misreadings, use **Fix Reading & Retake**.
+### The screen does not open, or the port is in use
+
+- This app runs at `http://127.0.0.1:8766`. If another program uses this port, open a terminal in this app's folder and start it on a different port:
+
+  ```powershell
+  .\start.bat -Port 8767
+  ```
+
+- If you only closed the window, run `start.bat` again to open it.
+- If it will not stop, run `stop.bat`, then `start.bat` again.
+
+### Opening it in a browser other than Microsoft Edge
+
+`scripts\start_browser.bat` opens it as a tab in your usual browser.
 
 ---
 
-## 3. FFmpeg Errors
+## 2. Items without a ✓ in the environment check
 
-Voice generation works without FFmpeg. For speed or volume processing, rerun `setup.bat` to retry installation with WinGet. If WinGet is unavailable, extract the **release essentials ZIP** from [Gyan's FFmpeg builds](https://www.gyan.dev/ffmpeg/builds/). Put `ffmpeg.exe` in `../user-data/tools/ffmpeg/bin/` or add the extracted `bin` folder to Windows `PATH`. Run `diagnose.bat` to confirm detection.
+How to fix items without a ✓ under **Environment check** in **Irodori-TTS and model** in Settings.
 
----
+| Item | Fix |
+|---|---|
+| Irodori-TTS v5 folder | Check the folder location (full path). [Getting Started, section 5](GETTING_STARTED.md#5-prepare-the-irodori-tts-v5-folder) |
+| v5 version | It differs from the verified version. It may still work, but if you have problems, go back to the verified version (`git checkout 8761685dfca6fa5fd56a4f1db0316f8254a4ee6a`) |
+| Python environment | Check that you ran `uv sync --extra cu128` in the Irodori-TTS v5 folder. If you set a Python location, check it too |
+| Model | Check the location (full path) of `model.safetensors`. [Getting Started, section 6](GETTING_STARTED.md#6-place-the-models) |
+| Tokenizer | Check that a `tokenizer` folder (`tokenizer.json` and `tokenizer_config.json`) is in the model's folder or one folder above it |
+| NVIDIA GPU | Check that `nvidia-smi` shows your GPU. If not, reinstall the NVIDIA driver |
+| Codec and watermark caches | Run the two commands in [Getting Started, section 7](GETTING_STARTED.md#7-prepare-the-caches). This app does not connect to the internet while generating, so they must be downloaded in advance |
+| Inference worker start | Check that all the items above have a ✓. If it still fails, look at the log with **Show the latest log** under **Diagnostics and cleanup** |
 
-## 4. CSV / TSV / Google Sheets Issues
-
-### Garbled Japanese text on CSV import
-- **Cause**: Encoding auto-detection between Shift_JIS (`CP932`) and `UTF-8` can occasionally be ambiguous on very short files.
-- **Fix**: Explicitly select `CP932` or `UTF-8` in the import wizard.
-
-### Google Sheets auth / permission error
-- **Cause**: Your Google account is not added as a Test User on the OAuth consent screen, or the testing-mode token expired (~7 days).
-- **Fix**: Review [GOOGLE_SHEETS_SETUP.md](GOOGLE_SHEETS_SETUP.md), disconnect in Settings, and sign in again.
-
----
-
-## 5. Crash Recovery, Disk Full & Restore Rollback
-
-### Jobs stopped after a crash or forced shutdown
-- On next startup, incomplete `running` jobs are automatically marked `interrupted` while completed Takes remain intact.
-- Retry interrupted jobs from the **Queue** tab, and run **Integrity Check** under **Settings & Diagnostics** to inspect for incomplete WAVs or `.tmp` files.
-
-### Disk full (`DISK_FULL` / HTTP 507)
-- Check free space under **Settings & Diagnostics → Storage & Integrity**, run **Cache Cleanup**, or remove unneeded old exports/backups.
-
-### Rolling back a full restore
-- If a full restore fails, GochamazeVox attempts to restore the DB from `user-data/backups/pre-restore_<timestamp>/irodori_studio.db`. Already extracted audio can remain. Copies of overwritten audio are under the snapshot's `overwritten_files/` directory.
-- To restore just the previous DB, stop the app before copying that snapshot back to `user-data/database/irodori_studio.db`. Check audio separately. See [the full restore procedure](MAINTENANCE.md#2-3-safe-restore-procedure).
+> [!WARNING]
+> Running `git pull` in the Irodori-TTS v5 folder changes its version. Check the notes for a newer version of this app before you update.
 
 ---
 
-## 6. Logs & Diagnostic Bundles
+## 3. Generating
 
-- In-app viewer: **Settings & Diagnostics → Recent Backend Logs** (filterable by `WARNING`/`ERROR`, secrets auto-masked).
-- Log file: `user-data/logs/backend.log` (5 MB × 5 rotating files).
-- Safe diagnostic export: Click **Export Diagnostics** to write a sanitized JSON report (no OAuth tokens or dialogue text) to `user-data/exports/diagnostics/`.
+### Not enough GPU memory
+
+- Set **Model to use** to **Low-memory** in Settings. It uses about half the GPU memory.
+- Close other programs that use the GPU (games, image generation, and so on).
+- **Release VRAM** under **Diagnostics and cleanup** removes the model from the GPU while you are not generating.
+- If this PC's GPU is not enough, you can [generate with Google Colab](USER_GUIDE.md#8-generate-with-google-colab).
+
+### The first generation is slow
+
+The first generation after starting the app loads the model. Meanwhile it says "Getting ready to generate". Later generations are faster.
+
+### The audio cuts off, skips words, or repeats
+
+- Long lines are more stable when split in two.
+- Make several takes of the same line and choose one. Each take turns out differently.
+- Words that are read wrongly can be fixed with a [dictionary](USER_GUIDE.md#10-dictionaries-fixing-pronunciation) or ruby (`｜漢字《かんじ》`). You can also use **Edit reading and regenerate** in the take's "⋯".
+- A quiet, low sound at the very start of a take may be the first syllable, not noise. Listen before you cut it.
+
+### "There is no default reference audio group. Generation is unavailable." appears
+
+The speaker's voice method is reference audio, but there is no default reference audio group. On the Speakers screen, press **Set as default** on a reference audio group, or set the reference audio group in the line details.
+
+### Reference audio shows "Missing or unreadable"
+
+The reference audio file was deleted or is in a format that cannot be read. On the Speakers screen, remove that reference audio and add it again.
+
+### The LoRA is not used
+
+LoRA works only with the standard model. It is not used with the low-memory model. Also check that **Generate without LoRA** in "▾" is off.
+
+---
+
+## 4. Google Colab
+
+### "The Google Colab CLI (the colab command) was not found" appears
+
+Install the Colab CLI and sign in once. If you installed it somewhere not on PATH, enter its location in **Colab CLI location (full path)** under **Generation and Colab** in Settings.
+
+### A GPU takes a long time to get
+
+Depending on how busy Colab is, it can take from a few minutes to over ten minutes. Adjust **GPU wait limit (minutes)** and **GPU preference order** in Settings.
+
+### Worried that Colab is still running
+
+- After generating, it stops automatically after **Auto-stop idle time** in Settings. To stop it right away, press **Stop Colab**.
+- Run `colab sessions` in PowerShell to check the sessions you are using.
+
+---
+
+## 5. Google Sheets
+
+### The sign-in expires after about a week
+
+When the OAuth consent screen in Google Cloud is in "Testing", the sign-in expires after about 7 days. Press **Sign in** again under **Google Sheets** in Settings.
+
+### "Google did not allow access" appears
+
+- Check that the **Google Sheets API** and **Google Drive API** are enabled in your Google Cloud project.
+- Check that the signed-in Google account can view the spreadsheet.
+- Check that your account is in the "test users" of the OAuth consent screen.
+
+### Cannot write back (needs the "view and edit" permission)
+
+Turn on **Write back to source script** in Settings, then sign in again.
+
+See [Google Sheets setup](GOOGLE_SHEETS_SETUP.md) for details.
+
+---
+
+## 6. Notices (Windows notifications)
+
+If no prompt appears when you press **Allow notifications**, or if you did not allow it, allow it in Microsoft Edge's settings:
+
+1. Enter `edge://settings/content/notifications` in Microsoft Edge's address bar.
+2. Under "Allow", press "Add" and enter `http://127.0.0.1:8766`.
+3. Reopen this app.
+
+While notifications are not allowed, you are notified with a sound only.
+
+---
+
+## 7. Data
+
+### My 0.8 projects and characters are missing
+
+0.9 works only with Irodori-TTS v5, and data from 0.8 cannot be carried over. 0.9 saves its data anew in the `user-data` folder next to the 0.9 app folder. You can keep using 0.8 in its own folder.
+
+### "is a GochamazeVox 0.8 data folder" appears and the app does not start
+
+Version 0.8 also made a `user-data` folder next to its app folder. If the `user-data` next to the 0.9 app folder is a version 0.8 data folder, 0.9 does not use it; it shows this message and stops, so that 0.9 data never mixes with 0.8 data.
+
+Fix it in one of these ways:
+- Put the 0.9 app somewhere else from 0.8. For example, extract it into a folder named `app` inside a new folder outside the 0.8 folder, such as `C:\Apps\GochamazeVox\app`.
+- If you no longer use 0.8, rename the 0.8 data folder (for example to `user-data-v0.8-itts-v4`).
+
+### "is inside a GochamazeVox 0.8 app folder" appears and the app does not start
+
+This message appears in the black window when you double-click the 0.9 `start.bat`. The 0.9 app folder is inside a version 0.8 app folder: for example, 0.8 is in `C:\Tools\GochamazeVox` and 0.9 was extracted into `C:\Tools\GochamazeVox\app`.
+
+Nothing of 0.8 is broken. But if you later delete the 0.8 folder because you no longer use 0.8, the 0.9 app and its data inside it would be deleted too. To prevent that, 0.9 stops without writing anything.
+
+To fix it:
+1. Close the black window with the ✕ (close button) at its top right.
+2. Move the 0.9 `app` folder out of the 0.8 folder. For example, make a new folder `C:\Apps\GochamazeVox` and move the whole `app` folder into it, so it becomes `C:\Apps\GochamazeVox\app` (0.9 wrote nothing before stopping, so moving it is enough).
+3. Double-click `start.bat` in the moved `app` folder. The 0.9 data is created next to it, in `C:\Apps\GochamazeVox\user-data`.
+
+### "contains GochamazeVox 0.8 files" appears and the app does not start
+
+This message appears in the black window when you double-click the 0.9 `start.bat`. It happens when the 0.9 release ZIP was extracted over a version 0.8 app folder.
+
+- **Your 0.8 data** (the `user-data` folder next to the 0.8 app folder) is untouched. 0.9 stops without writing anything.
+- **The 0.8 app** had some of its files replaced by 0.9 files, so the folder works as neither 0.8 nor 0.9.
+
+To fix it:
+1. Close the black window with the ✕ (close button) at its top right.
+2. Extract the 0.9 release ZIP again into a new, empty folder outside the 0.8 folder (for example `C:\Apps\GochamazeVox\app`).
+3. To keep using 0.8 as well:
+   1. Rename the mixed folder (for example `C:\Tools\GochamazeVox`) to another name (for example `GochamazeVox-mixed`). Renaming instead of deleting is just to be safe.
+   2. Download `GochamazeVox-v0.8.5-win11.zip` from the [0.8 release](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.8.5).
+   3. Make a new folder with the same name in the same place as the original 0.8 folder (for example `C:\Tools\GochamazeVox`) and extract it there.
+   4. Double-click `start.bat` in that folder. 0.8 uses your existing 0.8 data in the `user-data` next to it.
+   5. Once 0.8 works as before, you can delete the renamed mixed folder (for example `GochamazeVox-mixed`).
+
+### I want to go back to an earlier state
+
+- Actions on the Projects screen can be undone with Ctrl+Z ([Undo and redo](USER_GUIDE.md#7-undo-and-redo)).
+- Restore from a full backup in **Backup and restore** in Settings. The restore happens at the next start, and right before it your current data is saved to `backups\pre-restore`.
+- Daily automatic backups (database only) are in `backups` in the data folder.
+
+### Not enough disk space
+
+- **Folder usage** under **Diagnostics and cleanup** shows which folders are large.
+- **Clean up cache** deletes temporary files (test generation audio, waveform data, and so on).
+- Takes you do not use can be deleted with **Delete the files of ✕ takes…** in Takes (deleted files cannot be restored).
+- Full backups are never deleted automatically. Delete the ones you do not need from the list in **Backup and restore** in Settings.
+
+---
+
+## 8. Asking for help
+
+Please include one of these when asking for help:
+
+- The file made with **Write diagnostics report** under **Diagnostics and cleanup** in Settings (it contains the version, environment check, settings, usage, integrity check, and latest log; Google sign-in information is not included).
+- The output of `diagnose.bat` in this app's folder.
+- The logs in `logs` in the data folder.
+
+Ask in [GitHub Issues](https://github.com/YukinobuKurata/GochamazeVox/issues).

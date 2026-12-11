@@ -1,1114 +1,434 @@
-"""SQLite online backup, portable ZIP archive creation, dry-run validation, and safe restore."""
+"""Full backup, startup restoration, and rotating SQLite snapshots."""
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
+import re
 import shutil
 import sqlite3
-import tempfile
-import zipfile
-from datetime import datetime
+import threading
+from collections.abc import Callable
+from contextlib import closing
+from datetime import date, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
+from zipfile import BadZipFile, ZipFile
 
-from app.core.config import APP_VERSION, AppPaths
-from app.core.security import (
-    ZipSecurityError,
-    ensure_sufficient_disk_space,
-    is_secret_relative_path,
-    safe_extract_zip_member,
-    sanitize_filename_segment,
-    validate_zip_archive,
-)
-from app.db.database import Database, dumps_json, new_id, utc_now_iso
-from app.db.migrations import MIGRATIONS, run_migrations
-from app.services.repository import StudioRepository
-
-logger = logging.getLogger("app.backup")
-
-BACKUP_SCHEMA_VERSION = 1
-CURRENT_DB_SCHEMA_VERSION = MIGRATIONS[-1][0]
-EXCLUDED_NOTICE = (
-    "Google OAuth 認証情報（config/google_oauth/）、ログ、キャッシュ、"
-    "既存のバックアップ、および外部の大容量モデル・LoRA・参照音声ファイルは"
-    "セキュリティと容量保護のためバックアップ ZIP から除外されています。"
+from app.core.config import APP_VERSION, DB_FILE_NAME, LEGACY_DB_FILE_NAMES, AppPaths
+from app.core.errors import AppError
+from app.core.security import is_within
+from app.db.database import Database, dumps_json, utc_now_iso
+from app.db.migrations import latest_version, migrate
+from app.services.archive_files import (
+    extract_member,
+    member_path,
+    new_zip,
+    read_manifest,
+    temporary_file,
+    timestamp,
+    write_json,
+    zip_members,
 )
 
-SENSITIVE_LOCAL_DEFAULT_KEYS = frozenset(
-    {
-        "client_secret",
-        "access_token",
-        "refresh_token",
-        "token",
-        "api_key",
-        "password",
-        "secret",
-    }
-)
+log = logging.getLogger(__name__)
+_DIRS = ("projects", "characters", "dictionaries", "config")
+_RESTORE_ENTRIES = (DB_FILE_NAME, f"{DB_FILE_NAME}-wal", f"{DB_FILE_NAME}-shm", *_DIRS)
+_BACKUP_NAME = re.compile(r"GochamazeVox-backup(?:-\d+)?_\d{8}_\d{6}\.zip")
+_DAILY_NAME = re.compile(r"GochamazeVox-daily_(\d{8})\.sqlite3")
+_ARCHIVE_ERRORS = (AppError, BadZipFile, OSError, ValueError, TypeError, KeyError, sqlite3.Error, RuntimeError)
 
 
-def _local_timestamp() -> str:
-    return datetime.now().astimezone().strftime("%y%m%d_%H%M%S")
+class _NotFullBackup(ValueError):
+    pass
 
 
-def _local_date_yyyymmdd() -> str:
-    return datetime.now().astimezone().strftime("%Y%m%d")
+def _linked(path: Path) -> bool:
+    return path.is_symlink() or path.is_junction()
 
 
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        while True:
-            chunk = f.read(1024 * 1024)
-            if not chunk:
-                break
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def _sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
-def _check_sqlite_integrity(db_path: Path) -> tuple[bool, list[str], int, dict[str, int]]:
-    """Verify SQLite DB integrity, schema version, and key row counts."""
-    conn = sqlite3.connect(str(db_path))
-    conn.row_factory = sqlite3.Row
-    try:
-        rows = conn.execute("PRAGMA integrity_check;").fetchall()
-        messages = [str(r[0]) for r in rows]
-        ok = len(messages) == 1 and messages[0].lower() == "ok"
-
-        schema_ver = 0
-        has_mig = conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'"
-        ).fetchone()
-        if has_mig:
-            ver_row = conn.execute("SELECT MAX(version) AS v FROM schema_migrations").fetchone()
-            schema_ver = int(ver_row["v"] or 0) if ver_row else 0
-
-        counts: dict[str, int] = {}
-        for tbl in (
-            "projects",
-            "characters",
-            "character_presets",
-            "dialogues",
-            "dialogue_characters",
-            "audio_takes",
-            "audio_variants",
-            "dictionaries",
-            "dictionary_entries",
-            "audio_assets",
-            "audio_reuse_links",
-        ):
-            exists = conn.execute(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
-                (tbl,),
-            ).fetchone()
-            if exists:
-                cnt_row = conn.execute(f"SELECT COUNT(*) AS c FROM {tbl}").fetchone()
-                counts[tbl] = int(cnt_row["c"]) if cnt_row else 0
-            else:
-                counts[tbl] = 0
-        return ok, messages, schema_ver, counts
-    finally:
-        conn.close()
-
-
-def _sanitize_local_defaults_bytes(src_path: Path) -> bytes | None:
-    if not src_path.is_file():
-        return None
-    try:
-        parsed = json.loads(src_path.read_text(encoding="utf-8-sig"))
-    except Exception:
-        return None
-    if not isinstance(parsed, dict):
-        return None
-    cleaned = {
-        k: v
-        for k, v in parsed.items()
-        if str(k).lower() not in SENSITIVE_LOCAL_DEFAULT_KEYS
-        and "secret" not in str(k).lower()
-        and "token" not in str(k).lower()
-        and "password" not in str(k).lower()
-    }
-    return (json.dumps(cleaned, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-
-
-def _dir_size_and_count(root: Path) -> tuple[int, int]:
-    if not root.is_dir():
-        return 0, 0
-    total_bytes = 0
-    count = 0
-    for p in root.rglob("*"):
-        if not p.is_file():
+def _backup_sources(paths: AppPaths) -> tuple[list[Path], list[Path]]:
+    directories = []
+    files = []
+    for name in _DIRS:
+        folder = paths.data_dir / name
+        if not folder.exists() and not _linked(folder):
             continue
-        if ".tmp" in p.name.lower() or p.name.startswith("."):
-            continue
-        if is_secret_relative_path(p.relative_to(root)):
-            continue
-        try:
-            total_bytes += p.stat().st_size
-            count += 1
-        except OSError:
-            continue
-    return total_bytes, count
+        if _linked(folder) or not folder.is_dir():
+            raise ValueError("invalid backup folder")
+        for directory, subdirs, names in folder.walk(on_error=_raise):
+            directories.append(directory)
+            for item in [directory, *(directory / part for part in subdirs + names)]:
+                if _linked(item) or not is_within(item, paths.data_dir):
+                    raise ValueError("linked paths in backed-up folders")
+                member_path(item.relative_to(paths.data_dir).as_posix())
+            for part in names:
+                path = directory / part
+                if not path.is_file():
+                    raise ValueError("unsupported backup file")
+                files.append(path)
+    return sorted(directories), sorted(files)
 
 
-def estimate_backup_sizes(paths: AppPaths) -> dict[str, Any]:
-    """Return estimated payload sizes for DB-only vs DB+audio full backups."""
-    db_bytes = paths.db_path.stat().st_size if paths.db_path.is_file() else 0
-    takes_bytes, takes_count = _dir_size_and_count(paths.takes_dir)
-    variants_bytes, variants_count = _dir_size_and_count(paths.variants_dir)
-    assets_bytes, assets_count = _dir_size_and_count(paths.assets_dir)
-    audio_total = takes_bytes + variants_bytes + assets_bytes
+def _raise(error: OSError) -> None:
+    raise error
+
+
+def _stamp(path: Path) -> str:
+    details = path.stat()
+    return f"{details.st_size}:{details.st_mtime_ns}:{details.st_ctime_ns}:{details.st_ino}"
+
+
+def _info(path: Path) -> dict[str, Any]:
+    if _linked(path):
+        raise ValueError("linked archive")
+    with ZipFile(path) as zipped:
+        names = zipped.namelist()
+        if "backup.json" not in names and "project.json" in names:
+            raise _NotFullBackup
+        manifest = read_manifest(zipped, "backup.json")
+    datetime.fromisoformat(manifest["created_at"])
+    for key in ("projects", "takes", "db_version"):
+        if type(manifest[key]) is not int or manifest[key] < 0:
+            raise ValueError("invalid backup metadata")
     return {
-        "db_bytes": db_bytes,
-        "takes_bytes": takes_bytes,
-        "takes_files": takes_count,
-        "variants_bytes": variants_bytes,
-        "variants_files": variants_count,
-        "assets_bytes": assets_bytes,
-        "assets_files": assets_count,
-        "db_only_estimate_bytes": db_bytes + 4096,
-        "with_audio_estimate_bytes": db_bytes + audio_total + 8192,
-        "excluded_notice": EXCLUDED_NOTICE,
+        "name": path.name, "path": str(path), "size": path.stat().st_size, "token": _stamp(path),
+        **{key: manifest[key] for key in ("created_at", "projects", "takes", "app_version", "db_version")},
     }
 
 
-def _collect_managed_audio_files(paths: AppPaths) -> list[tuple[str, Path]]:
-    """Collect managed takes, variants, and user-data/assets files safely (excluding secrets/tmp)."""
-    collected: list[tuple[str, Path]] = []
-    ud_root = paths.user_data_dir.resolve()
-    for folder in (paths.takes_dir, paths.variants_dir, paths.assets_dir):
-        if not folder.is_dir():
-            continue
-        for file_path in sorted(folder.rglob("*")):
-            if not file_path.is_file():
-                continue
-            if file_path.name.startswith(".") or ".tmp" in file_path.name.lower():
-                continue
-            if file_path.suffix.lower() == ".lnk":
-                continue
-            try:
-                rel = file_path.resolve().relative_to(ud_root).as_posix()
-            except ValueError:
-                continue
-            if is_secret_relative_path(rel):
-                continue
-            collected.append((rel, file_path.resolve()))
-    return collected
+def backup_directory(paths: AppPaths, configured: str) -> Path:
+    directory = paths.backup_destination(configured)
+    if any(is_within(directory, paths.data_dir / name) for name in _DIRS):
+        raise AppError("backup_directory_inside_data", status=422)
+    return directory
 
 
-def _min_free_bytes(repo: StudioRepository) -> int:
-    settings = repo.get_app_settings()
-    mb = settings.get("min_free_disk_mb", 500)
-    try:
-        return max(0, int(mb)) * 1024 * 1024
-    except Exception:
-        return 500 * 1024 * 1024
+class BackupService:
+    def __init__(self, paths: AppPaths, db: Database) -> None:
+        self.paths, self.db = paths, db
+        self.create_lock = threading.Lock()
+        self.restore_lock = threading.Lock()
+        self.progress: dict[str, int] | None = None
 
-
-def create_full_backup(
-    *,
-    db: Database,
-    paths: AppPaths,
-    repo: StudioRepository,
-    include_audio: bool = False,
-    backup_kind: str = "manual_full",
-    note: str = "",
-    destination_dir: Path | None = None,
-) -> dict[str, Any]:
-    """Create a consistent SQLite online backup ZIP (DB + safe config [+ optional managed audio])."""
-    target_dir = (
-        Path(destination_dir).expanduser().resolve()
-        if destination_dir is not None
-        else paths.backups_dir.resolve()
-    )
-    target_dir.mkdir(parents=True, exist_ok=True)
-
-    est = estimate_backup_sizes(paths)
-    needed = (
-        est["with_audio_estimate_bytes"] if include_audio else est["db_only_estimate_bytes"]
-    ) + _min_free_bytes(repo)
-    ensure_sufficient_disk_space(target_dir, required_bytes=needed)
-
-    ts = _local_timestamp()
-    if backup_kind == "auto_daily":
-        filename = f"auto_{_local_date_yyyymmdd()}_{datetime.now().astimezone().strftime('%H%M%S')}.zip"
-    else:
-        suffix = "full_with_audio" if include_audio else "db_only"
-        filename = f"irodori_backup_{suffix}_{ts}.zip"
-    dest_zip = target_dir / sanitize_filename_segment(filename, fallback=f"backup_{ts}.zip", max_length=160)
-    tmp_zip = dest_zip.with_name(f".{dest_zip.name}.tmp")
-
-    with tempfile.TemporaryDirectory(prefix="irodori_bak_") as tmp_dir_str:
-        tmp_dir = Path(tmp_dir_str)
-        snapshot_db = tmp_dir / "irodori_studio.db"
-        db.backup_to(snapshot_db)
-        ok, integrity_msgs, db_schema_ver, counts = _check_sqlite_integrity(snapshot_db)
-        if not ok:
-            raise RuntimeError(f"SQLite 整合性チェックに失敗したためバックアップを中止しました: {integrity_msgs}")
-
-        manifest_files: list[dict[str, Any]] = []
-        audio_file_count = 0
-
+    def estimate(self) -> int:
         try:
-            with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-                # 1. SQLite database snapshot
-                db_rel = "database/irodori_studio.db"
-                zf.write(snapshot_db, arcname=db_rel)
-                manifest_files.append(
-                    {
-                        "path": db_rel,
-                        "size": snapshot_db.stat().st_size,
-                        "sha256": _sha256_file(snapshot_db),
-                    }
-                )
+            with self.db.readonly() as conn:
+                size = conn.execute("PRAGMA page_size").fetchone()[0] * conn.execute("PRAGMA page_count").fetchone()[0]
+            _, files = _backup_sources(self.paths)
+            return size + sum(path.stat().st_size for path in files)
+        except (OSError, ValueError) as exc:
+            raise AppError("backup_failed", status=422) from exc
 
-                # 2. Sanitized local_defaults.json (never includes google_oauth or secrets)
-                safe_defaults = _sanitize_local_defaults_bytes(paths.local_defaults_path)
-                if safe_defaults is not None:
-                    cfg_rel = "config/local_defaults.json"
-                    zf.writestr(cfg_rel, safe_defaults)
-                    manifest_files.append(
-                        {
-                            "path": cfg_rel,
-                            "size": len(safe_defaults),
-                            "sha256": _sha256_bytes(safe_defaults),
-                        }
-                    )
-
-                # 3. Optional managed audio files (takes, variants, user-data/assets)
-                if include_audio:
-                    for rel_posix, abs_path in _collect_managed_audio_files(paths):
-                        if is_secret_relative_path(rel_posix):
-                            continue
-                        # WAV is largely incompressible; STORED is faster and avoids CPU spikes
-                        compress_type = (
-                            zipfile.ZIP_STORED
-                            if abs_path.suffix.lower() in {".wav", ".flac", ".mp3", ".png", ".jpg", ".webp"}
-                            else zipfile.ZIP_DEFLATED
-                        )
-                        zf.write(abs_path, arcname=rel_posix, compress_type=compress_type)
-                        manifest_files.append(
-                            {
-                                "path": rel_posix,
-                                "size": abs_path.stat().st_size,
-                                "sha256": _sha256_file(abs_path),
-                            }
-                        )
-                        audio_file_count += 1
-
-                # 4. Manifest
+    def create(self, directory: Path) -> dict[str, Any]:
+        if not self.create_lock.acquire(blocking=False):
+            raise AppError("backup_running", status=409)
+        self.progress = {"done": 0, "total": 1}
+        try:
+            with temporary_file(self.paths.run_dir) as snapshot, self.db.transaction() as conn:
+                self.db.backup_to(snapshot)
+                directories, files = _backup_sources(self.paths)
+                inputs = [(snapshot, DB_FILE_NAME), *(
+                    (path, path.relative_to(self.paths.data_dir).as_posix()) for path in files
+                )]
+                total = sum(path.stat().st_size for path, _ in inputs)
+                self.progress = {"done": 0, "total": total}
                 manifest = {
-                    "backup_schema_version": BACKUP_SCHEMA_VERSION,
-                    "backup_type": "full",
-                    "backup_kind": backup_kind,
-                    "app_version": APP_VERSION,
-                    "db_schema_version": db_schema_ver,
-                    "created_at": utc_now_iso(),
-                    "include_audio": bool(include_audio),
-                    "audio_file_count": audio_file_count,
-                    "note": str(note or "").strip(),
-                    "counts": counts,
-                    "excluded_notice": EXCLUDED_NOTICE,
-                    "files": manifest_files,
+                    "format": 1, "app_version": APP_VERSION, "created_at": utc_now_iso(),
+                    "db_version": conn.execute("PRAGMA user_version").fetchone()[0],
+                    "projects": conn.execute("SELECT COUNT(*) FROM projects WHERE deleted_at IS NULL").fetchone()[0],
+                    "takes": conn.execute("SELECT COUNT(*) FROM takes").fetchone()[0],
                 }
-                zf.writestr(
-                    "backup_manifest.json",
-                    json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"),
-                )
+                with new_zip(directory, "GochamazeVox-backup") as (final, zipped):
+                    zipped.writestr("backup.json", dumps_json(manifest))
+                    for folder in directories:
+                        zipped.mkdir(folder.relative_to(self.paths.data_dir).as_posix())
+                    done = 0
+                    for path, name in inputs:
+                        with path.open("rb") as source, zipped.open(name, "w", force_zip64=True) as dest:
+                            while chunk := source.read(1024 * 1024):
+                                dest.write(chunk)
+                                done += len(chunk)
+                                self.progress = {"done": done, "total": total}
+            return _info(final)
+        except _ARCHIVE_ERRORS as exc:
+            log.warning("Full backup failed", exc_info=True)
+            raise AppError("backup_failed", status=422) from exc
+        finally:
+            self.progress = None
+            self.create_lock.release()
 
-            # Final double-check: guarantee zero secret entries exist in produced ZIP
-            with zipfile.ZipFile(tmp_zip, "r") as verify_zf:
-                for name in verify_zf.namelist():
-                    if is_secret_relative_path(name):
-                        raise RuntimeError(f"秘密情報パスが検出されたためバックアップを破棄しました: {name}")
+    def list(self, directory: Path) -> dict[str, Any]:
+        items = []
+        if directory.is_dir():
+            for path in directory.iterdir():
+                if _BACKUP_NAME.fullmatch(path.name) and path.is_file() and not _linked(path):
+                    try:
+                        items.append(_info(path))
+                    except _NotFullBackup:
+                        continue
+                    except _ARCHIVE_ERRORS:
+                        # A damaged archive still belongs in the list so the user can remove it.
+                        items.append({"name": path.name, "path": str(path), "size": path.stat().st_size,
+                                      "token": _stamp(path), "invalid": True})
+        pending = _pending(self.paths)
+        result_path = self.paths.run_dir / "restore-result.json"
+        result = _load(result_path).get("result") if result_path.is_file() else None
+        return {"items": sorted(items, key=lambda item: (item.get("created_at", ""), item["name"]), reverse=True),
+                "pending": Path(pending["path"]).name if pending else None, "result": result}
 
-            tmp_zip.replace(dest_zip)
-        except Exception:
-            if tmp_zip.exists():
-                tmp_zip.unlink(missing_ok=True)
-            raise
+    def _path(self, directory: Path, name: str) -> Path:
+        if not _BACKUP_NAME.fullmatch(name):
+            raise AppError("not_found", status=404)
+        path = directory / name
+        if _linked(path) or not path.is_file():
+            raise AppError("not_found", status=404)
+        return path
 
-    logger.info(
-        "Created full backup %s (include_audio=%s, size=%d bytes)",
-        dest_zip.name,
-        include_audio,
-        dest_zip.stat().st_size,
-    )
-    return {
-        "filename": dest_zip.name,
-        "path": str(dest_zip),
-        "backup_type": "full",
-        "backup_kind": backup_kind,
-        "include_audio": bool(include_audio),
-        "file_size": dest_zip.stat().st_size,
-        "audio_file_count": audio_file_count,
-        "counts": counts,
-        "db_schema_version": db_schema_ver,
-        "created_at": manifest["created_at"],
-        "excluded_notice": EXCLUDED_NOTICE,
-    }
-
-
-def create_project_backup(
-    *,
-    db: Database,
-    paths: AppPaths,
-    repo: StudioRepository,
-    project_id: str,
-    include_audio: bool = False,
-    note: str = "",
-    destination_dir: Path | None = None,
-) -> dict[str, Any]:
-    """Create a portable project-scoped ZIP backup (project JSON + Takes/Variants metadata [+ optional WAVs])."""
-    exported = repo.export_project(project_id)
-    if not exported:
-        raise KeyError("プロジェクトが見つかりません。")
-
-    project = repo.get_project(project_id)
-    assert project is not None
-    dialogues = repo.list_project_dialogues(project_id)
-
-    target_dir = (
-        Path(destination_dir).expanduser().resolve()
-        if destination_dir is not None
-        else paths.backups_dir.resolve()
-    )
-    target_dir.mkdir(parents=True, exist_ok=True)
-
-    # Collect Takes & Variants per (external_id, sort_order, character_slug)
-    audio_entries_to_pack: list[tuple[str, Path]] = []
-    takes_meta_count = 0
-    variants_meta_count = 0
-    estimated_audio_bytes = 0
-    audio_records_by_key: dict[str, dict[str, Any]] = {}
-
-    for d_idx, dlg in enumerate(dialogues):
-        for a in dlg.get("assignments") or []:
-            dc_id = a["id"]
-            key = f"{d_idx}:{a['character_slug']}"
-            takes = repo.list_takes(dc_id)
-            variants = repo.list_variants(dc_id)
-
-            take_items: list[dict[str, Any]] = []
-            take_num_by_id: dict[str, int] = {}
-            for t in takes:
-                take_num = int(t["take_number"])
-                take_num_by_id[t["id"]] = take_num
-                arc_path: str | None = None
-                src_p = Path(t["file_path"])
-                if include_audio and src_p.is_file() and not is_secret_relative_path(src_p.name):
-                    safe_name = sanitize_filename_segment(src_p.name, fallback=f"take{take_num:03d}.wav")
-                    arc_path = f"audio/takes/{d_idx:04d}_{sanitize_filename_segment(a['character_slug'])}_{take_num:03d}_{safe_name}"
-                    audio_entries_to_pack.append((arc_path, src_p.resolve()))
-                    estimated_audio_bytes += src_p.stat().st_size
-                take_items.append(
-                    {
-                        "take_number": take_num,
-                        "original_filename": src_p.name,
-                        "archive_path": arc_path,
-                        "file_size": int(t.get("file_size") or 0),
-                        "duration_ms": int(t.get("duration_ms") or 0),
-                        "sample_rate": int(t.get("sample_rate") or 48000),
-                        "channels": int(t.get("channels") or 1),
-                        "used_seed": t.get("used_seed"),
-                        "snapshot": t.get("snapshot") or {},
-                        "effective_generation_hash": t.get("effective_generation_hash") or "",
-                        "review_status": t.get("review_status") or "unreviewed",
-                        "issue_tags": t.get("issue_tags") or [],
-                        "notes": t.get("notes") or "",
-                        "is_incomplete": bool(t.get("is_incomplete", False)),
-                        "created_at": t.get("created_at") or utc_now_iso(),
-                    }
-                )
-                takes_meta_count += 1
-
-            variant_items: list[dict[str, Any]] = []
-            variant_key_by_id: dict[str, tuple[int, int]] = {}
-            for v in variants:
-                src_take_num = take_num_by_id.get(v["source_take_id"])
-                if src_take_num is None:
-                    continue
-                v_num = int(v.get("variant_number") or 1)
-                variant_key_by_id[v["id"]] = (src_take_num, v_num)
-                arc_path = None
-                src_p = Path(v["file_path"])
-                if include_audio and src_p.is_file() and not is_secret_relative_path(src_p.name):
-                    safe_name = sanitize_filename_segment(src_p.name, fallback=f"v{v_num:02d}.wav")
-                    arc_path = f"audio/variants/{d_idx:04d}_{sanitize_filename_segment(a['character_slug'])}_t{src_take_num:03d}_v{v_num:02d}_{safe_name}"
-                    audio_entries_to_pack.append((arc_path, src_p.resolve()))
-                    estimated_audio_bytes += src_p.stat().st_size
-                variant_items.append(
-                    {
-                        "source_take_number": src_take_num,
-                        "variant_number": v_num,
-                        "variant_type": v.get("variant_type") or "post_speed",
-                        "post_speed": float(v.get("post_speed") or 1.0),
-                        "params": v.get("params") or {},
-                        "original_filename": src_p.name,
-                        "archive_path": arc_path,
-                        "file_size": int(v.get("file_size") or 0),
-                        "duration_ms": int(v.get("duration_ms") or 0),
-                        "sample_rate": int(v.get("sample_rate") or 48000),
-                        "channels": int(v.get("channels") or 1),
-                        "review_status": v.get("review_status") or "unreviewed",
-                        "issue_tags": v.get("issue_tags") or [],
-                        "notes": v.get("notes") or "",
-                        "created_at": v.get("created_at") or utc_now_iso(),
-                    }
-                )
-                variants_meta_count += 1
-
-            selected_type = a.get("selected_audio_type")
-            selected_id = a.get("selected_audio_id")
-            selected_take_number = take_num_by_id.get(selected_id) if (selected_type == "take" and selected_id) else None
-            selected_variant_ref = (
-                list(variant_key_by_id[selected_id])
-                if (selected_type == "variant" and selected_id in variant_key_by_id)
-                else None
-            )
-
-            audio_records_by_key[key] = {
-                "generation_status": a.get("generation_status") or "not_generated",
-                "selected_audio_type": selected_type if (selected_take_number or selected_variant_ref) else None,
-                "selected_take_number": selected_take_number,
-                "selected_variant_ref": selected_variant_ref,
-                "takes": take_items,
-                "variants": variant_items,
-            }
-
-    ensure_sufficient_disk_space(target_dir, required_bytes=estimated_audio_bytes + _min_free_bytes(repo))
-
-    ts = _local_timestamp()
-    proj_prefix = str(project_id)[:8]
-    safe_proj = sanitize_filename_segment(project["name"], fallback="project", max_length=50)
-    suffix = "with_audio" if include_audio else "meta_only"
-    zip_name = f"project_{proj_prefix}_{safe_proj}_{suffix}_{ts}.irodori-project-backup.zip"
-    dest_zip = target_dir / sanitize_filename_segment(zip_name, fallback=f"project_{ts}.zip", max_length=160)
-    tmp_zip = dest_zip.with_name(f".{dest_zip.name}.tmp")
-
-    project_payload = {
-        "project_export": exported,
-        "audio_records": audio_records_by_key,
-    }
-    project_json_bytes = json.dumps(project_payload, ensure_ascii=False, indent=2).encode("utf-8")
-
-    manifest_files: list[dict[str, Any]] = []
-    try:
-        with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-            zf.writestr("project_backup.json", project_json_bytes)
-            manifest_files.append(
-                {
-                    "path": "project_backup.json",
-                    "size": len(project_json_bytes),
-                    "sha256": _sha256_bytes(project_json_bytes),
-                }
-            )
-
-            for arc_path, abs_path in audio_entries_to_pack:
-                if is_secret_relative_path(arc_path):
-                    continue
-                zf.write(abs_path, arcname=arc_path, compress_type=zipfile.ZIP_STORED)
-                manifest_files.append(
-                    {
-                        "path": arc_path,
-                        "size": abs_path.stat().st_size,
-                        "sha256": _sha256_file(abs_path),
-                    }
-                )
-
-            counts = {
-                "projects": 1,
-                "dialogues": len(dialogues),
-                "audio_takes": takes_meta_count,
-                "audio_variants": variants_meta_count,
-            }
-            manifest = {
-                "backup_schema_version": BACKUP_SCHEMA_VERSION,
-                "backup_type": "project",
-                "backup_kind": "manual_project",
-                "app_version": APP_VERSION,
-                "db_schema_version": CURRENT_DB_SCHEMA_VERSION,
-                "created_at": utc_now_iso(),
-                "project_id": project_id,
-                "project_name": project["name"],
-                "include_audio": bool(include_audio),
-                "audio_file_count": len(audio_entries_to_pack),
-                "note": str(note or "").strip(),
-                "counts": counts,
-                "excluded_notice": EXCLUDED_NOTICE,
-                "files": manifest_files,
-            }
-            zf.writestr(
-                "backup_manifest.json",
-                json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"),
-            )
-
-        tmp_zip.replace(dest_zip)
-    except Exception:
-        if tmp_zip.exists():
-            tmp_zip.unlink(missing_ok=True)
-        raise
-
-    return {
-        "filename": dest_zip.name,
-        "path": str(dest_zip),
-        "backup_type": "project",
-        "backup_kind": "manual_project",
-        "project_id": project_id,
-        "project_name": project["name"],
-        "include_audio": bool(include_audio),
-        "file_size": dest_zip.stat().st_size,
-        "audio_file_count": len(audio_entries_to_pack),
-        "counts": counts,
-        "created_at": manifest["created_at"],
-        "excluded_notice": EXCLUDED_NOTICE,
-    }
-
-
-def inspect_backup_zip(zip_path: Path) -> dict[str, Any]:
-    """Dry-run validate a backup ZIP (Zip Slip, bomb limits, schema compatibility, SHA-256)."""
-    src = Path(zip_path).expanduser().resolve()
-    infos = validate_zip_archive(src)
-
-    errors: list[str] = []
-    warnings: list[str] = []
-
-    names = [info.filename for info in infos]
-    for name in names:
-        if is_secret_relative_path(name):
-            errors.append(f"秘密情報とみられるファイルが含まれています: {name}")
-
-    with zipfile.ZipFile(src, "r") as zf:
-        if "backup_manifest.json" not in names:
-            raise ZipSecurityError("backup_manifest.json が見つからないため、GochamazeVox のバックアップ ZIP ではありません。")
-        try:
-            manifest = json.loads(zf.read("backup_manifest.json").decode("utf-8"))
-        except Exception as exc:
-            raise ZipSecurityError(f"backup_manifest.json の解析に失敗しました: {exc}") from exc
-
-        if not isinstance(manifest, dict):
-            raise ZipSecurityError("backup_manifest.json の形式が不正です。")
-
-        backup_type = str(manifest.get("backup_type") or "")
-        if backup_type not in {"full", "project"}:
-            errors.append(f"未対応のバックアップ種別です: {backup_type}")
-
-        schema_ver = int(manifest.get("backup_schema_version") or 0)
-        if schema_ver != BACKUP_SCHEMA_VERSION:
-            errors.append(
-                f"未対応のバックアップ形式バージョンです（{schema_ver} / 対応: {BACKUP_SCHEMA_VERSION}）。"
-            )
-
-        db_schema_ver = int(manifest.get("db_schema_version") or 0)
-        if db_schema_ver > CURRENT_DB_SCHEMA_VERSION:
-            errors.append(
-                f"このバックアップは新しいバージョンのデータベース（v{db_schema_ver}）で作成されているため、"
-                f"現在のアプリ（v{CURRENT_DB_SCHEMA_VERSION}）では復元できません。アプリを更新してください。"
-            )
-        elif backup_type == "full" and 0 < db_schema_ver < CURRENT_DB_SCHEMA_VERSION:
-            warnings.append(
-                f"旧スキーマ（v{db_schema_ver}）のバックアップです。復元時に現行スキーマ（v{CURRENT_DB_SCHEMA_VERSION}）へ自動移行されます。"
-            )
-
-        manifest_files = manifest.get("files") or []
-        if not isinstance(manifest_files, list) or not manifest_files:
-            errors.append("backup_manifest.json にファイル一覧が含まれていません。")
-
-        name_set = set(names)
-        verified_count = 0
-        total_uncompressed = 0
-        for entry in manifest_files:
-            if not isinstance(entry, dict):
-                continue
-            rel = str(entry.get("path") or "")
-            expected_hash = str(entry.get("sha256") or "")
-            if rel not in name_set:
-                errors.append(f"マニフェスト記載のファイルが ZIP 内に見つかりません: {rel}")
-                continue
-            h = hashlib.sha256()
-            size = 0
-            with zf.open(rel, "r") as stream:
-                while True:
-                    chunk = stream.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    h.update(chunk)
-                    size += len(chunk)
-            total_uncompressed += size
-            if expected_hash and h.hexdigest() != expected_hash:
-                errors.append(f"チェックサム（SHA-256）が一致しません（破損の可能性）: {rel}")
-            else:
-                verified_count += 1
-
-        if backup_type == "full" and "database/irodori_studio.db" not in name_set:
-            errors.append("全体バックアップに必要な database/irodori_studio.db が含まれていません。")
-        if backup_type == "project" and "project_backup.json" not in name_set:
-            errors.append("プロジェクトバックアップに必要な project_backup.json が含まれていません。")
-
-    return {
-        "valid": len(errors) == 0,
-        "compatible": len(errors) == 0,
-        "path": str(src),
-        "filename": src.name,
-        "file_size": src.stat().st_size,
-        "total_uncompressed_bytes": total_uncompressed,
-        "backup_type": backup_type,
-        "backup_kind": manifest.get("backup_kind", ""),
-        "app_version": manifest.get("app_version", ""),
-        "db_schema_version": db_schema_ver,
-        "current_db_schema_version": CURRENT_DB_SCHEMA_VERSION,
-        "created_at": manifest.get("created_at", ""),
-        "project_name": manifest.get("project_name"),
-        "include_audio": bool(manifest.get("include_audio", False)),
-        "audio_file_count": int(manifest.get("audio_file_count") or 0),
-        "verified_files": verified_count,
-        "note": str(manifest.get("note") or ""),
-        "counts": manifest.get("counts") or {},
-        "excluded_notice": manifest.get("excluded_notice") or EXCLUDED_NOTICE,
-        "warnings": warnings,
-        "errors": errors,
-    }
-
-
-def _replace_live_database_via_online_backup(src_db_path: Path, target_db: Database) -> None:
-    """Atomically overwrite *target_db* from *src_db_path* using SQLite Online Backup API."""
-    src_conn = sqlite3.connect(str(src_db_path))
-    dst_conn = target_db.connect()
-    try:
-        src_conn.backup(dst_conn)
-        dst_conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
-    finally:
-        dst_conn.close()
-        src_conn.close()
-
-
-def restore_full_backup(
-    *,
-    zip_path: Path,
-    db: Database,
-    paths: AppPaths,
-    repo: StudioRepository,
-    running_jobs: int = 0,
-) -> dict[str, Any]:
-    """Safely restore a full backup ZIP with automatic pre-restore snapshot & rollback on failure."""
-    if running_jobs > 0:
-        raise RuntimeError(
-            "音声生成ジョブが実行中のため全体復元を実行できません。生成が完了または停止してから再実行してください。"
-        )
-
-    inspection = inspect_backup_zip(zip_path)
-    if inspection["backup_type"] != "full":
-        raise ValueError("全体バックアップ形式の ZIP ではありません（プロジェクト単位の復元を使用してください）。")
-    if not inspection["valid"]:
-        raise ValueError("バックアップ ZIP の検証に失敗しました: " + " / ".join(inspection["errors"]))
-
-    ensure_sufficient_disk_space(
-        paths.user_data_dir,
-        required_bytes=int(inspection["total_uncompressed_bytes"]) + _min_free_bytes(repo),
-    )
-
-    ts = _local_timestamp()
-    pre_restore_dir = (paths.backups_dir / f"pre-restore_{ts}").resolve()
-    pre_restore_dir.mkdir(parents=True, exist_ok=True)
-    pre_restore_db = pre_restore_dir / "irodori_studio.db"
-    db.backup_to(pre_restore_db)
-
-    restored_audio_files = 0
-    overwritten_audio_files = 0
-
-    with tempfile.TemporaryDirectory(prefix="irodori_restore_") as tmp_dir_str:
-        tmp_dir = Path(tmp_dir_str)
-        src = Path(zip_path).expanduser().resolve()
-        with zipfile.ZipFile(src, "r") as zf:
-            infos = validate_zip_archive(src)
-            info_map = {info.filename: info for info in infos}
-
-            # 1. Extract and validate DB first
-            extracted_db = safe_extract_zip_member(zf, info_map["database/irodori_studio.db"], tmp_dir)
-            ok, msgs, _, _ = _check_sqlite_integrity(extracted_db)
-            if not ok:
-                raise ValueError(f"ZIP 内の SQLite DB が破損しています: {msgs}")
-
-            # 2. Apply DB restore with rollback guard
+    def delete(self, directory: Path, name: str, token: str) -> None:
+        with self.restore_lock:
+            path = self._path(directory, name)
+            pending = _pending(self.paths)
+            if pending and Path(pending["path"]) == path:
+                raise AppError("backup_restore_pending", status=409)
+            if token != _stamp(path):
+                raise AppError("backup_changed", status=409)
             try:
-                _replace_live_database_via_online_backup(extracted_db, db)
-                applied_migs = run_migrations(db)
-                live_ok, live_msgs, _, restored_counts = _check_sqlite_integrity(db.db_path)
-                if not live_ok:
-                    raise RuntimeError(f"復元後の DB 整合性チェックに失敗しました: {live_msgs}")
+                _info(path)
+            except _NotFullBackup as exc:
+                raise AppError("not_found", status=404) from exc
+            except _ARCHIVE_ERRORS:
+                pass  # The user can delete a damaged full backup, too.
+            path.unlink()
 
-                # 3. Restore managed audio files (takes / variants / assets) safely
-                ud_root = paths.user_data_dir.resolve()
-                for rel_name, info in info_map.items():
-                    if info.is_dir() or is_secret_relative_path(rel_name):
-                        continue
-                    if not (
-                        rel_name.startswith("outputs/")
-                        or rel_name.startswith("assets/")
-                    ):
-                        continue
-                    dest_target = (ud_root / Path(*rel_name.split("/"))).resolve()
-                    if ud_root not in dest_target.parents:
-                        raise ZipSecurityError(f"不正な復元先パスです: {rel_name}")
-                    if dest_target.is_file():
-                        backup_overwritten = pre_restore_dir / "overwritten_files" / Path(*rel_name.split("/"))
-                        backup_overwritten.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(dest_target, backup_overwritten)
-                        overwritten_audio_files += 1
-                    safe_extract_zip_member(zf, info, ud_root)
-                    restored_audio_files += 1
-            except Exception as exc:
-                logger.exception("Full backup restore failed; rolling back from %s", pre_restore_db)
-                try:
-                    _replace_live_database_via_online_backup(pre_restore_db, db)
-                except Exception:
-                    logger.exception("Rollback failed after restore error")
-                raise RuntimeError(
-                    f"復元に失敗したため、直前の状態（{pre_restore_dir.name}）へ自動ロールバックしました: {exc}"
-                ) from exc
+    def reserve(self, directory: Path, name: str, token: str) -> None:
+        with self.restore_lock:
+            if _pending(self.paths):
+                raise AppError("backup_restore_pending", status=409)
+            path = self._path(directory, name)
+            if token != _stamp(path):
+                raise AppError("backup_changed", status=409)
+            try:
+                with ZipFile(path) as zipped:
+                    _validate_backup(zipped)
+            except AppError:
+                raise
+            except _ARCHIVE_ERRORS as exc:
+                raise AppError("archive_invalid", status=422) from exc
+            write_json(self.paths.run_dir / "restore-request.json", {"path": str(path), "token": token})
 
-    logger.info(
-        "Restored full backup %s (audio=%d, pre_restore=%s)",
-        Path(zip_path).name,
-        restored_audio_files,
-        pre_restore_dir,
-    )
-    return {
-        "restored": True,
-        "backup_type": "full",
-        "source_zip": str(Path(zip_path).expanduser().resolve()),
-        "pre_restore_backup_dir": str(pre_restore_dir),
-        "pre_restore_db_path": str(pre_restore_db),
-        "applied_migrations": applied_migs,
-        "restored_audio_files": restored_audio_files,
-        "overwritten_audio_files": overwritten_audio_files,
-        "counts": restored_counts,
-    }
+    def cancel(self) -> None:
+        with self.restore_lock:
+            (self.paths.run_dir / "restore-request.json").unlink(missing_ok=True)
 
 
-def restore_project_backup(
-    *,
-    zip_path: Path,
-    db: Database,
-    paths: AppPaths,
-    repo: StudioRepository,
-    name_override: str | None = None,
-) -> dict[str, Any]:
-    """Restore a project-scoped backup ZIP non-destructively as a brand-new project."""
-    inspection = inspect_backup_zip(zip_path)
-    if inspection["backup_type"] != "project":
-        raise ValueError("プロジェクト単位のバックアップ ZIP ではありません。")
-    if not inspection["valid"]:
-        raise ValueError("バックアップ ZIP の検証に失敗しました: " + " / ".join(inspection["errors"]))
-
-    ensure_sufficient_disk_space(
-        paths.user_data_dir,
-        required_bytes=int(inspection["total_uncompressed_bytes"]) + _min_free_bytes(repo),
-    )
-
-    src = Path(zip_path).expanduser().resolve()
-    infos = validate_zip_archive(src)
-    info_map = {info.filename: info for info in infos}
-
-    with zipfile.ZipFile(src, "r") as zf:
-        raw_payload = json.loads(zf.read("project_backup.json").decode("utf-8"))
-        project_export = raw_payload.get("project_export")
-        audio_records = raw_payload.get("audio_records") or {}
-        if not isinstance(project_export, dict):
-            raise ValueError("project_backup.json にプロジェクト本体が含まれていません。")
-
-        imported = repo.import_project(project_export, name_override=name_override)
-        new_proj = imported["project"]
-        new_proj_id = new_proj["id"]
-        new_dialogues = repo.list_project_dialogues(new_proj_id)
-
-        ts = _local_timestamp()
-        restored_takes_dir = (paths.takes_dir / new_proj_id / f"restored_{ts}").resolve()
-        restored_variants_dir = (paths.variants_dir / new_proj_id / f"restored_{ts}").resolve()
-
-        restored_takes = 0
-        restored_variants = 0
-        restored_audio_files = 0
-
-        for d_idx, dlg in enumerate(new_dialogues):
-            for a in dlg.get("assignments") or []:
-                dc_id = a["id"]
-                key = f"{d_idx}:{a['character_slug']}"
-                rec = audio_records.get(key)
-                if not isinstance(rec, dict):
-                    continue
-
-                take_id_by_num: dict[int, str] = {}
-                variant_id_by_ref: dict[tuple[int, int], str] = {}
-
-                with db.transaction() as conn:
-                    for t_item in rec.get("takes") or []:
-                        arc_path = t_item.get("archive_path")
-                        if not arc_path or arc_path not in info_map:
-                            continue
-                        extracted_path = safe_extract_zip_member(
-                            zf,
-                            info_map[arc_path],
-                            restored_takes_dir,
-                            relative_override=Path(arc_path).name,
-                        )
-                        restored_audio_files += 1
-                        take_id = new_id()
-                        t_num = int(t_item.get("take_number") or 1)
-                        take_id_by_num[t_num] = take_id
-                        conn.execute(
-                            """
-                            INSERT INTO audio_takes (
-                                id, dialogue_character_id, job_id, take_number,
-                                file_path, file_size, duration_ms, sample_rate, channels,
-                                used_seed, snapshot_json, effective_generation_hash,
-                                review_status, issue_tags_json, notes, is_incomplete, created_at
-                            ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            """,
-                            (
-                                take_id,
-                                dc_id,
-                                t_num,
-                                str(extracted_path),
-                                extracted_path.stat().st_size,
-                                int(t_item.get("duration_ms") or 0),
-                                int(t_item.get("sample_rate") or 48000),
-                                int(t_item.get("channels") or 1),
-                                t_item.get("used_seed"),
-                                dumps_json(t_item.get("snapshot") or {}),
-                                str(t_item.get("effective_generation_hash") or ""),
-                                str(t_item.get("review_status") or "unreviewed"),
-                                dumps_json(t_item.get("issue_tags") or []),
-                                str(t_item.get("notes") or ""),
-                                1 if t_item.get("is_incomplete") else 0,
-                                str(t_item.get("created_at") or utc_now_iso()),
-                            ),
-                        )
-                        restored_takes += 1
-
-                    for v_item in rec.get("variants") or []:
-                        src_t_num = int(v_item.get("source_take_number") or 0)
-                        src_take_id = take_id_by_num.get(src_t_num)
-                        arc_path = v_item.get("archive_path")
-                        if not src_take_id or not arc_path or arc_path not in info_map:
-                            continue
-                        extracted_path = safe_extract_zip_member(
-                            zf,
-                            info_map[arc_path],
-                            restored_variants_dir,
-                            relative_override=Path(arc_path).name,
-                        )
-                        restored_audio_files += 1
-                        v_id = new_id()
-                        v_num = int(v_item.get("variant_number") or 1)
-                        variant_id_by_ref[(src_t_num, v_num)] = v_id
-                        conn.execute(
-                            """
-                            INSERT INTO audio_variants (
-                                id, source_take_id, dialogue_character_id, variant_number,
-                                variant_type, post_speed, params_json, file_path,
-                                file_size, duration_ms, sample_rate, channels,
-                                review_status, issue_tags_json, notes, created_at
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            """,
-                            (
-                                v_id,
-                                src_take_id,
-                                dc_id,
-                                v_num,
-                                str(v_item.get("variant_type") or "post_speed"),
-                                float(v_item.get("post_speed") or 1.0),
-                                dumps_json(v_item.get("params") or {}),
-                                str(extracted_path),
-                                extracted_path.stat().st_size,
-                                int(v_item.get("duration_ms") or 0),
-                                int(v_item.get("sample_rate") or 48000),
-                                int(v_item.get("channels") or 1),
-                                str(v_item.get("review_status") or "unreviewed"),
-                                dumps_json(v_item.get("issue_tags") or []),
-                                str(v_item.get("notes") or ""),
-                                str(v_item.get("created_at") or utc_now_iso()),
-                            ),
-                        )
-                        restored_variants += 1
-
-                    # Restore generation_status and adopted audio pointer
-                    sel_type = rec.get("selected_audio_type")
-                    sel_audio_id: str | None = None
-                    if sel_type == "take" and rec.get("selected_take_number") is not None:
-                        sel_audio_id = take_id_by_num.get(int(rec["selected_take_number"]))
-                    elif sel_type == "variant" and isinstance(rec.get("selected_variant_ref"), list) and len(rec["selected_variant_ref"]) == 2:
-                        ref_pair = (int(rec["selected_variant_ref"][0]), int(rec["selected_variant_ref"][1]))
-                        sel_audio_id = variant_id_by_ref.get(ref_pair)
-
-                    if take_id_by_num:
-                        conn.execute(
-                            """
-                            UPDATE dialogue_characters
-                            SET generation_status = 'generated',
-                                selected_audio_type = ?,
-                                selected_audio_id = ?,
-                                updated_at = ?
-                            WHERE id = ?
-                            """,
-                            (
-                                sel_type if sel_audio_id else None,
-                                sel_audio_id,
-                                utc_now_iso(),
-                                dc_id,
-                            ),
-                        )
-
-    return {
-        "restored": True,
-        "backup_type": "project",
-        "project": new_proj,
-        "imported_dialogues": imported["imported_dialogues"],
-        "imported_assignments": imported["imported_assignments"],
-        "created_characters": imported["created_characters"],
-        "restored_takes": restored_takes,
-        "restored_variants": restored_variants,
-        "restored_audio_files": restored_audio_files,
-    }
+def _load(path: Path) -> dict[str, Any]:
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
-def list_backups(paths: AppPaths) -> list[dict[str, Any]]:
-    """List managed backup ZIP and DB snapshots inside user-data/backups/."""
-    bdir = paths.backups_dir.resolve()
-    bdir.mkdir(parents=True, exist_ok=True)
-    items: list[dict[str, Any]] = []
-    for entry in bdir.iterdir():
-        if entry.name.startswith(".") or entry.name.endswith(".tmp"):
-            continue
-        if entry.is_file() and entry.suffix.lower() in {".zip", ".db"}:
-            stat = entry.stat()
-            item: dict[str, Any] = {
-                "filename": entry.name,
-                "path": str(entry),
-                "format": "zip" if entry.suffix.lower() == ".zip" else "db",
-                "file_size": stat.st_size,
-                "modified_at": datetime.fromtimestamp(stat.st_mtime).astimezone().isoformat(timespec="seconds"),
-                "backup_type": "legacy_db",
-                "backup_kind": "pre_migrate" if "migrate" in entry.name.lower() else "db_snapshot",
-                "include_audio": False,
-                "project_name": None,
-                "counts": {},
-                "note": "",
-            }
-            if entry.suffix.lower() == ".zip":
-                try:
-                    with zipfile.ZipFile(entry, "r") as zf:
-                        if "backup_manifest.json" in zf.namelist():
-                            m = json.loads(zf.read("backup_manifest.json").decode("utf-8"))
-                            item["backup_type"] = m.get("backup_type", "full")
-                            item["backup_kind"] = m.get("backup_kind", "manual_full")
-                            item["include_audio"] = bool(m.get("include_audio", False))
-                            item["project_name"] = m.get("project_name")
-                            item["counts"] = m.get("counts") or {}
-                            item["note"] = str(m.get("note") or "")
-                            item["created_at"] = m.get("created_at") or item["modified_at"]
-                except Exception:
-                    item["backup_type"] = "corrupted_zip"
-            items.append(item)
-        elif entry.is_dir() and entry.name.startswith("pre-restore_"):
-            db_f = entry / "irodori_studio.db"
-            size = sum(p.stat().st_size for p in entry.rglob("*") if p.is_file())
-            stat = entry.stat()
-            items.append(
-                {
-                    "filename": entry.name,
-                    "path": str(db_f if db_f.is_file() else entry),
-                    "format": "pre_restore_dir",
-                    "file_size": size,
-                    "modified_at": datetime.fromtimestamp(stat.st_mtime).astimezone().isoformat(timespec="seconds"),
-                    "backup_type": "pre_restore",
-                    "backup_kind": "pre_restore",
-                    "include_audio": (entry / "overwritten_files").is_dir(),
-                    "project_name": None,
-                    "counts": {},
-                    "note": "復元前の自動退避スナップショット",
-                }
-            )
-    items.sort(key=lambda x: x["modified_at"], reverse=True)
-    return items
+def _pending(paths: AppPaths) -> dict[str, Any] | None:
+    request = paths.run_dir / "restore-request.json"
+    return _load(request) if request.is_file() else None
 
 
-def delete_backup(paths: AppPaths, filename: str) -> dict[str, Any]:
-    """Delete a single managed backup file inside user-data/backups/ (strict path guard)."""
-    clean_name = str(filename or "").strip()
-    if not clean_name or "/" in clean_name or "\\" in clean_name or ".." in clean_name:
-        raise ValueError("不正なバックアップファイル名です。")
-    bdir = paths.backups_dir.resolve()
-    target = (bdir / clean_name).resolve()
-    if target.parent != bdir:
-        raise ValueError("許可されていないパスのバックアップは削除できません。")
-    if not target.exists():
-        raise FileNotFoundError("指定されたバックアップが見つかりません。")
-    if target.is_dir():
-        if not target.name.startswith("pre-restore_"):
-            raise ValueError("管理対象外のフォルダは削除できません。")
-        shutil.rmtree(target)
+def _validate_backup(zipped: ZipFile) -> dict:
+    members = zip_members(zipped)
+    manifest = read_manifest(zipped, "backup.json")
+    version = manifest["db_version"]
+    if type(version) is not int or version < 1:
+        raise ValueError("invalid database version")
+    if version > latest_version():
+        raise AppError("archive_too_new", status=422)
+    # Backups made during 0.9 development keep the database under its earlier name.
+    database = next((name for name in (DB_FILE_NAME, *LEGACY_DB_FILE_NAMES) if name in members), None)
+    if database is None:
+        raise ValueError("missing backup database")
+    for item in zipped.infolist():
+        parts = member_path(item.filename.removesuffix("/"))
+        if parts[0] not in _DIRS and item.filename not in ("backup.json", database):
+            raise ValueError("unexpected backup member")
+        if parts[0] in _DIRS and len(parts) == 1 and not item.is_dir():
+            raise ValueError("file used as backup directory")
+    return members
+
+
+def _restore_locations(paths: AppPaths, state: dict[str, Any]) -> tuple[Path, Path]:
+    name = state["name"]
+    if not re.fullmatch(r"\d{8}_\d{6}(?:-\d+)?", name):
+        raise ValueError("invalid restore state")
+    work = paths.run_dir / f"restore-{name}"
+    saved = paths.pre_restore_dir / name
+    if any(_linked(path) for path in (paths.run_dir, paths.backups_dir, paths.pre_restore_dir, work, saved)):
+        raise ValueError("linked restore location")
+    return work, saved
+
+
+def _recover(paths: AppPaths, journal: Path, state: dict[str, Any]) -> None:
+    """Rollback unfinished replacements before opening SQLite, including after a stopped process."""
+    work, saved = _restore_locations(paths, state)
+    incoming = work / "incoming"
+    if not state["applied"]:
+        for name in reversed(_RESTORE_ENTRIES):
+            live = paths.data_dir / name
+            old = saved / name
+            staged = incoming / name
+            if old.exists():
+                if live.exists():
+                    live.rename(staged)
+                old.rename(live)
+            elif name not in state["original"] and name in state["incoming"] and live.exists():
+                live.rename(staged)
+    shutil.rmtree(work, ignore_errors=True)
+    _finish_restore(paths, journal, state["applied"])
+
+
+def _finish_restore(paths: AppPaths, journal: Path, applied: bool) -> None:
+    write_json(paths.run_dir / "restore-result.json", {"result": "restored" if applied else "failed"})
+    (paths.run_dir / "restore-request.json").unlink(missing_ok=True)
+    journal.unlink(missing_ok=True)
+
+
+def _validate_database(incoming: Path, version: int) -> None:
+    database = incoming / DB_FILE_NAME
+    with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro&immutable=1", uri=True)) as conn:
+        conn.execute("PRAGMA trusted_schema=OFF")
+        if conn.execute("PRAGMA quick_check").fetchone() != ("ok",):
+            raise ValueError("invalid backup database")
+        if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise ValueError("broken references in backup database")
+        if conn.execute("PRAGMA user_version").fetchone()[0] != version:
+            raise ValueError("database version differs from manifest")
+        for folder, in conn.execute("SELECT folder_name FROM projects"):
+            if len(member_path(folder)) != 1:
+                raise ValueError("invalid project folder")
+        for sql, prefix in (
+            ("SELECT file_rel_path FROM takes", "projects"),
+            ("SELECT file_rel_path FROM ref_clips", "characters"),
+            ("SELECT image_rel_path FROM characters UNION SELECT si_rel_path FROM characters "
+             "UNION SELECT lora_rel_path FROM characters", "characters"),
+        ):
+            for value, in conn.execute(sql):
+                if value and member_path(value)[0] != prefix:
+                    raise ValueError("invalid path in backup database")
+
+
+def apply_pending_restore(paths: AppPaths) -> None:
+    journal = paths.run_dir / "restore-transaction.json"
+    if journal.is_file():
+        _recover(paths, journal, _load(journal))
+        return
+    if not (paths.run_dir / "restore-request.json").is_file():
+        # The result belongs to the start right after a restore only (Q-12b): forget it on the next start.
+        (paths.run_dir / "restore-result.json").unlink(missing_ok=True)
+        return
+    work = None
+    try:
+        request = _pending(paths)
+        assert request is not None
+        archive = Path(request["path"])
+        if _linked(archive) or request["token"] != _stamp(archive):
+            raise ValueError("backup changed after confirmation")
+        name = timestamp()
+        serial = 2
+        while (paths.pre_restore_dir / name).exists() or (paths.run_dir / f"restore-{name}").exists():
+            name = f"{timestamp()}-{serial}"
+            serial += 1
+        state: dict[str, Any] = {"name": name, "applied": False}
+        work, saved = _restore_locations(paths, state)
+        incoming = work / "incoming"
+        incoming.mkdir(parents=True)
+        with ZipFile(archive) as zipped:
+            members = _validate_backup(zipped)
+            for item in zipped.infolist():
+                if item.is_dir():
+                    folder = incoming.joinpath(*member_path(item.filename.removesuffix("/")))
+                    folder.mkdir(parents=True, exist_ok=True)
+            for member, item in members.items():
+                if member != "backup.json":
+                    extract_member(zipped, item, incoming)
+            for legacy in LEGACY_DB_FILE_NAMES:
+                if (incoming / legacy).is_file() and not (incoming / DB_FILE_NAME).exists():
+                    (incoming / legacy).rename(incoming / DB_FILE_NAME)
+            version = read_manifest(zipped, "backup.json")["db_version"]
+            _validate_database(incoming, version)
+        if version < latest_version():
+            # A failed migration must leave the live database and audio untouched as well.
+            migrate(Database(incoming / DB_FILE_NAME), work / "pre-migrate")
+        if request["token"] != _stamp(archive):
+            raise ValueError("backup changed during extraction")
+        for name in _DIRS:
+            (incoming / name).mkdir(exist_ok=True)
+        for name in _RESTORE_ENTRIES:
+            if _linked(paths.data_dir / name):
+                raise ValueError("linked live data")
+        saved.mkdir()
+        state["original"] = [name for name in _RESTORE_ENTRIES if (paths.data_dir / name).exists()]
+        state["incoming"] = [name for name in _RESTORE_ENTRIES if (incoming / name).exists()]
+        write_json(journal, state)
+        for name in state["original"]:
+            (paths.data_dir / name).rename(saved / name)
+        for name in state["incoming"]:
+            (incoming / name).rename(paths.data_dir / name)
+        write_json(journal, dict(state, applied=True))
+    except _ARCHIVE_ERRORS:
+        log.warning("Scheduled backup restore failed", exc_info=True)
+        if journal.is_file():
+            # If the filesystem also refuses rollback, leave the journal for the next start.
+            _recover(paths, journal, _load(journal))
+        else:
+            if work is not None:
+                shutil.rmtree(work, ignore_errors=True)
+            _finish_restore(paths, journal, False)
     else:
-        target.unlink()
-    return {"deleted": True, "filename": clean_name}
+        _recover(paths, journal, _load(journal))
 
 
-def prune_auto_backups(paths: AppPaths, retention: int = 10) -> list[str]:
-    """Keep only the newest *retention* daily auto backups (never deletes manual or pre-restore backups)."""
-    keep = max(1, int(retention))
-    bdir = paths.backups_dir.resolve()
-    if not bdir.is_dir():
-        return []
-    autos = sorted(
-        [p for p in bdir.glob("auto_*.zip") if p.is_file()],
-        key=lambda p: p.stat().st_mtime,
-        reverse=True,
-    )
-    removed: list[str] = []
-    for old in autos[keep:]:
-        try:
-            old.unlink()
-            removed.append(old.name)
-        except OSError:
+def daily_backup(db: Database, paths: AppPaths, keep: int, today: date) -> None:
+    folder = paths.daily_backups_dir
+    destination = folder / f"GochamazeVox-daily_{today:%Y%m%d}.sqlite3"
+    if not destination.exists():
+        with TemporaryDirectory(dir=folder, prefix=".daily-") as temp:
+            snapshot = db.backup_to(Path(temp) / DB_FILE_NAME)
+            snapshot.rename(destination)
+    dated = []
+    for path in folder.iterdir():
+        match = _DAILY_NAME.fullmatch(path.name)
+        if not match or _linked(path) or not path.is_file():
             continue
-    return removed
+        try:
+            day = datetime.strptime(match[1], "%Y%m%d").date()
+        except ValueError:
+            continue
+        dated.append((day, path))
+    for _, path in sorted(dated, reverse=True)[keep:]:
+        path.unlink()
 
 
-def run_daily_auto_backup_if_needed(
-    *,
-    db: Database,
-    paths: AppPaths,
-    repo: StudioRepository,
-) -> dict[str, Any]:
-    """Create at most one lightweight DB-only auto backup per local calendar day and prune old ones."""
-    settings = repo.get_app_settings()
-    if not bool(settings.get("auto_backup_enabled", True)):
-        return {"ran": False, "reason": "disabled"}
+class DailyBackups:
+    def __init__(self, db: Database, paths: AppPaths, keep: Callable[[], int]) -> None:
+        self.db, self.paths, self.keep = db, paths, keep
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self._watch, name="daily-backup", daemon=True)
+        self.last: tuple[date, int] | None = None
 
-    bdir = paths.backups_dir.resolve()
-    bdir.mkdir(parents=True, exist_ok=True)
-    today_prefix = f"auto_{_local_date_yyyymmdd()}_"
-    existing_today = list(bdir.glob(f"{today_prefix}*.zip"))
-    if existing_today:
-        return {
-            "ran": False,
-            "reason": "already_exists_today",
-            "existing": existing_today[0].name,
-        }
+    def _check(self) -> None:
+        today = date.today()
+        try:
+            keep = self.keep()
+            if self.last != (today, keep):
+                daily_backup(self.db, self.paths, keep, today)
+                self.last = today, keep
+        except (OSError, sqlite3.Error):
+            log.warning("Daily backup failed", exc_info=True)
 
-    created = create_full_backup(
-        db=db,
-        paths=paths,
-        repo=repo,
-        include_audio=False,
-        backup_kind="auto_daily",
-        note="起動時自動バックアップ（日次・DBのみ）",
-    )
-    retention = int(settings.get("auto_backup_retention", 10) or 10)
-    pruned = prune_auto_backups(paths, retention=retention)
-    return {"ran": True, "created": created, "pruned": pruned}
+    def _watch(self) -> None:
+        while not self.stop.wait(30):
+            self._check()
+
+    def __enter__(self) -> None:
+        self._check()
+        self.thread.start()
+
+    def __exit__(self, *_: Any) -> None:
+        self.stop.set()
+        self.thread.join()

@@ -1,16 +1,15 @@
 [project]
 name = "gochamazevox-backend"
-version = "0.8.5"
-description = "Backend API and orchestration service for GochamazeVox"
+version = "0.9.0"
+description = "Backend API for GochamazeVox 0.9 (Irodori-TTS v5 only)"
 license = { text = "MIT" }
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "fastapi>=0.115.0,<1.0.0",
     "uvicorn[standard]>=0.32.0,<1.0.0",
     "pydantic>=2.9.0,<3.0.0",
-    "pydantic-settings>=2.6.0,<3.0.0",
-    "python-multipart>=0.0.12,<1.0.0",
     "httpx>=0.27.0,<1.0.0",
+    "openpyxl>=3.1.0,<4.0.0",
     "google-auth>=2.35.0,<3.0.0",
     "google-auth-oauthlib>=1.2.0,<2.0.0",
 ]
@@ -18,24 +17,15 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3.0,<9.0.0",
-    "pytest-asyncio>=0.24.0,<1.0.0",
     "ruff>=0.8.0,<1.0.0",
-    "mcp>=1.6.0,<2.0.0",
 ]
-mcp = [
-    "mcp>=1.6.0,<2.0.0",
-]
-
-[project.scripts]
-gochamazevox-cli = "app.agent.cli:main"
-gochamazevox-mcp = "app.agent.mcp_server:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["app"]
+packages = ["app", "colab_runner"]
 
 [tool.ruff]
 line-length = 100
@@ -43,11 +33,12 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP"]
-ignore = ["E501", "B008"]
+ignore = ["E501", "B008", "E741"]
 
 [tool.pytest.ini_options]
-testpaths = ["../tests"]
+testpaths = ["../tests/backend"]
 pythonpath = ["."]
+addopts = "-m 'not gpu'"
 markers = [
-    "gpu: requires local RTX GPU and Irodori-TTS environment",
+    "gpu: requires the local GPU and the Irodori-TTS v5 environment (not run automatically)",
 ]

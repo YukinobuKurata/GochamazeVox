@@ -1,194 +1,65 @@
-import type {
-  DictionaryApplyResult,
-  DictionaryAssignment,
-  DictionaryConflictResponse,
-  DictionaryEntry,
-  DictionaryImpactReport,
-  DictionaryInfo,
-  DictionaryTabularPreviewResponse,
-} from '../types/api';
-import { buildQuery, requestJson } from './http';
+import { api } from './client'
 
-export const dictionariesApi = {
-  listDictionaries: (includeArchived = false) =>
-    requestJson<DictionaryInfo[]>(`/api/v1/dictionaries?include_archived=${includeArchived}`),
-  createDictionary: (body: {
-    name: string;
-    scope: string;
-    description?: string;
-    priority?: number;
-    enabled?: boolean;
-    assign_project_id?: string | null;
-    assign_preset_id?: string | null;
-  }) =>
-    requestJson<DictionaryInfo>('/api/v1/dictionaries', { method: 'POST', body: JSON.stringify(body) }),
-  updateDictionary: (dictId: string, patch: Record<string, unknown>) =>
-    requestJson<DictionaryInfo & { impact_summary?: { affected_count: number } }>(
-      `/api/v1/dictionaries/${dictId}`,
-      { method: 'PATCH', body: JSON.stringify(patch) },
-    ),
-  duplicateDictionary: (dictId: string, name?: string) =>
-    requestJson<DictionaryInfo>(`/api/v1/dictionaries/${dictId}/duplicate`, {
-      method: 'POST',
-      body: JSON.stringify(name ? { name } : {}),
-    }),
-  deleteDictionary: (dictId: string) =>
-    requestJson<{ deleted: boolean }>(`/api/v1/dictionaries/${dictId}`, { method: 'DELETE' }),
-  listDictionaryConflicts: (opts?: {
-    project_id?: string | null;
-    preset_id?: string | null;
-    dictionary_id?: string | null;
-  }) =>
-    requestJson<DictionaryConflictResponse>(
-      `/api/v1/dictionaries/conflicts${buildQuery({
-        project_id: opts?.project_id,
-        preset_id: opts?.preset_id,
-        dictionary_id: opts?.dictionary_id,
-      })}`,
-    ),
-  listProjectDictionaries: (projectId: string) =>
-    requestJson<DictionaryAssignment[]>(`/api/v1/projects/${projectId}/dictionaries`),
-  updateProjectDictionaries: (
-    projectId: string,
-    assignments: Array<{ dictionary_id: string; priority: number; enabled: boolean }>,
-  ) =>
-    requestJson<DictionaryAssignment[]>(`/api/v1/projects/${projectId}/dictionaries`, {
-      method: 'PUT',
-      body: JSON.stringify({ assignments }),
-    }),
-  listPresetDictionaries: (presetId: string) =>
-    requestJson<DictionaryAssignment[]>(`/api/v1/presets/${presetId}/dictionaries`),
-  updatePresetDictionaries: (
-    presetId: string,
-    assignments: Array<{ dictionary_id: string; priority: number; enabled: boolean }>,
-  ) =>
-    requestJson<DictionaryAssignment[]>(`/api/v1/presets/${presetId}/dictionaries`, {
-      method: 'PUT',
-      body: JSON.stringify({ assignments }),
-    }),
-  listDictionaryEntries: (dictId: string) =>
-    requestJson<DictionaryEntry[]>(`/api/v1/dictionaries/${dictId}/entries`),
-  createDictionaryEntry: (dictId: string, body: Record<string, unknown>) =>
-    requestJson<DictionaryEntry>(`/api/v1/dictionaries/${dictId}/entries`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-  duplicateDictionaryEntry: (entryId: string) =>
-    requestJson<DictionaryEntry>(`/api/v1/dictionary-entries/${entryId}/duplicate`, {
-      method: 'POST',
-    }),
-  bulkUpdateDictionaryEntries: (
-    dictId: string,
-    body: {
-      entry_ids: string[];
-      action: 'enable' | 'disable' | 'delete' | 'set_category';
-      category?: string;
-    },
-  ) =>
-    requestJson<{
-      updated_count: number;
-      action: string;
-      impact_summary?: { affected_count: number };
-    }>(`/api/v1/dictionaries/${dictId}/entries/bulk`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-  updateDictionaryEntry: (entryId: string, patch: Record<string, unknown>) =>
-    requestJson<DictionaryEntry>(`/api/v1/dictionary-entries/${entryId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(patch),
-    }),
-  deleteDictionaryEntry: (entryId: string) =>
-    requestJson<{ deleted: boolean; impact_summary?: { affected_count: number } }>(
-      `/api/v1/dictionary-entries/${entryId}`,
-      { method: 'DELETE' },
-    ),
-  previewDictionary: (
-    text: string,
-    enabled = true,
-    opts?: { project_id?: string | null; preset_id?: string | null; dictionary_ids?: string[] | null },
-  ) =>
-    requestJson<DictionaryApplyResult>('/api/v1/dictionaries/preview', {
-      method: 'POST',
-      body: JSON.stringify({
-        text,
-        enabled,
-        project_id: opts?.project_id ?? null,
-        preset_id: opts?.preset_id ?? null,
-        dictionary_ids: opts?.dictionary_ids ?? null,
-      }),
-    }),
-  scanDictionaryImpact: (opts?: {
-    project_id?: string | null;
-    sync_flags?: boolean;
-    include_acknowledged?: boolean;
-  }) =>
-    requestJson<DictionaryImpactReport>('/api/v1/dictionaries/impact-scan', {
-      method: 'POST',
-      body: JSON.stringify({
-        project_id: opts?.project_id ?? null,
-        sync_flags: opts?.sync_flags ?? true,
-        include_acknowledged: opts?.include_acknowledged ?? true,
-      }),
-    }),
-  previewDictionaryTabularImport: (body: Record<string, unknown>) =>
-    requestJson<DictionaryTabularPreviewResponse>('/api/v1/dictionaries/import-tabular/preview', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-  commitDictionaryTabularImport: (body: Record<string, unknown>) =>
-    requestJson<{
-      dictionary_id: string;
-      added_entries: number;
-      updated_entries: number;
-      skipped_entries: number;
-      error_entries: number;
-      impact_summary?: { affected_count: number };
-    }>('/api/v1/dictionaries/import-tabular/commit', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-  exportDictionaryTabular: (
-    dictId: string,
-    body: {
-      format_type: 'csv' | 'tsv';
-      category?: string | null;
-      entry_ids?: string[] | null;
-      use_native_dialog?: boolean;
-      suggested_filename?: string | null;
-    },
-  ) =>
-    requestJson<{
-      cancelled: boolean;
-      saved_path?: string | null;
-      filename?: string;
-      content?: string;
-      entry_count: number;
-    }>(`/api/v1/dictionaries/${dictId}/export-tabular`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-  exportDictionary: (dictId: string) =>
-    requestJson<Record<string, unknown>>(`/api/v1/dictionaries/${dictId}/export`),
-  exportAllDictionaries: () =>
-    requestJson<Record<string, unknown>>('/api/v1/dictionaries/export'),
-  importDictionaries: (
-    payload: Record<string, unknown>,
-    target_dictionary_id?: string | null,
-    mode: 'merge_skip' | 'merge_overwrite' | 'create_new' = 'merge_skip',
-  ) =>
-    requestJson<{
-      imported_dictionary_ids: string[];
-      dictionary_count: number;
-      added_entries: number;
-      updated_entries: number;
-      skipped_entries: number;
-    }>('/api/v1/dictionaries/import', {
-      method: 'POST',
-      body: JSON.stringify({
-        payload,
-        target_dictionary_id: target_dictionary_id ?? null,
-        mode,
-      }),
-    }),
-};
+export type DictionaryKind = 'common' | 'character' | 'project'
+export type MatchMode = 'exact' | 'word_boundary' | 'case_insensitive'
+export type Dictionary = {
+  id: string; kind: DictionaryKind; owner_id: string | null; name: string
+  project_ids: string[]; use_for_new_projects: boolean
+  /** How many words are registered (docs/STAGE_S.md S-2c). */
+  entry_count: number
+  /** For a speaker's dictionary: the speaker's speaker group, if any (S-2d). */
+  speaker_group_id?: string | null
+}
+export type DictionaryProject = { id: string; name: string }
+export type Catalog = { dictionaries: Dictionary[]; projects: DictionaryProject[]; speaker_groups?: { id: string; name: string }[] }
+export type EntryInput = { surface: string; reading: string; match_mode: MatchMode; enabled: boolean; memo: string }
+export type Entry = EntryInput & { id: string; usage: number }
+export type Impact = {
+  count: number
+  projects: { id: string; name: string; lines: { id: string; source_id: string; text: string; before: string; after: string }[] }[]
+}
+/** S-8: what moving or copying an entry would do (or did, with `apply`). */
+export type TransferLook = { conflict: boolean; impact: Impact; id: string | null }
+export type AppliedText = { text: string; spans: [start: number, end: number][] }
+type EditResult = { id: string; impact: Impact; usage: Record<string, number> }
+export type ImportPreview = { add: number; replace: number; entries: EntryInput[]; token: string }
+export type ImportSource =
+  | { format: 'csv' | 'json'; content: string }
+  | { format: 'google'; locator: string; tab_name: string }
+export type FileFormat = 'csv' | 'json'
+
+function request(method: string, body?: unknown): RequestInit {
+  return { method, body: body === undefined ? undefined : JSON.stringify(body) }
+}
+const root = '/dictionaries'
+const dictionary = (id: string) => `${root}/${encodeURIComponent(id)}`
+const entry = (id: string, entryId: string) => `${dictionary(id)}/entries/${encodeURIComponent(entryId)}`
+const project = (id: string) => `/projects/${encodeURIComponent(id)}/dictionaries`
+
+export const dictionaries = {
+  catalog: () => api<Catalog>(root),
+  create: (name: string) => api<{ id: string }>(root, request('POST', { name })),
+  rename: (id: string, name: string) => api<null>(dictionary(id), request('PATCH', { name })),
+  delete: (id: string) => api<null>(dictionary(id), request('DELETE')),
+  order: (ids: string[]) => api<null>(`${root}/order`, request('PUT', { ids })),
+  entries: (id: string) => api<Entry[]>(`${dictionary(id)}/entries`),
+  addEntry: (id: string, body: EntryInput) => api<EditResult>(`${dictionary(id)}/entries`, request('POST', body)),
+  editEntry: (id: string, entryId: string, body: EntryInput) => api<EditResult>(entry(id, entryId), request('PUT', body)),
+  deleteEntry: (id: string, entryId: string) => api<EditResult>(entry(id, entryId), request('DELETE')),
+  entryOrder: (id: string, ids: string[]) => api<null>(`${dictionary(id)}/entries/order`, request('PUT', { ids })),
+  transfer: (id: string, entryId: string, body: { target_id: string; mode: 'move' | 'copy'; overwrite?: boolean; apply?: boolean }) =>
+    api<TransferLook>(`${entry(id, entryId)}/transfer`, request('POST', body)),
+  impact: (id: string, entryId: string) =>
+    api<Impact>(`${dictionary(id)}/impact?entry_id=${encodeURIComponent(entryId)}`, request('POST')),
+  applyText: (id: string, text: string) =>
+    api<AppliedText>(`${dictionary(id)}/apply-text`, request('POST', { text })),
+  projectChoices: (id: string) => api<string[]>(project(id)),
+  setProjectChoices: (id: string, ids: string[]) => api<string[]>(project(id), request('PUT', { ids })),
+  setDictionaryChoices: (id: string, project_ids: string[], use_for_new_projects: boolean) =>
+    api<null>(`${dictionary(id)}/projects`, request('PUT', { project_ids, use_for_new_projects })),
+  export: (id: string, format: FileFormat) => api<{ content: string }>(`${dictionary(id)}/export?format=${format}`),
+  importPreview: (id: string, source: ImportSource) =>
+    api<ImportPreview>(`${dictionary(id)}/import/preview`, request('POST', source)),
+  importApply: (id: string, { entries, token }: ImportPreview) =>
+    api<ImportPreview>(`${dictionary(id)}/import/apply`, request('POST', { entries, token })),
+}

@@ -1,71 +1,57 @@
-import type { BackupInspectResponse, BackupListResponse, Project } from '../types/api';
-import { requestJson } from './http';
+import { api } from './client'
 
-export const backupsApi = {
-  listBackups: () => requestJson<BackupListResponse>('/api/v1/backups'),
-  createFullBackup: (body?: { include_audio?: boolean; note?: string }) =>
-    requestJson<{
-      filename: string;
-      path: string;
-      file_size: number;
-      include_audio: boolean;
-      audio_file_count: number;
-      counts: Record<string, number>;
-    }>('/api/v1/backups/full', {
-      method: 'POST',
-      body: JSON.stringify({
-        include_audio: body?.include_audio ?? false,
-        note: body?.note ?? '',
-      }),
-    }),
-  createProjectBackup: (projectId: string, body?: { include_audio?: boolean; note?: string }) =>
-    requestJson<{
-      filename: string;
-      path: string;
-      project_name: string;
-      file_size: number;
-      include_audio: boolean;
-      audio_file_count: number;
-      counts: Record<string, number>;
-    }>(`/api/v1/backups/projects/${projectId}`, {
-      method: 'POST',
-      body: JSON.stringify({
-        include_audio: body?.include_audio ?? false,
-        note: body?.note ?? '',
-      }),
-    }),
-  inspectBackup: (body: { zip_path?: string | null; use_native_dialog?: boolean }) =>
-    requestJson<BackupInspectResponse>('/api/v1/backups/inspect', {
-      method: 'POST',
-      body: JSON.stringify({
-        zip_path: body.zip_path ?? null,
-        use_native_dialog: body.use_native_dialog ?? false,
-      }),
-    }),
-  restoreFullBackup: (zip_path: string, confirm: boolean) =>
-    requestJson<{
-      restored: boolean;
-      pre_restore_backup_dir: string;
-      restored_audio_files: number;
-      counts: Record<string, number>;
-    }>('/api/v1/backups/restore/full', {
-      method: 'POST',
-      body: JSON.stringify({ zip_path, confirm }),
-    }),
-  restoreProjectBackup: (zip_path: string, name_override?: string | null) =>
-    requestJson<{
-      restored: boolean;
-      project: Project;
-      imported_dialogues: number;
-      restored_takes: number;
-      restored_variants: number;
-    }>('/api/v1/backups/restore/project', {
-      method: 'POST',
-      body: JSON.stringify({ zip_path, name_override: name_override ?? null }),
-    }),
-  deleteBackup: (filename: string) =>
-    requestJson<{ deleted: boolean; filename: string }>(
-      `/api/v1/backups/${encodeURIComponent(filename)}`,
-      { method: 'DELETE' },
-    ),
-};
+type Preferences = { backup_dir: string; daily_backup_keep: number }
+export type BackupEntry = { name: string; path: string; size: number; token: string } & (
+  { invalid: true } |
+  { invalid?: false; created_at: string; projects: number; takes: number; app_version: string; db_version: number }
+)
+export type BackupList = Preferences & {
+  directory: string
+  items: BackupEntry[]
+  pending: string | null
+  result: 'restored' | 'failed' | null
+}
+export type BackupProgress = { done: number; total: number }
+
+function json(method: string, body: object) {
+  return { method, body: JSON.stringify(body) }
+}
+
+export const backups = {
+  list: () => api<BackupList>('/backups'),
+  estimate: () => api<{ bytes: number }>('/backups/estimate'),
+  progress: () => api<{ progress: BackupProgress | null }>('/backups/progress'),
+  create: () => api<BackupEntry>('/backups', { method: 'POST' }),
+  // start: where the dialog opens. A file path opens the folder that holds it (Q-12b).
+  choose: (kind: 'folder' | 'zip', start = '') => api<{ path: string | null }>(
+    `/backups/choose/${kind}`, json('POST', { start }),
+  ),
+  openFolder: () => api<{ path: string }>('/backups/open-folder', { method: 'POST' }),
+  save: (preferences: Partial<Preferences>) => api<Preferences>('/backups/preferences', json('PATCH', preferences)),
+  remove: (item: BackupEntry) => api<{ name: string }>(
+    `/backups/${encodeURIComponent(item.name)}?token=${encodeURIComponent(item.token)}`, { method: 'DELETE' },
+  ),
+  restore: (item: BackupEntry) => api<{ pending: string }>(
+    `/backups/${encodeURIComponent(item.name)}/restore`, json('POST', { token: item.token }),
+  ),
+  cancelRestore: () => api<{ pending: null }>('/backups/restore', { method: 'DELETE' }),
+}
+
+export const projectArchives = {
+  duplicate: (id: string, copyTakes: boolean) => api<{ id: string }>(
+    `/projects/${id}/duplicate`, json('POST', { copy_takes: copyTakes }),
+  ),
+  save: (id: string, directory: string) => api<{ path: string }>(`/projects/${id}/archive`, json('POST', { directory })),
+  read: (path: string) => api<{ id: string }>('/projects/from-archive', json('POST', { path })),
+}
+
+// KB / MB as Windows Explorer shows them (1 KB = 1,024 bytes). Q-12 R-16.
+export function formatBytes(bytes: number, locale: string) {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let index = 0
+  while (bytes >= 1024 && index < units.length - 1) {
+    bytes /= 1024
+    index += 1
+  }
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(bytes)} ${units[index]}`
+}

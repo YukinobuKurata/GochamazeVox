@@ -2,8 +2,10 @@
 #Requires -Version 5.1
 param(
     [switch]$Dev,
+    # Accepted for compatibility with existing setup commands.
     [switch]$Mcp,
     [switch]$RebuildFrontend,
+    # Accepted for compatibility with existing setup commands.
     [switch]$SkipFfmpeg,
     [switch]$NonInteractive,
     [switch]$NoShortcutPrompt,
@@ -65,10 +67,8 @@ try {
     }
 
     $uv = Find-Uv
-    $ffmpeg = Find-Ffmpeg $UserDataDir
     if ($CheckOnly) {
         Write-Host "uv: $(if ($uv) { $uv } else { '未検出（セットアップ時に WinGet で導入を試みます）' })"
-        Write-Host "FFmpeg: $(if ($ffmpeg) { $ffmpeg } else { '未検出（音声加工用・任意）' })"
         Write-Host "WinGet: $(if (Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue) { '利用可能' } else { '未検出' })"
         return
     }
@@ -89,7 +89,6 @@ try {
             throw "別の Python 環境の変更を防ぐため、リンクされた backend または .venv にはセットアップできません。"
         }
     }
-    $installMcp = [bool]$Mcp -or (-not $Dev -and (Test-BackendMcpInstalled $backendDir))
     $venvDir = Join-Path $backendDir ".venv"
     $venvPython = Join-Path $venvDir "Scripts\python.exe"
     $venvHealth = Test-VenvPythonHealth $venvPython
@@ -100,9 +99,7 @@ try {
     try {
         $env:UV_PROJECT_ENVIRONMENT = $venvDir
         $lockHash = (Get-FileHash -LiteralPath "uv.lock" -Algorithm SHA256).Hash
-        $options = if ($Dev) { @("--extra", "dev") }
-        elseif ($installMcp) { @("--no-dev", "--extra", "mcp") }
-        else { @("--no-dev") }
+        $options = if ($Dev) { @("--extra", "dev") } else { @("--no-dev") }
         Write-Host "Python 3.12 とバックエンドの依存関係を準備しています..."
         if (Test-Path -LiteralPath ".venv\.uv_lock.sha256") {
             Remove-Item -LiteralPath ".venv\.uv_lock.sha256"
@@ -119,20 +116,11 @@ try {
         } elseif (Test-Path -LiteralPath ".venv\.dev_mode") {
             Remove-Item -LiteralPath ".venv\.dev_mode"
         }
-        if (-not $Dev -and $installMcp) {
-            Set-Content -LiteralPath ".venv\.mcp_mode" -Value "mcp" -Encoding Ascii
-        } elseif (Test-Path -LiteralPath ".venv\.mcp_mode") {
-            Remove-Item -LiteralPath ".venv\.mcp_mode"
-        }
         Set-Content -LiteralPath ".venv\.uv_lock.sha256" -Value $lockHash -Encoding Ascii
     } catch {
-        # The old markers may have been cleared. Keep the requested extra for the next attempt.
-        if ($rebuildVenv -and (Test-Path -LiteralPath $venvDir -PathType Container)) {
-            if ($Dev) {
-                Set-Content -LiteralPath ".venv\.dev_mode" -Value "dev" -Encoding Ascii -ErrorAction SilentlyContinue
-            } elseif ($installMcp) {
-                Set-Content -LiteralPath ".venv\.mcp_mode" -Value "mcp" -Encoding Ascii -ErrorAction SilentlyContinue
-            }
+        # A failed environment rebuild may have cleared the dev marker.
+        if ($rebuildVenv -and $Dev -and (Test-Path -LiteralPath $venvDir -PathType Container)) {
+            Set-Content -LiteralPath ".venv\.dev_mode" -Value "dev" -Encoding Ascii -ErrorAction SilentlyContinue
         }
         throw
     } finally {
@@ -149,14 +137,6 @@ try {
             if ($LASTEXITCODE -ne 0) { throw "フロントエンドのビルドに失敗しました。" }
         } finally {
             Pop-Location
-        }
-    }
-
-    if (-not $ffmpeg -and -not $SkipFfmpeg) {
-        Write-Host "WinGet で FFmpeg をインストールしています..."
-        $null = Install-WinGetPackage "Gyan.FFmpeg.Essentials"
-        if (-not (Find-Ffmpeg $UserDataDir)) {
-            Write-Warning "FFmpeg がなくても音声生成は利用できます。話速や音量の加工には、https://www.gyan.dev/ffmpeg/builds/ から release essentials ZIP を取得して展開し、bin フォルダーを PATH に追加してください。詳しくは docs\ja\TROUBLESHOOTING.md を参照してください。"
         }
     }
 

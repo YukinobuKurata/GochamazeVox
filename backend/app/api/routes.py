@@ -1,32 +1,42 @@
-"""Compatibility facade for v1 API router and monkeypatch targets.
-
-Domain endpoints live under ``app.api.routers.*`` and are registered in ``app.main``.
-``open_native_picker``, ``reveal_in_explorer``, and ``schedule_server_restart`` remain
-bound on this module so existing callers and test monkeypatches continue to work.
-"""
+"""API under /api/v1. Stage 1 has the app and settings groups only (docs/ARCHITECTURE.md, chapter 6)."""
 from __future__ import annotations
 
-from fastapi import APIRouter
+import platform
+from typing import Any
 
-from app.api.deps import AUDIO_EXTS, IMAGE_EXTS, MODEL_EXTS
-from app.api.routers import ALL_API_ROUTERS
-from app.services.native_dialog import open_native_picker, reveal_in_explorer
-from app.services.restart_service import schedule_server_restart
+from fastapi import APIRouter, Depends
 
+from app.api.deps import Container, get_container
+from app.core.config import APP_NAME, APP_VERSION
+from app.db.migrations import latest_version
 
-def build_api_router() -> APIRouter:
-    router = APIRouter(prefix="/api/v1")
-    for sub_router in ALL_API_ROUTERS:
-        router.include_router(sub_router)
-    return router
+router = APIRouter(prefix="/api/v1")
 
 
-__all__ = [
-    "AUDIO_EXTS",
-    "IMAGE_EXTS",
-    "MODEL_EXTS",
-    "build_api_router",
-    "open_native_picker",
-    "reveal_in_explorer",
-    "schedule_server_restart",
-]
+@router.get("/health")
+def health() -> dict[str, str]:
+    # start.ps1 and diagnose.ps1 read app_name and status.
+    return {"status": "ok", "app_name": APP_NAME, "version": APP_VERSION}
+
+
+@router.get("/app/info")
+def app_info(c: Container = Depends(get_container)) -> dict[str, Any]:
+    return {
+        "app_name": APP_NAME,
+        "version": APP_VERSION,
+        "schema_version": c.db.user_version(),
+        "latest_schema_version": latest_version(),
+        "python_version": platform.python_version(),
+        "data_dir": str(c.paths.data_dir),
+    }
+
+
+@router.get("/settings")
+def get_settings(c: Container = Depends(get_container)) -> dict[str, Any]:
+    return c.settings.get_all()
+
+
+@router.patch("/settings")
+def patch_settings(body: dict[str, Any], c: Container = Depends(get_container)) -> dict[str, Any]:
+    # The service accepts only known keys with valid values.
+    return c.settings.update(body)

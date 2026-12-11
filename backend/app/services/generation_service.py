@@ -1,0 +1,744 @@
+"""The single generation queue (docs/ARCHITECTURE.md chapters 3-4, decisions chapter 7).
+
+One thread takes jobs in queue order (script order; trials get smaller numbers in stage 5) and
+asks the engine for takes in chunks. Jobs are stored in the database, so they survive a restart;
+jobs found running at startup become paused and the queue waits for the user (D-8).
+"""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections import deque
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from app.core.config import AppPaths
+from app.core.errors import AppError
+from app.db.database import Database, dumps_json, loads_json, new_id, utc_now_iso
+from app.domain.batching import MAX_TAKES_PER_REQUEST, halve, next_chunk
+from app.domain.fingerprint import combine, fingerprint_parts
+from app.domain.seeds import candidate_seed, job_base_seed
+from app.domain.task import TaskError, build_task
+from app.domain.voice import resolve_voice, sampling_fields
+from app.engine.client import WorkerCommand, WorkerCrashed, WorkerReplyError
+from app.engine.engine import Engine, EngineNotConfigured
+from app.engine.runner import LocalRunner, Runner
+from app.services import repo
+from app.services.events import EventBus
+from app.services.line_service import model_fingerprint
+from app.services.settings_service import SettingsService
+from app.services.take_files import insert_take, take_file_names, takes_dir
+from app.services.trial_service import TrialContext, record_trials, trial_context, trial_file_names
+
+log = logging.getLogger(__name__)
+
+HARD_LIMIT = 200  # with the over-50 confirmation (decision 7-5)
+ACTIVE = ("queued", "running", "paused")
+STATUS_INTERVAL = 0.25  # seconds between progress events
+ETA_MIN_TAKES = 3
+
+
+class _JobEnded(Exception):
+    pass
+
+
+class GenerationService:
+    def __init__(
+        self,
+        db: Database,
+        paths: AppPaths,
+        settings: SettingsService,
+        bus: EventBus,
+        command_factory: Callable[[dict[str, Any]], WorkerCommand],
+    ) -> None:
+        self.db = db
+        self.paths = paths
+        self.settings = settings
+        self.bus = bus
+        self.engine = Engine(command_factory, self._on_worker_event)
+        # Where tasks run (D-42). The Colab runner joins in stage C2.
+        self.runners: dict[str, Runner] = {"local": LocalRunner(self.engine, paths.data_dir)}
+        self._current_runner: Runner | None = None
+        self._switching = False
+        self._cond = threading.Condition()
+        self._thread: threading.Thread | None = None
+        self._stopping = False
+        self._paused = False
+        self.interrupted = False
+        self._cancel_job: str | None = None
+        self._current: dict[str, Any] | None = None
+        self._recent: deque[tuple[int, float]] = deque(maxlen=8)
+        self._session_started: str | None = None
+        self._last_status = 0.0
+
+    # --------------------------------------------------------------------------- lifecycle
+    def start(self) -> None:
+        with self.db.transaction() as conn:
+            conn.execute("UPDATE generation_jobs SET status = 'paused' WHERE status = 'running'")
+            active = conn.execute(
+                "SELECT MIN(created_at) FROM generation_jobs WHERE status IN ('queued', 'paused')"
+            ).fetchone()[0]
+        if active:
+            # Interrupted work waits until the user chooses to continue or clear it.
+            self._paused = True
+            self.interrupted = True
+            self._session_started = active
+        self._thread = threading.Thread(target=self._run, daemon=True, name="generation")
+        self._thread.start()
+
+    def stop(self) -> None:
+        with self._cond:
+            self._stopping = True
+            self._cond.notify_all()
+        self._cancel_current()
+        if self._thread:
+            self._thread.join(timeout=15)
+        for runner in self.runners.values():
+            runner.stop()
+
+    # ----------------------------------------------------------------------------- actions
+    def enqueue(
+        self,
+        project_id: str,
+        line_ids: list[str],
+        count: int,
+        *,
+        no_lora: bool = False,
+        base_seed: int | None = None,
+        confirm_over_limit: bool = False,
+        respect_generate_flag: bool = True,
+        location: str | None = None,
+    ) -> dict[str, Any]:
+        settings = self.settings.get_all()
+        location = location or settings.get("generation_location", "local")
+        if location not in self.runners:
+            raise AppError("location_unavailable", status=409, params={"location": location})
+        if location == "colab" and not settings.get("colab_consented"):
+            raise AppError("colab_consent_required", status=409)
+        if count < 1 or count > HARD_LIMIT:
+            raise AppError("validation_error", status=422, params={"fields": ["count"]})
+        if count > MAX_TAKES_PER_REQUEST and not confirm_over_limit:
+            raise AppError("too_many_takes", status=409, params={"limit": MAX_TAKES_PER_REQUEST})
+        options: dict[str, Any] = {"no_lora": bool(no_lora), "location": location}
+        if base_seed is not None:
+            options["base_seed"] = int(base_seed)
+        now = utc_now_iso()
+        created, skipped = [], []
+        with self.db.transaction() as conn:
+            if conn.execute("SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL", (project_id,)).fetchone() is None:
+                raise AppError("not_found", status=404, params={"what": "project"})
+            marks = ",".join("?" * len(line_ids)) or "''"
+            rows = conn.execute(
+                f"SELECT id, generate FROM lines WHERE project_id = ? AND deleted_at IS NULL AND id IN ({marks}) "
+                "ORDER BY order_value, created_at",
+                (project_id, *line_ids),
+            ).fetchall()
+            found = {row["id"] for row in rows}
+            missing = [line_id for line_id in line_ids if line_id not in found]
+            if missing:
+                raise AppError("not_found", status=404, params={"what": "line", "ids": missing})
+            if not conn.execute(f"SELECT 1 FROM generation_jobs WHERE status IN {ACTIVE}").fetchone():
+                self._session_started = now
+                self._recent.clear()
+            order = conn.execute("SELECT COALESCE(MAX(queue_order), 0) FROM generation_jobs").fetchone()[0]
+            for row in rows:  # script order (decision 7-1)
+                if respect_generate_flag and not row["generate"]:
+                    skipped.append(row["id"])
+                    continue
+                order += 1
+                job_id = new_id()
+                conn.execute(
+                    "INSERT INTO generation_jobs (id, project_id, kind, line_id, requested_count, options_json, "
+                    "status, queue_order, created_at) VALUES (?, ?, 'line', ?, ?, ?, 'queued', ?, ?)",
+                    (job_id, project_id, row["id"], count, dumps_json(options), order, now),
+                )
+                created.append(job_id)
+        self._notify()
+        return {"job_ids": created, "skipped_line_ids": skipped}
+
+    def enqueue_trial(self, request: dict[str, Any], count: int, *, location: str | None = None) -> str:
+        """A trial voice or a dictionary try-read: put in front of every waiting script line (ARCHITECTURE 3)."""
+        settings = self.settings.get_all()
+        location = location or settings.get("generation_location", "local")
+        if location not in self.runners:
+            raise AppError("location_unavailable", status=409, params={"location": location})
+        if location == "colab" and not settings.get("colab_consented"):
+            raise AppError("colab_consent_required", status=409)
+        kind = request.get("kind") or "trial"
+        options = {"location": location, "trial": {k: v for k, v in request.items() if k != "kind"}}
+        options["trial"]["kind"] = kind
+        now = utc_now_iso()
+        job_id = new_id()
+        with self.db.transaction() as conn:
+            if not conn.execute(f"SELECT 1 FROM generation_jobs WHERE status IN {ACTIVE}").fetchone():
+                self._session_started = now
+                self._recent.clear()
+            first = conn.execute(
+                "SELECT MIN(queue_order) FROM generation_jobs WHERE status IN ('queued', 'paused')"
+            ).fetchone()[0]
+            order = (first if first is not None else 0) - 1
+            conn.execute(
+                "INSERT INTO generation_jobs (id, project_id, kind, line_id, requested_count, options_json, status, "
+                "queue_order, created_at) VALUES (?, ?, ?, NULL, ?, ?, 'queued', ?, ?)",
+                (job_id, request.get("project_id"), kind, int(count), dumps_json(options), order, now),
+            )
+        self._notify()
+        return job_id
+
+    def pause(self) -> None:
+        with self._cond:
+            self._paused = True
+        self._publish_status(force=True)
+
+    def resume(self) -> None:
+        with self.db.transaction() as conn:
+            conn.execute("UPDATE generation_jobs SET status = 'queued' WHERE status = 'paused'")
+        with self._cond:
+            self._paused = False
+            self.interrupted = False
+            self._cond.notify_all()
+        self._publish_status(force=True)
+
+    def cancel_all(self) -> None:
+        """Stop the current generation and clear the waiting jobs. Finished takes stay."""
+        now = utc_now_iso()
+        with self.db.transaction() as conn:
+            conn.execute(
+                "UPDATE generation_jobs SET status = 'canceled', finished_at = ? WHERE status IN ('queued', 'paused')",
+                (now,),
+            )
+        current = self._current
+        if current:
+            self._cancel_job = current["job_id"]
+            self._cancel_current()
+        with self._cond:
+            self._paused = False
+            self.interrupted = False
+            self._cond.notify_all()
+        self._publish_status(force=True)
+
+    def switch_to_local(self) -> int:
+        """"この PC で生成に切り替える": Colab jobs (waiting, or in the running batch) continue on this PC
+        with the takes still to make. Takes already made on Colab stay."""
+        with self.db.transaction() as conn:
+            rows = conn.execute(
+                f"SELECT id, options_json FROM generation_jobs WHERE status IN {ACTIVE}"
+            ).fetchall()
+            moved = 0
+            for row in rows:
+                options = loads_json(row["options_json"], {})
+                if options.get("location") == "colab":
+                    options["location"] = "local"
+                    conn.execute("UPDATE generation_jobs SET options_json = ? WHERE id = ?", (dumps_json(options), row["id"]))
+                    moved += 1
+        current = self._current
+        if current and current.get("location") == "colab":
+            self._switching = True
+            self._cancel_current()
+        self._notify()
+        return moved
+
+    def remove_job(self, job_id: str) -> None:
+        """Cancel one waiting job (decision 22-2), or stop it if it is the current one."""
+        current = self._current
+        if current and current["job_id"] == job_id:
+            self._cancel_job = job_id
+            self._cancel_current()
+            return
+        with self.db.transaction() as conn:
+            changed = conn.execute(
+                "UPDATE generation_jobs SET status = 'canceled', finished_at = ? WHERE id = ? AND status IN ('queued', 'paused', 'running')",
+                (utc_now_iso(), job_id),
+            ).rowcount
+        if not changed:
+            raise AppError("not_found", status=404, params={"what": "job"})
+        self._publish_status(force=True)
+
+    def retry(self, job_id: str) -> None:
+        with self.db.transaction() as conn:
+            changed = conn.execute(
+                "UPDATE generation_jobs SET status = 'queued', error_code = NULL, error_detail = NULL, "
+                "finished_at = NULL WHERE id = ? AND status IN ('failed', 'canceled') AND done_count < requested_count",
+                (job_id,),
+            ).rowcount
+        if not changed:
+            raise AppError("not_found", status=404, params={"what": "job"})
+        self._notify()
+
+    def release_vram(self) -> dict[str, Any]:
+        if self._current:
+            raise AppError("generation_running", status=409)
+        return self.runners["local"].release()
+
+    def _cancel_current(self) -> None:
+        current, runner = self._current, self._current_runner
+        if current and runner is not None:
+            runner.cancel(current["job_id"])
+
+    # ------------------------------------------------------------------------------ status
+    def jobs(self, *, active_only: bool = True) -> list[dict[str, Any]]:
+        where = f"WHERE j.kind = 'line' AND (j.status IN {ACTIVE} OR j.status = 'failed')" if active_only else "WHERE j.kind = 'line'"
+        with self.db.readonly() as conn:
+            rows = conn.execute(
+                "SELECT j.*, l.source_id_text, l.speaker, l.text FROM generation_jobs j "
+                f"LEFT JOIN lines l ON l.id = j.line_id {where} ORDER BY j.queue_order"
+            ).fetchall()
+        return [{**dict(r), "options": loads_json(r["options_json"], {})} for r in rows]
+
+    def status(self) -> dict[str, Any]:
+        since = self._session_started
+        with self.db.readonly() as conn:
+            rows = conn.execute(
+                "SELECT status, line_id, requested_count, done_count FROM generation_jobs "
+                f"WHERE kind = 'line' AND (status IN {ACTIVE} OR (? IS NOT NULL AND created_at >= ?))",
+                (since, since),
+            ).fetchall()
+        takes_total = sum(r["done_count"] if r["status"] == "canceled" else r["requested_count"] for r in rows)
+        takes_done = sum(r["done_count"] for r in rows)
+        counted = [r for r in rows if r["status"] != "canceled" or r["done_count"]]
+        lines_total = len({r["line_id"] for r in counted})
+        lines_done = len({r["line_id"] for r in counted if r["status"] == "done"})
+        counts = {s: sum(1 for r in rows if r["status"] == s) for s in ("queued", "running", "paused", "failed", "done", "canceled")}
+        measured = sum(n for n, _ in self._recent)
+        eta = None
+        if measured >= ETA_MIN_TAKES and takes_total > takes_done:
+            per_take = sum(sec for _, sec in self._recent) / measured
+            eta = round(per_take * (takes_total - takes_done))
+        return {
+            "paused": self._paused,
+            "interrupted": self.interrupted,
+            "current": dict(self._current) if self._current else None,
+            "takes": {"done": takes_done, "total": takes_total},
+            "lines": {"done": lines_done, "total": lines_total},
+            "jobs": counts,
+            "eta_sec": eta,
+            "engine": self.engine.snapshot(),
+            "colab": self.runners["colab"].snapshot() if "colab" in self.runners else None,
+        }
+
+    # ---------------------------------------------------------------------------- runner
+    def _notify(self) -> None:
+        with self._cond:
+            self._cond.notify_all()
+        self._publish_status(force=True)
+
+    def _next_job(self) -> dict[str, Any] | None:
+        with self.db.readonly() as conn:
+            row = conn.execute(
+                "SELECT * FROM generation_jobs WHERE status = 'queued' ORDER BY queue_order, created_at LIMIT 1"
+            ).fetchone()
+        return dict(row) if row else None
+
+    def _run(self) -> None:
+        while True:
+            with self._cond:
+                while not self._stopping and (self._paused or (job := self._next_job()) is None):
+                    self._cond.wait(timeout=1.0)
+                if self._stopping:
+                    return
+            location = loads_json(job["options_json"], {}).get("location", "local")
+            runner = self.runners.get(location)
+            try:
+                if runner is not None and getattr(runner, "batch", False):
+                    self._run_batch(location, runner)
+                else:
+                    self._run_job(job)
+            except Exception:  # noqa: BLE001 - one broken job must not stop the queue
+                log.exception("Generation job %s failed unexpectedly", job["id"])
+                self._finish(job["id"], "failed", "internal_error")
+                with self.db.transaction() as conn:  # the rest of a batch, if any
+                    conn.execute(
+                        "UPDATE generation_jobs SET status = 'failed', error_code = 'internal_error', finished_at = ? "
+                        "WHERE status = 'running'", (utc_now_iso(),),
+                    )
+            finally:
+                self._current = None
+                self._current_runner = None
+                self._cancel_job = None
+                self._publish_status(force=True)
+
+    def _finish(self, job_id: str, status: str, code: str | None = None, detail: Any = None) -> None:
+        with self.db.transaction() as conn:
+            conn.execute(
+                "UPDATE generation_jobs SET status = ?, error_code = ?, error_detail = ?, finished_at = ? WHERE id = ?",
+                (status, code, dumps_json(detail) if detail is not None else None, utc_now_iso(), job_id),
+            )
+        self.bus.publish({"type": "job", "job_id": job_id, "status": status, "error_code": code})
+        if status == "failed":
+            log.warning("Generation job %s failed: %s %s", job_id, code, detail or "")
+
+    def _run_job(self, job: dict[str, Any]) -> None:
+        if job["kind"] != "line":
+            return self._run_trial_job(job)
+        job_id = job["id"]
+        with self.db.transaction() as conn:
+            conn.execute(
+                "UPDATE generation_jobs SET status = 'running', started_at = COALESCE(started_at, ?) WHERE id = ?",
+                (utc_now_iso(), job_id),
+            )
+        settings = self.settings.get_all()
+        options = loads_json(job["options_json"], {})
+        location = options.get("location", "local")
+        runner = self.runners.get(location)
+        self._current = {"job_id": job_id, "line_id": job["line_id"], "stage": "preparing", "step": None, "location": location}
+        self._publish_status(force=True)
+        if runner is None:
+            return self._finish(job_id, "failed", "location_unavailable", {"params": {"location": location}})
+        self._current_runner = runner
+        prepared = self._prepare(job, settings, options)
+        if prepared is None:
+            return None
+        ctx, plan, fields, parts, fingerprint, base = prepared
+        line = ctx.line
+
+        folder = takes_dir(self.paths, ctx.project)
+        done = int(job["done_count"])
+        requested = int(job["requested_count"])
+        while done < requested:
+            if self._cancel_job == job_id:
+                return self._finish(job_id, "canceled")
+            if self._paused:
+                with self.db.transaction() as conn:
+                    conn.execute("UPDATE generation_jobs SET status = 'paused' WHERE id = ?", (job_id,))
+                return None
+            size = next_chunk(requested - done, runner.chunk_size)
+            names = take_file_names(self.db, self.paths, ctx, plan, settings, folder, size)
+            task = build_task(
+                line_id=line["id"], project_id=ctx.project["id"], fields=fields, plan=plan, data_dir=self.paths.data_dir,
+                fingerprint=fingerprint, fingerprint_parts=parts, model_kind=settings["model_kind"], base_seed=base,
+                first_index=done, count=size, out_names=[n for _, n in names], job_id=job_id,
+            )
+            self._current.update({"stage": "generating", "step": None, "chunk": size, "done_in_job": done, "requested_in_job": requested})
+            self._publish_status(force=True)
+            started = time.monotonic()
+            try:
+                result = runner.run(task, settings, folder, canceled=lambda: self._cancel_job == job_id)
+            except EngineNotConfigured as exc:
+                return self._finish(job_id, "failed", "engine_not_configured", {"params": {"what": exc.what}})
+            except TaskError as exc:
+                return self._finish(job_id, "failed", exc.code, {"detail": exc.detail})
+            except WorkerCrashed as exc:
+                return self._finish(job_id, "failed", "worker_crashed", {"detail": exc.detail})
+            except WorkerReplyError as exc:
+                if exc.code == "OOM":
+                    smaller = halve(runner.chunk_size)
+                    if smaller is None:
+                        return self._finish(job_id, "failed", "oom")
+                    log.info("Out of GPU memory with %d takes per call; trying %d", runner.chunk_size, smaller)
+                    runner.chunk_size = smaller
+                    continue
+                if exc.code == "CANCELED":
+                    return self._finish(job_id, "canceled")
+                return self._finish(job_id, "failed", exc.code.lower(), {"detail": exc.detail, "params": exc.params})
+            except OSError as exc:  # the worker could not be started
+                return self._finish(job_id, "failed", "worker_start_failed", {"detail": str(exc)})
+            self._recent.append((size, time.monotonic() - started))
+            self._store_takes(job_id, ctx, plan, task, fields, names, result, settings)
+            done += size
+        self._finish(job_id, "done")
+        return None
+
+    def _prepare(self, job: dict[str, Any], settings: dict[str, Any], options: dict[str, Any]) -> tuple[Any, ...] | None:
+        """Voice, text, fingerprint and base seed of a job. None when the job failed here."""
+        job_id = job["id"]
+        with self.db.readonly() as conn:
+            ctx = repo.line_context(conn, job["line_id"], self.paths.data_dir)
+            fixed_seed = repo.character_fixed_seed(conn, ctx.line["speaker"]) if ctx else None
+        if ctx is None or ctx.line["deleted_at"]:
+            self._finish(job_id, "failed", "line_not_found")
+            return None
+        line = ctx.line
+        plan = resolve_voice(
+            repo.line_input(line), ctx.character, model_kind=settings["model_kind"], use_lora=not options.get("no_lora")
+        )
+        if plan.error:
+            self._finish(job_id, "failed", plan.error, {"params": plan.error_params})
+            return None
+        # Stage 5 applies the dictionaries here. Tags stay as written (decision 10-6).
+        text = ctx.spoken.text
+        if not text:
+            self._finish(job_id, "failed", "empty_text")
+            return None
+        parts = fingerprint_parts(text, plan, model=model_fingerprint(settings), source_text=ctx.spoken.source)
+        base = options.get("resolved_base_seed")
+        if base is None:
+            line_seed = line["seed"] if line["seed"] is not None else fixed_seed
+            base = job_base_seed(explicit=options.get("base_seed"), line_seed=line_seed, first_generation=not ctx.has_takes)
+            options["resolved_base_seed"] = base
+            with self.db.transaction() as conn:
+                conn.execute("UPDATE generation_jobs SET options_json = ? WHERE id = ?", (dumps_json(options), job_id))
+        return ctx, plan, sampling_fields(plan, text), parts, combine(parts), base
+
+    # ------------------------------------------------------------------------- batches
+    MAX_BATCH_JOBS = 500
+
+    # ---------------------------------------------------------------------------- trials
+    def _prepare_trial(self, job: dict[str, Any], settings: dict[str, Any]) -> tuple[Any, ...] | None:
+        """Voice, text, fingerprint and base seed of a trial job (K-1). None when the job failed here."""
+        job_id = job["id"]
+        try:
+            with self.db.readonly() as conn:
+                ctx = trial_context(conn, job, self.paths.data_dir)
+                fixed_seed = repo.character_fixed_seed(conn, ctx.line["speaker"]) if ctx.line["speaker"] else None
+        except AppError as exc:
+            self._finish(job_id, "failed", exc.code, {"params": exc.params})
+            return None
+        plan = resolve_voice(repo.line_input(ctx.line), ctx.character, model_kind=settings["model_kind"])
+        if plan.error:
+            self._finish(job_id, "failed", plan.error, {"params": plan.error_params})
+            return None
+        text = ctx.spoken.text
+        if not text:
+            self._finish(job_id, "failed", "empty_text")
+            return None
+        parts = fingerprint_parts(text, plan, model=model_fingerprint(settings), source_text=ctx.spoken.source)
+        options = loads_json(job["options_json"], {})
+        base = options.get("resolved_base_seed")
+        if base is None:
+            seed = ctx.request.get("seed")
+            base = job_base_seed(explicit=None, line_seed=seed if seed is not None else fixed_seed, first_generation=True)
+            options["resolved_base_seed"] = base
+            with self.db.transaction() as conn:
+                conn.execute("UPDATE generation_jobs SET options_json = ? WHERE id = ?", (dumps_json(options), job_id))
+        return ctx, plan, sampling_fields(plan, text), parts, combine(parts), base
+
+    def _trial_task(self, job: dict[str, Any], prepared: tuple[Any, ...], settings: dict[str, Any], *,
+                    first_index: int, count: int, out_names: list[str] | None = None) -> dict[str, Any]:
+        ctx, plan, fields, parts, fingerprint, base = prepared
+        task = build_task(
+            line_id=job["id"], project_id=ctx.request.get("project_id") or "", fields=fields, plan=plan,
+            data_dir=self.paths.data_dir, fingerprint=fingerprint, fingerprint_parts=parts,
+            model_kind=settings["model_kind"], base_seed=base, first_index=first_index, count=count,
+            out_names=out_names, job_id=job["id"],
+        )
+        task["trial"] = {"job_id": job["id"], "kind": job["kind"]}
+        return task
+
+    def trial_conditions(self, ctx: TrialContext, plan: Any, fields: dict[str, Any], runtime: dict[str, Any],
+                         settings: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "model": {"kind": settings["model_kind"], **(runtime.get("model") or {})},
+            "request": dict(fields),
+            "voice": {"mode": plan.mode, "character": plan.character_slug, "ref_set": plan.ref_set_name},
+            "speed": plan.speed, "warnings": plan.warnings,
+            "location": runtime.get("location", "local"), "gpu": runtime.get("gpu_name"),
+            "dictionary_entries": sorted(ctx.spoken.applied), "source_text": ctx.spoken.source,
+        }
+
+    def _run_trial_job(self, job: dict[str, Any]) -> None:
+        job_id = job["id"]
+        with self.db.transaction() as conn:
+            conn.execute(
+                "UPDATE generation_jobs SET status = 'running', started_at = COALESCE(started_at, ?) WHERE id = ?",
+                (utc_now_iso(), job_id),
+            )
+        settings = self.settings.get_all()
+        options = loads_json(job["options_json"], {})
+        location = options.get("location", "local")
+        runner = self.runners.get(location)
+        self._current = {"job_id": job_id, "line_id": None, "kind": job["kind"], "stage": "preparing", "step": None,
+                         "location": location}
+        self._publish_status(force=True)
+        if runner is None:
+            return self._finish(job_id, "failed", "location_unavailable", {"params": {"location": location}})
+        self._current_runner = runner
+        prepared = self._prepare_trial(job, settings)
+        if prepared is None:
+            return None
+        ctx, plan, fields = prepared[0], prepared[1], prepared[2]
+        folder = self.paths.trials_dir
+        folder.mkdir(parents=True, exist_ok=True)
+        done, requested = int(job["done_count"]), int(job["requested_count"])
+        names = trial_file_names(job_id, done, requested - done)
+        task = self._trial_task(job, prepared, settings, first_index=done, count=requested - done, out_names=names)
+        self._current.update({"stage": "generating", "chunk": requested - done})
+        self._publish_status(force=True)
+        try:
+            result = runner.run(task, settings, folder, canceled=lambda: self._cancel_job == job_id)
+        except EngineNotConfigured as exc:
+            return self._finish(job_id, "failed", "engine_not_configured", {"params": {"what": exc.what}})
+        except TaskError as exc:
+            return self._finish(job_id, "failed", exc.code, {"detail": exc.detail})
+        except WorkerCrashed as exc:
+            return self._finish(job_id, "failed", "worker_crashed", {"detail": exc.detail})
+        except WorkerReplyError as exc:
+            if exc.code == "CANCELED":
+                return self._finish(job_id, "canceled")
+            return self._finish(job_id, "failed", exc.code.lower(), {"detail": exc.detail, "params": exc.params})
+        except OSError as exc:
+            return self._finish(job_id, "failed", "worker_start_failed", {"detail": str(exc)})
+        runtime = result.get("runtime") or {}
+        conditions = self.trial_conditions(ctx, plan, fields, runtime, settings)
+        files = [(Path(t["path"]), int(t["seed"]), float(t["duration_sec"]), int(t["sample_rate"])) for t in result.get("takes", [])]
+        with self.db.transaction() as conn:
+            ids = record_trials(conn, self.paths, ctx, files, conditions)
+            conn.execute("UPDATE generation_jobs SET done_count = ? WHERE id = ?", (done + len(ids), job_id))
+        for trial_id in ids:
+            self.bus.publish({"type": "trial", "job_id": job_id, "trial_id": trial_id})
+        self._finish(job_id, "done")
+        return None
+
+    def _run_batch(self, location: str, runner: Any) -> None:
+        """All waiting jobs of a batch runner (Colab) in one go (D-46): one rented GPU, one package."""
+        settings = self.settings.get_all()
+        with self.db.readonly() as conn:
+            rows = [dict(r) for r in conn.execute(
+                "SELECT * FROM generation_jobs WHERE status = 'queued' ORDER BY queue_order, created_at"
+            )]
+        jobs = [j for j in rows if loads_json(j["options_json"], {}).get("location", "local") == location][: self.MAX_BATCH_JOBS]
+        tasks: list[dict[str, Any]] = []
+        requested: dict[str, int] = {}
+        for job in jobs:
+            with self.db.transaction() as conn:
+                conn.execute(
+                    "UPDATE generation_jobs SET status = 'running', started_at = COALESCE(started_at, ?) WHERE id = ?",
+                    (utc_now_iso(), job["id"]),
+                )
+            options = loads_json(job["options_json"], {})
+            left = int(job["requested_count"]) - int(job["done_count"])
+            if job["kind"] != "line":
+                trial = self._prepare_trial(job, settings)
+                if trial is None:
+                    continue
+                tasks.append(self._trial_task(job, trial, settings, first_index=int(job["done_count"]), count=left))
+                requested[job["id"]] = int(job["requested_count"])
+                continue
+            prepared = self._prepare(job, settings, options)
+            if prepared is None:
+                continue
+            ctx, plan, fields, parts, fingerprint, base = prepared
+            if left <= 0:
+                self._finish(job["id"], "done")
+                continue
+            tasks.append(build_task(
+                line_id=ctx.line["id"], project_id=ctx.project["id"], fields=fields, plan=plan, data_dir=self.paths.data_dir,
+                fingerprint=fingerprint, fingerprint_parts=parts, model_kind=settings["model_kind"], base_seed=base,
+                first_index=int(job["done_count"]), count=left, job_id=job["id"],
+            ))
+            requested[job["id"]] = int(job["requested_count"])
+        if not tasks:
+            return
+        first = tasks[0]
+        self._current = {"job_id": first["job_id"], "line_id": first["line_id"], "stage": "preparing", "step": None,
+                         "location": location, "batch_lines": len(tasks)}
+        self._current_runner = runner
+        self._publish_status(force=True)
+        last_take = [time.monotonic()]
+
+        def on_status(update: dict[str, Any]) -> None:
+            if self._current is not None:
+                self._current.update({k: v for k, v in update.items() if v is not None})
+            self._publish_status(force=update.get("stage") != "generating")
+
+        def on_take(task: dict[str, Any], take_ids: list[str]) -> None:
+            now = time.monotonic()
+            self._recent.append((len(take_ids), now - last_take[0]))
+            last_take[0] = now
+            with self.db.transaction() as conn:
+                conn.execute("UPDATE generation_jobs SET done_count = done_count + ? WHERE id = ?", (len(take_ids), task["job_id"]))
+            self._publish_status(force=True)
+
+        outcome = runner.run_batch(
+            tasks, settings, on_status=on_status, on_take=on_take,
+            canceled=lambda: self._paused or self._stopping or self._cancel_job is not None or self._switching,
+        )
+        switching, self._switching = self._switching, False
+        for task in tasks:
+            job_id = task["job_id"]
+            with self.db.readonly() as conn:
+                row = conn.execute("SELECT status, done_count FROM generation_jobs WHERE id = ?", (job_id,)).fetchone()
+            if row is None or row["status"] != "running":
+                continue
+            error = outcome["tasks"].get(task["task_id"], {}).get("error")
+            if row["done_count"] >= requested[job_id]:
+                self._finish(job_id, "done")
+            elif switching:
+                with self.db.transaction() as conn:  # continues on this PC (options already say "local")
+                    conn.execute("UPDATE generation_jobs SET status = 'queued' WHERE id = ?", (job_id,))
+            elif self._cancel_job is not None:
+                self._finish(job_id, "canceled")
+            elif self._paused or self._stopping:
+                with self.db.transaction() as conn:
+                    conn.execute("UPDATE generation_jobs SET status = 'paused' WHERE id = ?", (job_id,))
+            else:
+                self._finish(job_id, "failed", error or outcome.get("error") or "colab_incomplete")
+
+    def _store_takes(
+        self, job_id: str, ctx: repo.LineContext, plan: Any, task: dict[str, Any], fields: dict[str, Any],
+        names: list[tuple[int, str]], result: dict[str, Any], settings: dict[str, Any],
+    ) -> None:
+        runtime = result.get("runtime") or {}
+        now = utc_now_iso()
+        done = task["first_index"]
+        with self.db.transaction() as conn:
+            for index, ((take_no, _), take) in enumerate(zip(names, result.get("takes", []), strict=True)):
+                path = Path(take["path"]).resolve()
+                expected = candidate_seed(task["base_seed"], done + index)
+                if int(take["seed"]) != expected:
+                    log.warning("Seed differs from the plan: %s != %s", take["seed"], expected)
+                conditions = {
+                    "model": {"kind": settings["model_kind"], **(runtime.get("model") or {})},
+                    "irodori_commit": (runtime.get("versions") or {}).get("irodori_commit"),
+                    "request": dict(fields),
+                    "voice": {
+                        "mode": plan.mode, "character": plan.character_slug, "ref_set": plan.ref_set_name,
+                        "ref_files": [{"path": str(p), "sha256": s} for p, s in zip(plan.ref_paths, plan.ref_sha256, strict=True)],
+                        "speaker_inversion_sha256": plan.si_sha256, "lora_sha256": plan.lora_sha256,
+                    },
+                    "speed": plan.speed,
+                    "warnings": plan.warnings,
+                    "messages": result.get("messages", []),
+                    "head_trim_sec": take.get("head_trim_sec"),
+                    "num_candidates_in_call": len(names),
+                    "location": runtime.get("location", "local"),
+                    "gpu": runtime.get("gpu_name"),
+                    "versions": runtime.get("versions") or {},
+                    "line_detail": {
+                        "reading": ctx.line["reading"],
+                        "style_caption": ctx.line["style_caption"],
+                        "ref_set_name": ctx.line["ref_set_name"],
+                        "voice_caption": ctx.line["voice_caption"],
+                        "speed": ctx.line["speed"],
+                        "seed": ctx.line["seed"],
+                        "cfg_override": loads_json(ctx.line["cfg_override_json"], {}),
+                    },
+                }
+                take_id = insert_take(
+                    conn, line_id=ctx.line["id"], take_no=take_no,
+                    file_rel_path=path.relative_to(self.paths.data_dir.resolve()).as_posix(),
+                    duration_sec=take["duration_sec"], sample_rate=take["sample_rate"], seed=take["seed"],
+                    base_seed=task["base_seed"], candidate_index=done + index, fingerprint=task["fingerprint"],
+                    fingerprint_parts=task["fingerprint_parts"], conditions=conditions, job_id=job_id, created_at=now,
+                    location=runtime.get("location", "local"), gpu_name=runtime.get("gpu_name"), task_id=task["task_id"],
+                )
+                self.bus.publish({"type": "take", "line_id": ctx.line["id"], "take_id": take_id, "take_no": take_no})
+            conn.execute(
+                "UPDATE generation_jobs SET done_count = ? WHERE id = ?", (done + len(names), job_id)
+            )
+
+    # ---------------------------------------------------------------------------- events
+    def _on_worker_event(self, event: dict[str, Any]) -> None:
+        current = self._current
+        if not current or event.get("job_id") != current.get("job_id"):
+            return
+        if event.get("event") == "step":
+            current["step"] = {"done": event.get("done"), "total": event.get("total")}
+        elif event.get("event") == "stage":
+            current["stage"] = event.get("stage")
+        self._publish_status()
+
+    def publish_status(self) -> None:
+        """Send the current status to the screen now (for example when the Colab GPU stopped)."""
+        self._publish_status(force=True)
+
+    def _publish_status(self, *, force: bool = False) -> None:
+        now = time.monotonic()
+        if not force and now - self._last_status < STATUS_INTERVAL:
+            return
+        self._last_status = now
+        try:
+            self.bus.publish({"type": "status", "status": self.status()})
+        except Exception:  # noqa: BLE001 - status is best effort
+            log.debug("status publish failed", exc_info=True)

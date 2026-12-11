@@ -1,22 +1,23 @@
 <!doctype html>
-<html lang="ja">
+<!-- writingsuggestions="false": Edge must not show its inline Copilot/Compose writing aid (the blue pencil on selected text) in this app. Inherited by every field. -->
+<html lang="ja" writingsuggestions="false">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
     <script>
+      // Only to avoid a flash of the wrong color mode / language. The saved settings are applied later.
       try {
         var saved = localStorage.getItem('color-scheme');
         if (saved === 'light' || saved === 'dark') {
           document.querySelector('meta[name="color-scheme"]').content = saved;
         }
-        var savedLang = localStorage.getItem('ui-locale');
-        if (savedLang === 'ja' || savedLang === 'en') {
-          document.documentElement.lang = savedLang;
-        } else {
-          var navLang = (navigator.languages && navigator.languages[0]) || navigator.language || 'ja';
-          document.documentElement.lang = String(navLang).toLowerCase().indexOf('ja') === 0 ? 'ja' : 'en';
+        var lang = localStorage.getItem('ui-locale');
+        if (lang === 'ja' || lang === 'en') document.documentElement.lang = lang;
+        var port = location.port;
+        if (port && port !== '8766') {
+          document.title = lang === 'en' ? 'GochamazeVox (' + port + ')' : 'GochamazeVox（' + port + '）';
         }
       } catch (e) {}
     </script>
