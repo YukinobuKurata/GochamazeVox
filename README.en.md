@@ -14,13 +14,11 @@ https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
 
 https://github.com/user-attachments/assets/59e3cb7b-1ae0-4b36-96b1-7ed8f853c986
 
-<p align="center">
-  <a href="docs/media/gochamazevox-unasaka.mp4">
-    <img src="docs/media/gochamazevox-unasaka-poster.jpg" alt="Uki, Kasane and Akari work out how to pronounce the name of a seaside station" width="80%" />
-  </a>
-  <br />
-  ▶ <a href="docs/media/gochamazevox-unasaka.mp4">How do you say that station name? Set pronunciations with ruby and the dictionary (34 seconds, Japanese audio and captions)</a>
-</p>
+**How do you say that station name? Set pronunciations with ruby and the dictionary (34 seconds, Japanese audio and captions)**
+
+https://github.com/user-attachments/assets/efd5193a-482e-440c-ac30-ac21c581a519
+
+[Download the full-quality MP4 (26 MB)](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-unasaka.mp4)
 
 GochamazeVox is an app that makes voice audio for the lines of characters in a script, such as a story or a dialogue drama.
 

@@ -14,13 +14,11 @@ https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
 
 https://github.com/user-attachments/assets/59e3cb7b-1ae0-4b36-96b1-7ed8f853c986
 
-<p align="center">
-  <a href="docs/media/gochamazevox-unasaka.mp4">
-    <img src="docs/media/gochamazevox-unasaka-poster.jpg" alt="「その駅、なんて読む？」海辺の駅で、うき・かさね・あかりが駅名の読み方を確かめる" width="80%" />
-  </a>
-  <br />
-  ▶ <a href="docs/media/gochamazevox-unasaka.mp4">「その駅、なんて読む？」ルビと辞書で読み方を指定する（34秒・音声あり）</a>
-</p>
+**紹介動画「その駅、なんて読む？」ルビと辞書で読み方を指定する（34秒・音声あり）**
+
+https://github.com/user-attachments/assets/efd5193a-482e-440c-ac30-ac21c581a519
+
+[高画質版MP4をダウンロード（26 MB）](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-unasaka.mp4)
 
 GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの台本（脚本）から、登場人物やキャラクターの、セリフの読み上げ音声を作ることができるアプリです。
 
