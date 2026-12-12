@@ -6,14 +6,13 @@
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
 </p>
 
-<p align="center">
-  <a href="https://www.youtube.com/watch?v=rsKDuvqAJFE">
-    <img src="docs/media/gochamazevox-curtain-poster.jpg" alt="3人分のセリフをまとめて生成し、うき・かさね・あかりが舞台の幕を開ける" width="80%" />
-    <br />
-    ▶ 「開演まで、あと少し」をYouTubeで見る（28秒）
-  </a>
-  · <a href="https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-curtain.mp4">MP4をダウンロード（24 MB）</a>
-</p>
+**紹介動画「開演まで、あと少し」（28秒）**
+
+https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
+
+[YouTubeで見る](https://www.youtube.com/watch?v=rsKDuvqAJFE) · [MP4をダウンロード（24 MB）](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-curtain.mp4)
+
+https://github.com/user-attachments/assets/59e3cb7b-1ae0-4b36-96b1-7ed8f853c986
 
 <p align="center">
   <a href="docs/media/gochamazevox-unasaka.mp4">

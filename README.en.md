@@ -6,14 +6,13 @@
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
 </p>
 
-<p align="center">
-  <a href="https://www.youtube.com/watch?v=rsKDuvqAJFE">
-    <img src="docs/media/gochamazevox-curtain-poster.jpg" alt="Uki, Kasane and Akari raise the curtain after generating their lines with GochamazeVox" width="80%" />
-    <br />
-    ▶ Watch “Minutes to Curtain” on YouTube (28 seconds, Japanese audio and captions)
-  </a>
-  · <a href="https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-curtain.mp4">Download MP4 (24 MB)</a>
-</p>
+**Minutes to Curtain (28 seconds, Japanese audio and captions)**
+
+https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
+
+[Watch on YouTube](https://www.youtube.com/watch?v=rsKDuvqAJFE) · [Download MP4 (24 MB)](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-curtain.mp4)
+
+https://github.com/user-attachments/assets/59e3cb7b-1ae0-4b36-96b1-7ed8f853c986
 
 <p align="center">
   <a href="docs/media/gochamazevox-unasaka.mp4">
