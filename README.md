@@ -6,6 +6,14 @@
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
 </p>
 
+<p align="center">
+  <a href="docs/media/gochamazevox-unasaka.mp4">
+    <img src="docs/media/gochamazevox-unasaka-poster.jpg" alt="「その駅、なんて読む？」海辺の駅で、うき・かさね・あかりが駅名の読み方を確かめる" width="80%" />
+  </a>
+  <br />
+  ▶ <a href="docs/media/gochamazevox-unasaka.mp4">「その駅、なんて読む？」ルビと辞書で読み方を指定する（34秒・音声あり）</a>
+</p>
+
 GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの台本（脚本）から、登場人物やキャラクターの、セリフの読み上げ音声を作ることができるアプリです。
 
 特定の声を「話者」（キャラクター）として登録できたり、ひとつのセリフを1回で複数個生成できたり、複数のセリフを一括生成できたり、作った音声を聞き比べて5つ星評価で選定したり、話速を指定できたり、複数の台本を登録できたり、台本ごとに音声を管理できたり、Google Colab（グーグルコラボ）のクラウドGPUを利用して生成ができたり、AIエージェントからMCP経由で操作できたり、といったことができます。

@@ -6,6 +6,14 @@
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
 </p>
 
+<p align="center">
+  <a href="docs/media/gochamazevox-unasaka.mp4">
+    <img src="docs/media/gochamazevox-unasaka-poster.jpg" alt="Uki, Kasane and Akari work out how to pronounce the name of a seaside station" width="80%" />
+  </a>
+  <br />
+  ▶ <a href="docs/media/gochamazevox-unasaka.mp4">How do you say that station name? Set pronunciations with ruby and the dictionary (34 seconds, Japanese audio and captions)</a>
+</p>
+
 GochamazeVox is an app that makes voice audio for the lines of characters in a script, such as a story or a dialogue drama.
 
 You can register a particular voice as a "speaker" (character), generate several clips of one line at once, generate many lines in one batch, compare the clips and choose with 5-star ratings, set the speaking speed, register several scripts, manage the audio for each script, generate with the cloud GPUs of Google Colab, and control the app from AI agents through MCP.
