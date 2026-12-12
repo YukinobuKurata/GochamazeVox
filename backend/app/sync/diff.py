@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.db.database import loads_json
+from app.services.repo import match_key
 from app.sync.checks import Issue, ParsedSource, SourceLine
 from app.sync.columns import EDITABLE, RESULTS, HeaderMap, display_name
 from app.sync.values import (
@@ -24,6 +25,26 @@ from app.sync.values import (
 
 def _conflict_id(line_id: str, key: str) -> str:
     return f"{line_id}:{key}"
+
+
+def match_source_lines(
+    parsed: ParsedSource, app_lines: list[dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    by_key = {line["match_key"]: line for line in app_lines}
+    matched = {source.key: by_key[source.key] for source in parsed.lines if source.key in by_key}
+    claimed = {line["id"] for line in matched.values()}
+    # App-created lines start with an unprefixed key. The source ID still denotes
+    # the same line when an append reached the sheet before its baseline could be saved.
+    for source in parsed.lines:
+        if source.key in matched:
+            continue
+        raw_key = match_key(source.id_text)
+        line = by_key.get(raw_key)
+        if (line is not None and line["origin"] == "app" and line["id"] not in claimed
+                and match_key(line["source_id_text"]) == raw_key):
+            matched[source.key] = line
+            claimed.add(line["id"])
+    return matched
 
 
 # --- import -----------------------------------------------------------------------------------
@@ -49,7 +70,7 @@ def import_diff(
     baselines: dict[str, dict[str, str]],
 ) -> ImportDiff:
     diff = ImportDiff()
-    by_key = {line["match_key"]: line for line in app_lines}
+    by_key = match_source_lines(parsed, app_lines)
     keys = [k for k in EDITABLE if k in header.known]
     seen: set[str] = set()
     for source in parsed.lines:
@@ -125,7 +146,9 @@ def writeback_diff(
 ) -> WritebackDiff:
     """``results``: line id -> {result key: text} computed by the app (decisions 3-2f to 3-2j)."""
     diff = WritebackDiff()
-    sources = {s.key: s for s in parsed.lines}
+    matched = match_source_lines(parsed, app_lines)
+    sources = {matched[s.key]["id"]: s for s in parsed.lines if s.key in matched}
+    source_ids = {match_key(s.id_text) for s in parsed.lines}
     columns = dict(header.known)
     next_index = width
     wanted_results = [k for k in RESULTS if any(results.get(l["id"], {}).get(k) for l in app_lines)]
@@ -137,16 +160,21 @@ def writeback_diff(
     editable = [k for k in EDITABLE if k in columns]
     live = [l for l in app_lines if not l["deleted_at"]]
     for line in live:
-        source = sources.get(line["match_key"])
+        source = sources.get(line["id"])
         base = baselines.get(line["id"], {})
         if source is None:
-            if line["origin"] == "app" and "id" not in base:
+            if line["origin"] == "app" and "id" not in base and match_key(line["source_id_text"]) not in source_ids:
                 diff.appended.append(_appended(line, columns, results.get(line["id"], {})))
             continue
         for key in editable:
             s_text = source.values.get(key, "")
             s, a = normalize(key, s_text), app_value(key, line)
-            b = normalize(key, base[key]) if key in base else s  # a new column: the source did not change it
+            if key in base:
+                b = normalize(key, base[key])
+            elif line["origin"] == "app" and "id" not in base:
+                b = a  # a matching row already exists; review its differences through import
+            else:
+                b = s  # a new column: the source did not change it
             result = state(key, s, b, a)
             cell = {"line_id": line["id"], "id": source.id_text, "row": source.row_number, "key": key,
                     "column": columns[key], "source": clean_text(s_text), "app": app_text(key, line)}

@@ -56,13 +56,14 @@ GochamazeVox は、動画などの台本のセリフごとに、[Irodori-TTS](ht
 
 ## 4. このアプリを展開する
 
-1. GitHub の [Releases のページ](https://github.com/YukinobuKurata/GochamazeVox/releases) から、`GochamazeVox-v0.9.0-win11.zip` をダウンロードします。
+- **0.9.0 から更新する場合**は、先に `stop.bat` でアプリを停止します。今の `app` フォルダの名前を `app-0.9.0` などに変更して残し、同じ場所に新しい `app` を作って ZIP の中身を展開してください。隣の `user-data` はそのまま残すと、プロジェクトや音声、設定を引き続き使えます。新しい `app` の中の `start.bat` で起動します。
+- バージョン 0.8 を使っている方は、展開する場所に気をつける必要があります（例えば、0.8 を `C:\Tools\GochamazeVox` に置いている場合）。「[バージョン 0.8 を使っている方へ](FOR_V08_USERS.md)」の「3. 0.9 を展開する場所」を見てください。
+
+1. GitHub の [Releases のページ](https://github.com/YukinobuKurata/GochamazeVox/releases) から、`GochamazeVox-v0.9.1-win11.zip` をダウンロードします。
 2. ダウンロードした ZIP のファイルを右クリックして、表示されたメニューの中の「すべて展開」を押し、短いフルパスの場所にある、`app` という名前のフォルダに展開します（例：`C:\Tools\GochamazeVox\app`）。
    - ZIP のファイルを開いたまま、その中のファイルを実行しないでください。
    - OneDrive で同期しているフォルダや、とても長いフルパスの場所は、避けてください。
 3. このアプリで作ったデータは、展開したフォルダの**隣**にできる `user-data` というフォルダに保存されます（例：`C:\Tools\GochamazeVox\user-data`）。こうすると、このアプリに関係するものが、すべて `C:\Tools\GochamazeVox` のフォルダの中にまとまります。
-   - このアプリを新しいバージョンにする時は、`app` のフォルダだけを入れ替えます。`user-data` のフォルダは、そのまま残してください。
-   - バージョン 0.8 を使っている方は、展開する場所に気をつける必要があります（例えば、0.8 を `C:\Tools\GochamazeVox` に置いている場合）。「[バージョン 0.8 を使っている方へ](FOR_V08_USERS.md)」の「3. 0.9 を展開する場所」を見てください。
 
 ---
 

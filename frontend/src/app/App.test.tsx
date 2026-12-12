@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App, formatDocumentTitle } from './App'
 
-const INFO = { app_name: 'GochamazeVox', version: '0.9.0', schema_version: 1, latest_schema_version: 1, python_version: '3.12.0', data_dir: 'X:\\user-data-itts-v5' }
+const INFO = { app_name: 'GochamazeVox', version: '0.9.1', schema_version: 1, latest_schema_version: 1, python_version: '3.12.0', data_dir: 'X:\\user-data-itts-v5' }
 
 function mockApi(initial = { language: 'ja', color_mode: 'system' }) {
   let settings = { ...initial }
@@ -53,7 +53,7 @@ describe('App shell', () => {
     window.location.hash = '#/settings'
     render(<App />)
     await waitFor(() => expect(document.querySelector('meta[name="color-scheme"]')?.getAttribute('content')).toBe('dark'))
-    expect(await screen.findByText('GochamazeVox 0.9.0')).toBeTruthy()
+    expect(await screen.findByText('GochamazeVox 0.9.1')).toBeTruthy()
 
     fireEvent.change(screen.getByLabelText('言語'), { target: { value: 'en' } })
     await waitFor(() => expect(document.documentElement.lang).toBe('en'))

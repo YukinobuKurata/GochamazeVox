@@ -85,6 +85,8 @@ export const speakers = {
   deleteGroup: (id: string, groupId: string) => api<Speaker>(group(id, groupId), remove),
   addClip: (id: string, groupId: string, file: File, duration: number) => api<Speaker>(`${group(id, groupId)}/clips?${query({ name: file.name, duration: String(duration) })}`, binary('POST', file)),
   reorderClips: (id: string, groupId: string, ids: string[]) => api<Speaker>(`${group(id, groupId)}/clips/reorder`, json('POST', { ids })),
+  revealClip: (id: string, groupId: string, clipId: string) =>
+    api<{ opened: boolean }>(`${group(id, groupId)}/clips/${encodeURIComponent(clipId)}/reveal`, { method: 'POST' }),
   deleteClip: (id: string, groupId: string, clipId: string) => api<Speaker>(`${group(id, groupId)}/clips/${encodeURIComponent(clipId)}`, remove),
 }
 

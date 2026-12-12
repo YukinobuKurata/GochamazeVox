@@ -203,6 +203,116 @@ def test_colab_needs_consent(client: TestClient) -> None:
     assert r.status_code == 409 and r.json()["error"]["code"] == "colab_consent_required"
 
 
+@pytest.mark.parametrize("point", ["selected", "prepared"])
+@pytest.mark.parametrize("cancel_all", [False, True])
+def test_cancel_before_colab_batch(client, colab, monkeypatch, point, cancel_all) -> None:
+    project, lines = setup_lines(client, 1)
+    gen = client.app.state.container.generation
+    selected = threading.Event()
+    proceed = threading.Event()
+    finished = threading.Event()
+    calls = []
+    run_batch = gen._run_batch
+    prepare = gen._prepare
+    run = gen.runners["colab"].run_batch
+
+    def gate() -> None:
+        selected.set()
+        assert proceed.wait(10)
+
+    def gated_run_batch(*args):
+        try:
+            if point == "selected":
+                gate()
+            run_batch(*args)
+        finally:
+            finished.set()
+
+    def gated_prepare(*args):
+        prepared = prepare(*args)
+        if point == "prepared":
+            gate()
+        return prepared
+
+    def track_call(tasks, *args, **kwargs):
+        calls.extend(task["job_id"] for task in tasks)
+        return run(tasks, *args, **kwargs)
+
+    monkeypatch.setattr(gen, "_run_batch", gated_run_batch)
+    monkeypatch.setattr(gen, "_prepare", gated_prepare)
+    monkeypatch.setattr(gen.runners["colab"], "run_batch", track_call)
+    try:
+        job_id = enqueue(client, project, lines, 1).json()["job_ids"][0]
+        assert selected.wait(10)
+        canceled = client.post("/api/v1/generation/cancel") if cancel_all else client.delete(f"/api/v1/generation/jobs/{job_id}")
+        assert canceled.status_code == 200
+    finally:
+        proceed.set()
+    assert finished.wait(15)
+    assert [(j["status"], j["done_count"]) for j in jobs(client)] == [("canceled", 0)]
+    assert calls == [] and colab.new_calls == []
+    assert takes(client) == []
+
+
+def test_cancel_one_job_in_a_running_colab_batch(client, monkeypatch) -> None:
+    project, (l1, l2) = setup_lines(client)
+    exchange = client.app.state.container.exchange
+    register = exchange.register
+    stored, proceed = threading.Event(), threading.Event()
+
+    def gate_after_first_take(*args, **kwargs):
+        result = register(*args, **kwargs)
+        if not stored.is_set():
+            assert len(result) == 1
+            stored.set()
+            assert proceed.wait(10)
+        return result
+
+    monkeypatch.setattr(exchange, "register", gate_after_first_take)
+    try:
+        first, second = enqueue(client, project, [l1, l2], 5).json()["job_ids"]
+        assert stored.wait(15)
+        original = takes(client)
+        assert len(original) == 1 and original[0]["job_id"] == first
+        assert client.delete(f"/api/v1/generation/jobs/{first}").status_code == 200
+    finally:
+        proceed.set()
+    wait_idle(client)
+    assert [(j["id"], j["status"], j["done_count"]) for j in jobs(client)] == [
+        (first, "canceled", 1), (second, "done", 5),
+    ]
+    assert [r for r in takes(client) if r["job_id"] == first] == original
+    assert client.post(f"/api/v1/generation/jobs/{first}/retry").status_code == 200
+    wait_idle(client)
+    retried = [r for r in takes(client) if r["job_id"] == first]
+    assert retried[:1] == original
+    assert [r["seed"] for r in retried] == [original[0]["base_seed"] + i * 100000 for i in range(5)]
+
+
+def test_switch_to_local_during_colab_upload_skips_the_remote_run(client, colab, monkeypatch) -> None:
+    project, lines = setup_lines(client, 1)
+    upload = colab.upload
+    uploaded, proceed = threading.Event(), threading.Event()
+
+    def gated_upload(*args, **kwargs):
+        upload(*args, **kwargs)
+        uploaded.set()
+        assert proceed.wait(10)
+
+    monkeypatch.setattr(colab, "upload", gated_upload)
+    try:
+        assert enqueue(client, project, lines, 2, base_seed=5).status_code == 200
+        assert uploaded.wait(15)
+        switched = client.post("/api/v1/generation/switch-to-local")
+        assert switched.status_code == 200 and switched.json()["moved"] == 1
+    finally:
+        proceed.set()
+    wait_idle(client)
+    assert colab.runs == {}
+    assert [(j["status"], j["options"]["location"], j["done_count"]) for j in jobs(client)] == [("done", "local", 2)]
+    assert [(r["location"], r["seed"]) for r in takes(client)] == [("local", 5), ("local", 100005)]
+
+
 def test_batch_on_colab_falls_back_and_records_takes(client: TestClient, colab: FakeColab) -> None:
     colab.unavailable = {"A100": 2}  # both tries of A100 are busy -> L4
     project, (l1, l2) = setup_lines(client)

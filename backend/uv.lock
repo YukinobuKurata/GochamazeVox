@@ -246,7 +246,7 @@ wheels = [
 
 [[package]]
 name = "gochamazevox-backend"
-version = "0.9.0"
+version = "0.9.1"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },

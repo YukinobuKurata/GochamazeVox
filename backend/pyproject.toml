@@ -1,6 +1,6 @@
 [project]
 name = "gochamazevox-backend"
-version = "0.9.0"
+version = "0.9.1"
 description = "Backend API for GochamazeVox 0.9 (Irodori-TTS v5 only)"
 license = { text = "MIT" }
 requires-python = ">=3.12,<3.14"

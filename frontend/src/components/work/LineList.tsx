@@ -1,23 +1,20 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
-import { ApiError } from '../../api/client'
-import { getSettings, patchSettings } from '../../api/settings'
-import { colab, duplicateLine, duplicateLines, generation, takes as takesApi, type ColabStatus, type Line } from '../../api/work'
+import { duplicateLine, duplicateLines, takes as takesApi, type Line } from '../../api/work'
 import { useI18n, type MessageKey } from '../../i18n'
 import { passthroughColumns, speakersOf, type SortKey, type StatusFilter } from '../../state/filters'
 import { useWork } from '../../state/WorkProvider'
 import { ComboBox } from '../ui/ComboBox'
-import { Dialog } from '../ui/Dialog'
 import { Item, Menu, Sep } from '../ui/Menu'
 import { showAnchoredPopover } from '../ui/popover'
 import { avatarClass, initial, seconds, stars, takeLabel } from './format'
 import { SpeakerAvatar } from '../speakers/SpeakerAvatar'
 import { usePlayer } from './player'
+import { LineGenerationDialogs, useLineGeneration } from './lineGeneration'
 
 const ROW = 58 // px, matches .lrow block-size (3.6rem at 16px) plus the border
 const STATUSES: StatusFilter[] = ['all', 'stale', 'no_good', 'not_adopted', 'unsynced', 'hide_skip']
 const SORTS: SortKey[] = ['script', 'id', 'speaker', 'status', 'duration']
 const STATE_WIDTH_KEY = 'work.state-width'
-const NO_LORA_KEY = 'work.no-lora'
 const LIST_SCROLL_KEY = 'work.list-scroll'
 const MIN_STATE_WIDTH = 96
 const MAX_STATE_WIDTH = 400
@@ -46,8 +43,6 @@ function writeProjectScroll(projectId: string, top: number) {
     sessionStorage.setItem(LIST_SCROLL_KEY, JSON.stringify(map))
   } catch { /* storage may be blocked */ }
 }
-type GenerationRequest = Parameters<typeof generation.create>[0]
-type Location = 'local' | 'colab'
 const COUNT_OPTIONS = ['1', '5', '10', '20'].map((value) => ({ value }))
 
 export function LineList({ onBulkEdit, saveDetail }: {
@@ -88,43 +83,14 @@ export function LineList({ onBulkEdit, saveDetail }: {
   const { visible, selected } = work
   const focused = visible.find((line) => line.id === work.focusId)
   const chosen = work.lines.filter((line) => selected.has(line.id))
-  const generationIds = chosen.length ? chosen.map((line) => line.id) : focused ? [focused.id] : []
-  const [invalidCount, setInvalidCount] = useState<string | null>(null)
-  const [location, setLocation] = useState<Location>('local')
-  // Q-10b: "without LoRA" is a toggle that stays on until turned off; the button shows it.
-  const [noLora, setNoLoraState] = useState<boolean>(() => { try { return localStorage.getItem(NO_LORA_KEY) === '1' } catch { return false } })
-  const setNoLora = (value: boolean) => {
-    setNoLoraState(value)
-    try { localStorage.setItem(NO_LORA_KEY, value ? '1' : '0') } catch { /* storage may be blocked */ }
-  }
-  const generationTarget = chosen.length ? t('work.gen.target.n', { n: chosen.length })
-    : focused ? t('work.gen.target.id', { id: focused.source_id }) : ''
-  const generationExtras = [generationTarget, noLora ? t('work.gen.tag.nolora') : ''].filter(Boolean).join(t('work.gen.sep'))
-  const generationVerb = location === 'colab' ? t('work.gen.verb.colab') : t('work.gen')
-  const generationLabel = generationExtras ? t('work.gen.label', { verb: generationVerb, extras: generationExtras }) : generationVerb
+  const { ids: generationIds, label: generationLabel, location, noLora, setNoLora, invalidCount, changeCount,
+    stepCount, confirmation, accept, cancel, generate, blocked, unavailable } = useLineGeneration(chosen, focused)
   const rangeAnchor = useRef<string | null>(null)
   const shiftClick = useRef(false)
   const contextMenu = useRef<HTMLDivElement>(null)
   const [contextLineId, setContextLineId] = useState<string | null>(null)
-  const [switchingLocation, setSwitchingLocation] = useState(false)
   const [duplicating, setDuplicating] = useState(false)
   const listId = useId()
-  useEffect(() => {
-    let active = true
-    void getSettings().then((settings) => { if (active) setLocation(settings.generation_location ?? 'local') }).catch(() => undefined)
-    return () => { active = false }
-  }, [])
-  useEffect(() => setInvalidCount(null), [work.takeCount])
-  const changeCount = (value: string) => {
-    const count = Number(value)
-    if (!/^\d+$/.test(value) || count < 1 || count > 200) setInvalidCount(value)
-    else { setInvalidCount(null); work.setTakeCount(count) }
-  }
-  const stepCount = (delta: number) => {
-    const count = invalidCount && /^\d+$/.test(invalidCount) ? Number(invalidCount) : work.takeCount
-    changeCount(String(Math.min(200, Math.max(1, count + delta))))
-  }
-
   useEffect(() => {
     try { localStorage.setItem(STATE_WIDTH_KEY, String(stateWidth)) } catch { /* storage may be blocked */ }
   }, [stateWidth])
@@ -188,53 +154,6 @@ export function LineList({ onBulkEdit, saveDetail }: {
   const allSelected = visible.length > 0 && visible.every((l) => selected.has(l.id))
   // Q-13 (like Gmail): some chosen shows a dash, and a click on it or on the full tick clears the choice; none chosen selects all shown.
   const someSelected = selected.size > 0 && !allSelected
-  const [colabAsk, setColabAsk] = useState<GenerationRequest | null>(null)
-  // The consent dialog also shows the CLI's state and the balance (G-3). Asking the CLI takes a few seconds.
-  const [colabCheck, setColabCheck] = useState<ColabStatus | 'checking' | null>(null)
-  useEffect(() => {
-    if (colabAsk === null) { setColabCheck(null); return }
-    let alive = true
-    setColabCheck('checking')
-    colab.status(true).then((s) => { if (alive) setColabCheck(s) }).catch(() => { if (alive) setColabCheck(null) })
-    return () => { alive = false }
-  }, [colabAsk])
-  const [countAsk, setCountAsk] = useState<GenerationRequest | null>(null)
-  const submitGeneration = (request: GenerationRequest) => {
-    void (async () => {
-      try {
-        const result = await generation.create(request)
-        if (result.skipped_line_ids.length) work.showToast({ key: 'work.skipped', params: { n: result.skipped_line_ids.length }, tone: 'ok' })
-        await work.reload()
-      } catch (error) {
-        // Colab sends the text and the reference audio to Google: ask once (D-46).
-        if (error instanceof ApiError && error.code === 'colab_consent_required') setColabAsk({ ...request, location: 'colab' })
-        else if (error instanceof ApiError) work.showToast({ key: error.messageKey, params: error.params as Record<string, string | number>, tone: 'error' })
-        else throw error
-      }
-    })()
-  }
-  const generate = (ids: string[]) => {
-    if (!work.projectId || ids.length === 0 || invalidCount !== null) return
-    const request = { project_id: work.projectId, line_ids: ids, count: work.takeCount, no_lora: noLora }
-    if (request.count > 50) setCountAsk(request)
-    else submitGeneration(request)
-  }
-  // Q-10b: choosing a place only switches the mode; the blue button starts generation.
-  const chooseLocation = async (next: Location) => {
-    if (switchingLocation || next === location) return
-    setSwitchingLocation(true)
-    try {
-      if (!await work.run(() => patchSettings({ generation_location: next }))) return
-      setLocation(next)
-    } finally {
-      setSwitchingLocation(false)
-    }
-  }
-  const agreeColab = () => {
-    const request = colabAsk
-    setColabAsk(null)
-    if (request) void work.run(async () => { await patchSettings({ colab_consented: true }); submitGeneration(request) })
-  }
   const bulk = (action: 'generate_on' | 'generate_off' | 'ack_stale') =>
     work.run(() => work.bulkLines([...selected], action))
 
@@ -337,7 +256,7 @@ export function LineList({ onBulkEdit, saveDetail }: {
   const skipCount = work.lines.filter((l) => !l.generate).length
   const waiting = work.status ? work.status.jobs.queued + work.status.jobs.paused : 0
   const ungenerated = work.lines.filter((l) => l.generate && l.takes === 0).map((l) => l.id)
-  const generationDisabled = generationIds.length === 0 || invalidCount !== null || switchingLocation
+  const generationDisabled = generationIds.length === 0 || unavailable
 
   return (
     <section className="pane list" aria-label={t('work.list')}>
@@ -378,7 +297,7 @@ export function LineList({ onBulkEdit, saveDetail }: {
           </select>
         </label>
         <span className="spacer" />
-        <button className="btn small" type="button" disabled={ungenerated.length === 0 || invalidCount !== null} onClick={() => generate(ungenerated)}>{t('work.genall')}</button>
+        <button className="btn small" type="button" disabled={ungenerated.length === 0 || unavailable} onClick={() => generate(ungenerated)}>{t('work.genall')}</button>
       </div>
       <div className="band" role="status">
         <span>{t('work.band.shown')} <b>{visible.length}</b> / {work.lines.length} {t('work.band.unit')}</span>
@@ -457,7 +376,7 @@ export function LineList({ onBulkEdit, saveDetail }: {
                       e.stopPropagation()
                       if (playback) player.play({ takeId: playback.id, lineId: line.id, label: `ID ${line.source_id} ${line.speaker} ${takeLabel(playback.take_no)}` })
                     }}>▶</button>
-                  <button className="btn" type="button" disabled={!line.generate || line.generating || invalidCount !== null} title={t('work.row.gen')} onClick={(e) => { e.stopPropagation(); work.setFocusId(line.id); generate([line.id]) }}>{t('work.row.gen')}</button>
+                  <button className="btn" type="button" disabled={!line.generate || line.generating || unavailable} title={t('work.row.gen')} onClick={(e) => { e.stopPropagation(); work.setFocusId(line.id); generate([line.id]) }}>{t('work.row.gen')}</button>
                   <button className="btn" type="button" disabled={!line.adopted_take_id} aria-label={t('work.row.folder')} title={t('work.row.folder')} onClick={(e) => { e.stopPropagation(); openFolder(line) }}>
                     <svg className="i" aria-hidden="true"><use href="#i-folder" /></svg></button>
                   <button className="btn" type="button" aria-label={t('work.row.remove')} title={t('work.row.remove.hint')} onClick={(event) => { event.stopPropagation(); void work.removeLine(line.id) }}>
@@ -494,36 +413,14 @@ export function LineList({ onBulkEdit, saveDetail }: {
           <button className="btn primary" type="button" disabled={generationDisabled} title={generationIds.length === 0 ? t('work.gen.needsel') : undefined} onClick={() => generate(generationIds)}>
             {generationLabel}
           </button>
-          <Menu id="genopt-menu" triggerClassName="btn primary" label={t('work.gen.more')} title={generationIds.length === 0 ? t('work.gen.needsel') : t('work.gen.more')} trigger="▾" disabled={generationDisabled}>
+          <Menu id="genopt-menu" triggerClassName="btn primary" label={t('work.gen.more')} title={generationIds.length === 0 ? t('work.gen.needsel') : t('work.gen.more')} trigger="▾" disabled={generationIds.length === 0 || blocked}>
             <div className="menu-label" aria-hidden="true">{t('work.gen.where')}</div>
-            <Item checked={location === 'local'} hint={t('work.local.gen.hint')} onClick={() => { void chooseLocation('local') }}>{t('work.local.gen')}</Item>
-            <Item checked={location === 'colab'} hint={t('work.colab.gen.hint')} onClick={() => { void chooseLocation('colab') }}>{t('work.colab.gen')}</Item>
+            <Item checked={location === 'local'} hint={t('work.local.gen.hint')} onClick={() => { void work.changeGenerationLocation('local') }}>{t('work.local.gen')}</Item>
+            <Item checked={location === 'colab'} hint={t('work.colab.gen.hint')} onClick={() => { void work.changeGenerationLocation('colab') }}>{t('work.colab.gen')}</Item>
             <Sep />
             <Item kind="checkbox" checked={noLora} hint={t('work.nolora.hint')} onClick={() => setNoLora(!noLora)}>{t('work.nolora')}</Item>
           </Menu>
-          <Dialog open={countAsk !== null} onClose={() => setCountAsk(null)} title={t('work.count.confirm.title')}
-            footer={<><span className="spacer" /><button className="btn" type="button" autoFocus onClick={() => setCountAsk(null)}>{t('common.cancel')}</button>
-              <button className="btn primary" type="button" onClick={() => {
-                if (countAsk) submitGeneration({ ...countAsk, confirm_over_limit: true })
-                setCountAsk(null)
-              }}>{t('work.gen')}</button></>}>
-            <p>{t('work.count.confirm.body', { n: countAsk?.count ?? 0 })}</p>
-          </Dialog>
-          <Dialog open={colabAsk !== null} onClose={() => setColabAsk(null)} title={t('work.colab.consent.title')}
-            footer={<><span className="spacer" /><button className="btn" type="button" autoFocus onClick={() => setColabAsk(null)}>{t('common.cancel')}</button>
-              <button className="btn primary" type="button" onClick={agreeColab}>{t('work.colab.consent.ok')}</button></>}>
-            <p>{t('work.colab.consent.body1')}</p>
-            <ul>
-              <li>{t('work.colab.consent.send')}</li>
-              <li>{t('work.colab.consent.units')}</li>
-              <li>{t('work.colab.consent.wait')}</li>
-              <li>{t('work.colab.consent.cli')}</li>
-            </ul>
-            <p className="muted" role="status">{colabCheck === 'checking' ? t('work.colab.check.checking')
-              : colabCheck?.balance != null ? t('work.colab.check.balance', { n: colabCheck.balance })
-              : colabCheck?.cli_found === false ? t('work.colab.check.nocli')
-              : colabCheck?.logged_in === false ? t('work.colab.check.login') : ''}</p>
-          </Dialog>
+          <LineGenerationDialogs confirmation={confirmation} accept={accept} cancel={cancel} />
         </span>
         <div className="take-count">
           <label htmlFor="line-take-count">{t('work.perline')}</label>

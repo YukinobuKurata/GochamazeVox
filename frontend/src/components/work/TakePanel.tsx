@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { generation, takes as takesApi, type Line, type Take } from '../../api/work'
 import { useI18n, type MessageKey } from '../../i18n'
-import { useWork } from '../../state/WorkProvider'
+import { useWork, type GenerationRequest } from '../../state/WorkProvider'
 import { historyChanges } from '../../state/history'
 import { Dialog } from '../ui/Dialog'
 import { Item, Menu, Sep } from '../ui/Menu'
@@ -33,6 +33,10 @@ function isTakeCount(n: number): boolean {
   return Number.isInteger(n) && n >= 1 && n <= 200
 }
 
+function playbackItem(take: Take, lineId: string, label: string) {
+  return { takeId: take.id, lineId, label: `${label}・${takeLabel(take.take_no)}` }
+}
+
 export function passesRating(take: Take, f: RatingFilter): boolean {
   if (f === 'all') return true
   if (f === 'unrated') return take.rating === null
@@ -48,6 +52,7 @@ export function TakePanel({ line, saveDetail, onLineChanged }: {
   const { t } = useI18n()
   const work = useWork()
   const player = usePlayer()
+  const { updateTakeQueue } = player
   const [loaded, setLoaded] = useState<{ lineId: string; takes: Take[] } | null>(null)
   const currentTakes = useRef(loaded)
   const [filter, setFilter] = useState<RatingFilter>('all')
@@ -59,14 +64,14 @@ export function TakePanel({ line, saveDetail, onLineChanged }: {
   const [autoNext, setAutoNext] = useState(false)
   const [focus, setFocus] = useState<string | null>(null)
   const [conditions, setConditions] = useState<Take | null>(null)
-  const [rereadTake, setRereadTake] = useState<Take | null>(null)
+  const [reread, setReread] = useState<{ projectId: string; lineId: string; take: Take } | null>(null)
   const [voiceTake, setVoiceTake] = useState<Take | null>(null)
   const [help, setHelp] = useState(false)
   const [invalidCount, setInvalidCount] = useState<{ draft: string; shared: number } | null>(null)
-  const [confirmMore, setConfirmMore] = useState<{ lineId: string; count: number } | null>(null)
-  const [requestingMore, setRequestingMore] = useState(false)
+  const [confirmMore, setConfirmMore] = useState<GenerationRequest | null>(null)
   const countId = useId()
   const lineId = line?.id
+  useLayoutEffect(() => { setConfirmMore(null); setReread(null) }, [work.projectId, lineId])
   const storeTakes = useCallback((lineId: string, takes: Take[]) => {
     const snapshot = { lineId, takes }
     currentTakes.current = snapshot
@@ -104,6 +109,13 @@ export function TakePanel({ line, saveDetail, onLineChanged }: {
       }
       return a.take_no - b.take_no
     }), [list, filter, showRejected, sort])
+  const label = line ? `ID ${line.source_id} ${line.speaker}` : ''
+  const playbackQueue = useMemo(() => autoNext && lineId
+    ? shown.map((take) => playbackItem(take, lineId, label))
+    : [], [autoNext, lineId, label, shown])
+  useLayoutEffect(() => {
+    updateTakeQueue(lineId, playbackQueue)
+  }, [lineId, playbackQueue, updateTakeQueue])
   const focusIndex = Math.max(0, shown.findIndex((tk) => tk.id === focus))
   const current = shown[focusIndex]
   const nowTake = player.now?.takeId
@@ -111,13 +123,13 @@ export function TakePanel({ line, saveDetail, onLineChanged }: {
   if (!line) return null
   const rejected = list?.filter((tk) => tk.rejected).length ?? 0
   const unrated = list?.filter((tk) => !tk.rejected && tk.rating === null).length ?? 0
-  const label = `ID ${line.source_id} ${line.speaker}`
   const countValue = invalidCount?.shared === work.takeCount ? invalidCount.draft : String(work.takeCount)
-  const canGenerate = Boolean(work.projectId && line.generate && !line.generating && !requestingMore)
-  const playTake = (tk: Take) => {
+  const canGenerate = Boolean(work.projectId && work.generationLocation && line.generate && !line.generating && !work.generationBusy)
+  const confirmingMore = confirmMore?.project_id === work.projectId && confirmMore?.line_ids[0] === line.id
+  const rereadTake = reread?.projectId === work.projectId && reread?.lineId === line.id ? reread.take : null
+  const playTake = (tk: Take, startFraction?: number) => {
     setFocus(tk.id)
-    if (nowTake === tk.id) player.toggle()
-    else player.play({ takeId: tk.id, lineId: line.id, label: `${label}・${takeLabel(tk.take_no)}` }, autoNext ? shown.map((x) => ({ takeId: x.id, lineId: line.id, label: `${label}・${takeLabel(x.take_no)}` })) : undefined)
+    player.playTake(playbackItem(tk, line.id, label), playbackQueue, startFraction)
   }
   const update = async (tk: Take, changes: { rating?: number | null; rejected?: boolean }) => {
     const project = work.projectId
@@ -161,21 +173,20 @@ export function TakePanel({ line, saveDetail, onLineChanged }: {
     }, historyChanges('line', line.id, { adopted_take_id: before }, { adopted_take_id: next }))
     await work.reload()
   }))
-  const more = async (count: number) => {
-    if (!work.projectId || !canGenerate) return
-    setRequestingMore(true)
-    try {
-      const projectId = work.projectId
-      await work.run(async () => {
-        await generation.create({ project_id: projectId, line_ids: [line.id], count, confirm_over_limit: count > 50 })
-        await work.reload()
-      })
-    } finally {
-      setRequestingMore(false)
-    }
-  }
+  const more = (request: GenerationRequest) =>
+    work.withSavedLines(request.project_id, request.line_ids, async (isCurrent) => {
+      await generation.create(request)
+      if (isCurrent()) await work.reload()
+    })
   // The same seed gives the same sound only in the same place (D-43): remake where the take was made.
-  const regenerate = (tk: Take) => work.run(async () => { await generation.create({ project_id: work.projectId!, line_ids: [line.id], count: 1, base_seed: tk.seed, location: tk.location === 'colab' ? 'colab' : 'local' }); await work.reload() })
+  const regenerate = (tk: Take) => {
+    const projectId = work.projectId
+    if (!projectId) return
+    return work.withSavedLines(projectId, [line.id], async (isCurrent) => {
+      await generation.create({ project_id: projectId, line_ids: [line.id], count: 1, base_seed: tk.seed, location: tk.location === 'colab' ? 'colab' : 'local' })
+      if (isCurrent()) await work.reload()
+    })
+  }
   const applyConditions = (tk: Take) => {
     const project = work.projectId
     if (!project) return
@@ -328,7 +339,7 @@ export function TakePanel({ line, saveDetail, onLineChanged }: {
                 <button className="btn take-reject" type="button" aria-label={t('work.take.reject')} title={t('work.take.reject')}
                   aria-pressed={tk.rejected} onClick={() => { void update(tk, { rejected: !tk.rejected }) }}>✕</button>
               </div>
-              <TakeWaveform takeId={tk.id} progress={progress} onSeek={(fraction) => isNow ? player.seek(fraction, true) : player.play({ takeId: tk.id, lineId: line.id, label: `${label}・${takeLabel(tk.take_no)}` }, autoNext ? shown.map((x) => ({ takeId: x.id, lineId: line.id, label: `${label}・${takeLabel(x.take_no)}` })) : undefined, fraction)} />
+              <TakeWaveform takeId={tk.id} progress={progress} onSeek={(fraction) => playTake(tk, fraction)} />
               <div className="take-adoption">
                 {tk.adopted && <span className="adopted">● {t('work.adopted')}</span>}
                 <button className="btn small" type="button" disabled={tk.rejected}
@@ -336,8 +347,10 @@ export function TakePanel({ line, saveDetail, onLineChanged }: {
                   onClick={() => { void adopt(tk.adopted ? null : tk) }}>{tk.adopted ? '×' : t('work.adopt')}</button>
               </div>
               <Menu id={`take-menu-${tk.id}`} triggerClassName="btn icon" label={t('work.take.ops')} trigger={<svg className="i" aria-hidden="true"><use href="#i-more" /></svg>}>
-                <Item onClick={() => { void regenerate(tk) }}>{t('work.take.same')}</Item>
-                <Item onClick={() => setRereadTake(tk)}>{t('work.take.reread')}</Item>
+                <Item disabled={work.generationBusy} onClick={() => { void regenerate(tk) }}>{t('work.take.same')}</Item>
+                <Item onClick={() => {
+                  if (work.projectId) setReread({ projectId: work.projectId, lineId: line.id, take: tk })
+                }}>{t('work.take.reread')}</Item>
                 <Item onClick={() => applyConditions(tk)}>{t('work.take.apply_cond')}</Item>
                 {tk.adopted && <Item onClick={() => { void adopt(null) }}>{t('work.take.unadopt')}</Item>}
                 <Sep />
@@ -355,9 +368,10 @@ export function TakePanel({ line, saveDetail, onLineChanged }: {
         <form className="take-more" onSubmit={(event) => {
           event.preventDefault()
           const count = Number(countValue)
-          if (!canGenerate || !isTakeCount(count)) return
-          if (count > 50) setConfirmMore({ lineId: line.id, count })
-          else void more(count)
+          if (!canGenerate || !work.projectId || !work.generationLocation || !isTakeCount(count)) return
+          const request = { project_id: work.projectId, line_ids: [line.id], count, location: work.generationLocation }
+          if (count > 50) setConfirmMore(request)
+          else void more(request)
         }}>
           <label htmlFor={countId}>{t('work.more.gen')}</label>
           <input autoComplete="off" className="select" id={countId} type="number" required min={1} max={200} step={1} value={countValue}
@@ -399,12 +413,12 @@ export function TakePanel({ line, saveDetail, onLineChanged }: {
         <h3>{t('work.kbd.line_list')}</h3>
         <dl className="kv"><dt>↑ ↓</dt><dd>{t('work.kbd.line')}</dd><dt>Alt + ↑ ↓</dt><dd>{t('work.kbd.reorder_script')}</dd></dl>
       </Dialog>
-      <Dialog open={confirmMore?.lineId === line.id} onClose={() => setConfirmMore(null)} title={t('work.take.confirm_title')}
+      <Dialog open={confirmingMore} onClose={() => setConfirmMore(null)} title={t('work.take.confirm_title')}
         footer={<><span className="spacer" /><button className="btn" type="button" onClick={() => setConfirmMore(null)}>{t('common.cancel')}</button>
           <button className="btn primary" type="button" disabled={!canGenerate} onClick={() => {
-            if (confirmMore?.lineId !== line.id) return
+            if (!confirmingMore || !confirmMore) return
             setConfirmMore(null)
-            void more(confirmMore.count)
+            void more({ ...confirmMore, confirm_over_limit: true })
           }}>{t('work.generate')}</button></>}>
         {confirmMore && <p>{t('work.take.confirm_count', { n: confirmMore.count })}</p>}
       </Dialog>
@@ -413,8 +427,7 @@ export function TakePanel({ line, saveDetail, onLineChanged }: {
         open={Boolean(rereadTake)}
         line={line}
         take={rereadTake}
-        saveDetail={saveDetail}
-        onClose={() => setRereadTake(null)}
+        onClose={() => setReread(null)}
         onLineChanged={onLineChanged}
       />
     </div>

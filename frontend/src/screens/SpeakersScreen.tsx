@@ -8,6 +8,7 @@ import { AddVoiceDialog } from '../components/speakers/AddVoiceDialog'
 import { TrialPanel } from '../components/speakers/TrialPanel'
 import { Dialog } from '../components/ui/Dialog'
 import { Item, Menu, Sep } from '../components/ui/Menu'
+import { IconSprite } from '../components/work/ProjectBar'
 import { useI18n, type MessageKey } from '../i18n'
 
 function Divider({ value, min, max, label, onChange }: {
@@ -102,10 +103,17 @@ export function SpeakersScreen({ normalModel = true }: { normalModel?: boolean }
     await refresh()
   }, handleError)
   const speaker = detail?.id === selected ? detail : null
+  const revealClip = (speakerId: string, groupId: string, clipId: string) => {
+    setError(null)
+    void speakers.revealClip(speakerId, groupId, clipId).catch((error) => {
+      if (selectedRef.current === speakerId) fail(error)
+    })
+  }
   const defaultGroup = t('speaker.initialGroup')
   const close = () => setDialog(null)
 
   return <div className="screen speaker-screen">
+    <IconSprite />
     {error && <p className="speaker-error" role="alert">{t(error) ?? t('work.save.error')}</p>}
     <div className="speaker-split" style={{ '--speaker-left': `${left}%`, '--speaker-right': `${100 - right}%` } as CSSProperties}>
       <section className="speaker-pane speaker-list" aria-label={t('tab.characters')}>
@@ -141,7 +149,8 @@ export function SpeakersScreen({ normalModel = true }: { normalModel?: boolean }
           </Menu>}
         </header>
         {speaker && <SpeakerSettingsPanel key={speaker.id} speaker={speaker} speakerGroups={groups}
-          save={(operation, handleError) => save(operation, false, handleError)} normalModel={normalModel} />}
+          save={(operation, handleError) => save(operation, false, handleError)}
+          onRevealClip={(groupId, clipId) => revealClip(speaker.id, groupId, clipId)} normalModel={normalModel} />}
       </section>
       <Divider value={right} min={left + 30} max={88} label={t('speaker.rightSplitter')} onChange={setRight} />
       <section className="speaker-pane" aria-label={t('speaker.trial')}>

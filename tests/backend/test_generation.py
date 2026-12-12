@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -9,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.db.database import loads_json
+from app.engine.client import WorkerReplyError
 from app.engine.engine import fake_worker_command
 from app.main import create_app
 from app.services import repo
@@ -74,6 +76,66 @@ def takes_of(client: TestClient, line_id: str) -> list[dict[str, Any]]:
 def jobs_of(client: TestClient) -> list[dict[str, Any]]:
     with container(client).db.readonly() as conn:
         return [dict(r) for r in conn.execute("SELECT * FROM generation_jobs ORDER BY queue_order")]
+
+
+@pytest.mark.parametrize("kind", ["line", "trial"])
+@pytest.mark.parametrize("point", ["selected", "prepared"])
+@pytest.mark.parametrize("cancel_all", [False, True])
+def test_cancel_before_local_inference(make_client, monkeypatch, kind, point, cancel_all) -> None:
+    client = make_client()
+    project, (line,) = setup_project(client, [{}])
+    gen = container(client).generation
+    selected = threading.Event()
+    proceed = threading.Event()
+    finished = threading.Event()
+    calls = []
+    run_job = gen._run_job
+    publish = gen._publish_status
+    runner = gen.runners["local"]
+    run = runner.run
+
+    def gate() -> None:
+        selected.set()
+        assert proceed.wait(10)
+
+    def gated_run_job(job):
+        try:
+            if point == "selected":
+                gate()
+            run_job(job)
+        finally:
+            finished.set()
+
+    def gated_publish(*, force=False):
+        if point == "prepared" and threading.current_thread().name == "generation":
+            if gen._current and gen._current["stage"] == "generating":
+                gate()
+        publish(force=force)
+
+    def track_call(*args, **kwargs):
+        calls.append(args[0]["job_id"])
+        return run(*args, **kwargs)
+
+    monkeypatch.setattr(gen, "_run_job", gated_run_job)
+    monkeypatch.setattr(gen, "_publish_status", gated_publish)
+    monkeypatch.setattr(runner, "run", track_call)
+    try:
+        if kind == "trial":
+            response = client.post("/api/v1/trials", json={"speaker": "あかり", "text": "試し", "count": 1})
+            job_id = response.json()["job_id"]
+        else:
+            response = client.post("/api/v1/generation/jobs", json={"project_id": project, "line_ids": [line], "count": 1})
+            job_id = response.json()["job_ids"][0]
+        assert selected.wait(10)
+        canceled = client.post("/api/v1/generation/cancel") if cancel_all else client.delete(f"/api/v1/generation/jobs/{job_id}")
+        assert canceled.status_code == 200
+    finally:
+        proceed.set()
+    assert finished.wait(15)
+    assert [(j["status"], j["done_count"]) for j in jobs_of(client)] == [("canceled", 0)]
+    assert calls == []
+    assert takes_of(client, line) == []
+    assert client.get("/api/v1/trials").json()["trials"] == []
 
 
 def test_generates_takes_in_script_order_with_seeds_and_files(make_client) -> None:
@@ -154,37 +216,141 @@ def test_worker_crash_fails_the_job_and_the_next_job_restarts_it(make_client) ->
     assert r.status_code == 200
 
 
-def test_cancel_stops_the_current_take_and_clears_the_queue(make_client) -> None:
-    client = make_client({"FAKE_WORKER_STEP_DELAY": "0.2"})
+def test_cancel_stops_the_current_take_and_clears_the_queue(make_client, monkeypatch) -> None:
+    client = make_client()
     project_id, lines = setup_project(client, [{}, {}, {}])
-    client.post("/api/v1/generation/jobs", json={"project_id": project_id, "line_ids": lines, "count": 1})
-    deadline = time.monotonic() + 10
-    while client.get("/api/v1/generation/status").json()["current"] is None and time.monotonic() < deadline:
-        time.sleep(0.05)
-    client.post("/api/v1/generation/cancel")
+    runner = container(client).generation.runners["local"]
+    started, stop_signal = threading.Event(), threading.Event()
+    calls: list[str] = []
+    signals: list[str] = []
+
+    def run(task, settings, folder, *, canceled):
+        calls.append(task["job_id"])
+        started.set()
+        assert stop_signal.wait(10)
+        assert canceled()
+        raise WorkerReplyError("CANCELED")
+
+    def cancel(job_id):
+        signals.append(job_id)
+        stop_signal.set()
+
+    monkeypatch.setattr(runner, "run", run)
+    monkeypatch.setattr(runner, "cancel", cancel)
+    try:
+        response = client.post("/api/v1/generation/jobs", json={"project_id": project_id, "line_ids": lines, "count": 1})
+        first = response.json()["job_ids"][0]
+        assert started.wait(10)
+        assert client.post("/api/v1/generation/cancel").status_code == 200
+    finally:
+        stop_signal.set()
     wait_idle(client)
+    assert calls == signals == [first]
     assert {j["status"] for j in jobs_of(client)} == {"canceled"}
     assert all(takes_of(client, line_id) == [] for line_id in lines)
 
 
-def test_pause_after_the_current_call_and_resume(make_client) -> None:
-    client = make_client({"FAKE_WORKER_STEP_DELAY": "0.05"})
+def test_pause_after_the_current_call_and_resume(make_client, monkeypatch) -> None:
+    client = make_client()
     project_id, (l1, l2) = setup_project(client, [{}, {}])
-    client.post("/api/v1/generation/jobs", json={"project_id": project_id, "line_ids": [l1, l2], "count": 6})
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline:  # wait until the first call is sampling
-        current = client.get("/api/v1/generation/status").json()["current"]
-        if current and current.get("step"):
-            break
-        time.sleep(0.02)
-    client.post("/api/v1/generation/pause")
-    time.sleep(1.5)
-    status = client.get("/api/v1/generation/status").json()
-    assert status["paused"] and status["current"] is None
-    assert len(takes_of(client, l1)) == 4 and takes_of(client, l2) == []  # the first call of 4 finished
+    gen = container(client).generation
+    runner = gen.runners["local"]
+    run = runner.run
+    park = gen._park
+    entered, proceed, parked = threading.Event(), threading.Event(), threading.Event()
+
+    def gated_run(*args, **kwargs):
+        if not entered.is_set():
+            entered.set()
+            assert proceed.wait(10)
+        return run(*args, **kwargs)
+
+    def observe_park(*args):
+        park(*args)
+        parked.set()
+
+    monkeypatch.setattr(runner, "run", gated_run)
+    monkeypatch.setattr(gen, "_park", observe_park)
+    try:
+        client.post("/api/v1/generation/jobs", json={"project_id": project_id, "line_ids": [l1, l2], "count": 6})
+        assert entered.wait(10)
+        assert client.post("/api/v1/generation/pause").json()["paused"]
+    finally:
+        proceed.set()
+    assert parked.wait(10)
+    assert [j["status"] for j in jobs_of(client)] == ["paused", "queued"]
+    original = takes_of(client, l1)
+    assert len(original) == 4 and takes_of(client, l2) == []
     client.post("/api/v1/generation/resume")
     wait_idle(client)
     assert len(takes_of(client, l1)) == 6 and len(takes_of(client, l2)) == 6
+    assert takes_of(client, l1)[:4] == original
+
+
+def test_cancel_late_local_result_and_retry_only_the_unfinished_takes(make_client, monkeypatch) -> None:
+    client = make_client()
+    project, (line,) = setup_project(client, [{"seed": 5}])
+    runner = container(client).generation.runners["local"]
+    run = runner.run
+    result_ready, proceed = threading.Event(), threading.Event()
+
+    def delay_last_result(task, *args, **kwargs):
+        result = run(task, *args, **kwargs)
+        if task["first_index"] and not result_ready.is_set():
+            result_ready.set()
+            assert proceed.wait(10)
+        return result
+
+    monkeypatch.setattr(runner, "run", delay_last_result)
+    try:
+        response = client.post("/api/v1/generation/jobs", json={"project_id": project, "line_ids": [line], "count": 6})
+        job_id = response.json()["job_ids"][0]
+        assert result_ready.wait(10)
+        original = takes_of(client, line)
+        assert len(original) == 4
+        assert client.delete(f"/api/v1/generation/jobs/{job_id}").status_code == 200
+        assert jobs_of(client)[0]["status"] == "canceled"
+        assert client.post(f"/api/v1/generation/jobs/{job_id}/retry").status_code == 200
+    finally:
+        proceed.set()
+    wait_idle(client)
+    assert [(j["status"], j["done_count"]) for j in jobs_of(client)] == [("done", 6)]
+    final = takes_of(client, line)
+    assert final[:4] == original
+    assert [take["seed"] for take in final] == [5 + i * 100000 for i in range(6)]
+
+
+def test_cancel_just_before_worker_command_after_loading(make_client, monkeypatch) -> None:
+    client = make_client()
+    project, (line,) = setup_project(client, [{}])
+    engine = container(client).generation.engine
+    ensure_loaded = engine.ensure_loaded
+    loaded, proceed = threading.Event(), threading.Event()
+    commands = []
+
+    def gate_after_load(settings):
+        worker = ensure_loaded(settings)
+        write = worker._write
+
+        def track_command(message):
+            commands.append(message["cmd"])
+            write(message)
+
+        monkeypatch.setattr(worker, "_write", track_command)
+        loaded.set()
+        assert proceed.wait(10)
+        return worker
+
+    monkeypatch.setattr(engine, "ensure_loaded", gate_after_load)
+    try:
+        client.post("/api/v1/generation/jobs", json={"project_id": project, "line_ids": [line], "count": 1})
+        assert loaded.wait(10)
+        assert client.post("/api/v1/generation/cancel").status_code == 200
+    finally:
+        proceed.set()
+    wait_idle(client)
+    assert "generate" not in commands
+    assert jobs_of(client)[0]["status"] == "canceled" and not takes_of(client, line)
 
 
 def test_interrupted_jobs_wait_after_a_restart(make_client, tmp_path: Path) -> None:

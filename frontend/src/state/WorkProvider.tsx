@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { ApiError } from '../api/client'
+import { getSettings, patchSettings, type GenerationLocation } from '../api/settings'
 import { applyProjectHistory, generation, lines as linesApi, projects as projectsApi, type GenStatus, type HistoryValues, type Line, type Project } from '../api/work'
 import { useI18n, type MessageKey } from '../i18n'
 import { DEFAULT_FILTERS, visibleLines, type Filters } from './filters'
@@ -13,7 +14,8 @@ type Toast = {
   undo?: () => Promise<void>; undoMessage?: MessageKey
   historyProjectId?: string; historyEntry?: HistoryEntry; actionLabel?: MessageKey
 } | null
-type DetailSaver = () => Promise<boolean>
+export type DetailSaver = (ids?: readonly string[]) => Promise<boolean>
+export type GenerationRequest = Parameters<typeof generation.create>[0]
 type WorkData = { projectId: string | null; lines: Line[]; modelLabel: string }
 const EMPTY_DATA: WorkData = { projectId: null, lines: [], modelLabel: '' }
 export type Work = {
@@ -36,6 +38,11 @@ export type Work = {
   historyBusy: boolean
   applyHistory: (direction: HistoryDirection, entry?: HistoryEntry, project?: string) => Promise<void>
   saveDetail: RefObject<DetailSaver | null>
+  generationLocation: GenerationLocation | null
+  changeGenerationLocation: (location: GenerationLocation) => Promise<void>
+  generationBusy: boolean
+  withSavedLines: <T>(projectId: string, ids: string[], action: (isCurrent: () => boolean) => Promise<T>,
+    beforeSave?: () => Promise<unknown>) => Promise<T | undefined>
   detailRevision: number
   run: <T>(action: () => Promise<T>, okMessage?: MessageKey) => Promise<T | undefined>
   takesVersion: number
@@ -55,6 +62,9 @@ export function WorkProvider({ children, historyStore }: { children: ReactNode; 
   const [history] = useState(() => historyStore ?? createHistoryStore())
   const { stacks, applying } = useSyncExternalStore(history.subscribe, history.getSnapshot)
   const saveDetail = useRef<DetailSaver | null>(null)
+  const [generationLocation, setGenerationLocation] = useState<GenerationLocation | null>(null)
+  const generationLock = useRef(false)
+  const [generationBusy, setGenerationBusy] = useState(false)
   const [detailRevision, setDetailRevision] = useState(0)
   const editQueue = useRef<Promise<unknown>>(Promise.resolve())
   const pendingEditCount = useRef(0)
@@ -75,8 +85,19 @@ export function WorkProvider({ children, historyStore }: { children: ReactNode; 
   const toastClock = useRef<{ toast: Toast; remaining: number }>({ toast: null, remaining: 0 })
   const [takesVersion, setTakesVersion] = useState(0)
   const idRef = useRef<string | null>(null)
+  const projectRevision = useRef(0)
   const loadRevision = useRef(0)
   idRef.current = projectId
+
+  useLayoutEffect(() => () => { projectRevision.current++ }, [projectId])
+
+  useEffect(() => {
+    let active = true
+    void getSettings().then((settings) => {
+      if (active) setGenerationLocation((current) => current ?? settings?.generation_location ?? 'local')
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [])
 
   const replaceData = useCallback((next: WorkData) => {
     dataRef.current = next
@@ -101,6 +122,46 @@ export function WorkProvider({ children, historyStore }: { children: ReactNode; 
       return undefined
     }
   }, [])
+
+  const changeGenerationLocation = async (location: GenerationLocation) => {
+    if (generationLock.current || location === generationLocation) return
+    generationLock.current = true
+    setGenerationBusy(true)
+    try {
+      await run(async () => {
+        await patchSettings({ generation_location: location })
+        setGenerationLocation(location)
+      })
+    } finally {
+      generationLock.current = false
+      setGenerationBusy(false)
+    }
+  }
+
+  const withSavedLines: Work['withSavedLines'] = async (project, ids, action, beforeSave) => {
+    if (generationLock.current || ids.length === 0) return
+    const targets = new Set(ids)
+    const revision = projectRevision.current
+    const isCurrent = () => projectRevision.current === revision && idRef.current === project && dataRef.current.projectId === project
+      && dataRef.current.lines.filter((line) => targets.has(line.id)).length === targets.size
+    if (!isCurrent()) return
+    generationLock.current = true
+    setGenerationBusy(true)
+    try {
+      return await run(async () => {
+        if (beforeSave) await beforeSave()
+        if (!isCurrent()) return
+        if (await saveDetail.current?.(ids) === false) {
+          showToast({ key: 'work.save.error', tone: 'error', historyProjectId: project })
+          return
+        }
+        if (isCurrent()) return action(isCurrent)
+      })
+    } finally {
+      generationLock.current = false
+      setGenerationBusy(false)
+    }
+  }
 
   const reload = useCallback(async () => {
     const id = idRef.current
@@ -304,6 +365,7 @@ export function WorkProvider({ children, historyStore }: { children: ReactNode; 
     removeLine, reorderLine, bulkLines, patchLine, recordHistory: history.record, recording, run, takesVersion,
     historyTop: { undo: projectHistory?.undo.at(-1), redo: projectHistory?.redo.at(-1) },
     historyBusy: applying || pendingEdits > 0, applyHistory, saveDetail, detailRevision,
+    generationLocation, changeGenerationLocation, generationBusy, withSavedLines,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

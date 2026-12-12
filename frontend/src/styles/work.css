@@ -1059,3 +1059,7 @@ dialog.tag-sheet:popover-open {
 /* Q-13b: ▶ and ❚❚ have different widths; keep the button the same size so the waveform beside it does not move. */
 .dock .dock-toggle { inline-size: 2.75rem; padding-inline: 0; text-align: center; }
 /* --- /UF --- */
+
+/* --- RF-D --- */
+.speaker-clip-reveal { flex: none; min-inline-size: 24px; min-block-size: 24px; }
+/* --- /RF-D --- */

@@ -221,7 +221,7 @@ class ColabRunner:
                 ready = self._ensure_session(cli, settings, on_status, stop_check)
             finally:
                 cli.abort = None  # from here a cancel is sent to the run on Colab instead
-            if not ready:
+            if not ready or stop_check():
                 outcome["canceled"] = True
                 return outcome
             self.state = "running"
@@ -363,11 +363,17 @@ class ColabRunner:
             zip_path = staging / "package.zip"
             write_package(zip_path, package, files)
             on_status({"stage": "colab_upload", "gpu": self.gpu})
+            if stop():
+                outcome["canceled"] = True
+                return
             remote_zip = f"{REMOTE_ROOT}/runs/{run_id}.zip"
             cli.upload(self.session or "", zip_path, remote_zip)
             start = render("start_run.py", {"root": REMOTE_ROOT, "run_id": run_id, "package": remote_zip,
                                             "repo": self.ready["repo"], "checkpoint": self.ready["checkpoint"],
                                             "chunk": self.chunk_size}, staging)
+            if stop():
+                outcome["canceled"] = True
+                return
             cli.exec_file(self.session or "", start, timeout=300)
             self._poll(cli, run_id, by_id, staging, settings, on_status, on_take, stop, outcome)
         finally:
@@ -488,8 +494,9 @@ class ColabRunner:
             )
         finally:
             local.unlink(missing_ok=True)
-        outcome["tasks"][task["task_id"]]["done"] += len(ids)
-        on_take(task, ids)
+        if ids:
+            outcome["tasks"][task["task_id"]]["done"] += len(ids)
+            on_take(task, ids)
 
     def _arm_idle_stop(self, settings: dict[str, Any]) -> None:
         minutes = float(settings.get("colab_idle_stop_min", 10))

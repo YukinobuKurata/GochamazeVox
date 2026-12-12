@@ -17,6 +17,8 @@ ERROR_CODES = (
     "unsupported_setting",
     "db_too_new",
     "source_locked",
+    "writeback_partial",
+    "writeback_uncertain",
     "file_locked",
     "internal_error",
     "dictionary_invalid",

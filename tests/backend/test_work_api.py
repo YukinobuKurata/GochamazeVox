@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import ctypes
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock, call
 
 import pytest
 from fastapi.testclient import TestClient
@@ -330,6 +333,45 @@ def test_paste_renumber_duplicates_assigns_new_ids_without_collision(c: TestClie
     lines = listing(c, project_id)
     assert lines["3"]["text"] == "新規3"
     assert [lines[i]["text"] for i in ("4", "5", "6")] == ["重複A", "重複B", "貼付内重複"]
+
+
+@pytest.mark.parametrize("failure", [None, "CoInitializeEx", "SHParseDisplayName", "SHOpenFolderAndSelectItems"])
+def test_explorer_selects_the_item_and_releases_shell_resources(tmp_path, monkeypatch, failure):
+    from app.api import work_routes
+
+    path = tmp_path / "声, 2.wav"
+    path.touch()
+    native = Mock()
+    pidl = 0x1_2345_6789
+
+    def parse(_path, _bind, out, _attributes, _out_attributes):
+        ctypes.cast(out, ctypes.POINTER(ctypes.c_void_p))[0] = pidl
+
+    native.SHParseDisplayName.side_effect = parse
+    if failure:
+        getattr(native, failure).side_effect = OSError("simulated HRESULT failure")
+    monkeypatch.setattr(work_routes, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(ctypes, "OleDLL", lambda _name: native, raising=False)
+    monkeypatch.setattr(ctypes, "WinDLL", lambda _name: native, raising=False)
+    monkeypatch.setattr(work_routes.subprocess, "Popen", Mock(side_effect=AssertionError("used Explorer command line")))
+
+    if failure:
+        with pytest.raises(OSError, match="simulated HRESULT failure"):
+            work_routes._reveal_file_in_explorer(path)
+    else:
+        work_routes._reveal_file_in_explorer(path)
+
+    expected = ["CoInitializeEx"]
+    if failure != "CoInitializeEx":
+        expected += ["SHParseDisplayName"]
+        if failure != "SHParseDisplayName":
+            expected += ["SHOpenFolderAndSelectItems", "CoTaskMemFree"]
+            opened_pidl, count, items, flags = native.SHOpenFolderAndSelectItems.call_args.args
+            assert (opened_pidl.value, count, items, flags) == (pidl, 0, None, 0)
+            assert native.CoTaskMemFree.call_args == call(opened_pidl)
+        expected += ["CoUninitialize"]
+        assert native.SHParseDisplayName.call_args.args[0] == str(path)
+    assert [name for name, *_ in native.mock_calls] == expected
 
 
 def test_project_open_folder_and_source_reveal_use_db_paths_only(

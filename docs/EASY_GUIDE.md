@@ -77,7 +77,9 @@ If you use another place or another folder name, replace `C:\Tools` in the comma
 
 ## 4. Download and extract this app
 
-1. Open [the GochamazeVox download page](https://github.com/YukinobuKurata/GochamazeVox/releases) and click `GochamazeVox-v0.9.0-win11.zip` to download it.
+**Updating from 0.9.0?** Before extracting, see section 4 of [Getting Started](GETTING_STARTED.md) to keep your old `app` folder under a different name and reuse the neighboring `user-data` folder.
+
+1. Open [the GochamazeVox download page](https://github.com/YukinobuKurata/GochamazeVox/releases) and click `GochamazeVox-v0.9.1-win11.zip` to download it.
 2. Right-click the downloaded ZIP → **Extract All**.
 3. Change the destination field to the following, then press **Extract**.
 

@@ -20,6 +20,7 @@ from app.core.config import AppPaths
 from app.core.errors import AppError
 from app.db.database import Database, dumps_json, loads_json, new_id, utc_now_iso
 from app.domain.dictionary import Entry, Matcher, Reading
+from app.domain.filenames import with_suffix
 from app.services import repo
 from app.services.dictionary_service import ProjectReading
 
@@ -109,8 +110,15 @@ def trial_context(conn: sqlite3.Connection, job: dict[str, Any], data_dir: Path)
     )
 
 
-def trial_file_names(job_id: str, first_index: int, count: int) -> list[str]:
-    return [f"trial_{job_id[:12]}_{first_index + i + 1:02d}.wav" for i in range(count)]
+def trial_file_names(job_id: str, first_index: int, count: int, folder: Path) -> list[str]:
+    names = []
+    for i in range(count):
+        base = f"trial_{job_id[:12]}_{first_index + i + 1:02d}.wav"
+        name, suffix = base, 2
+        while (folder / name).exists():
+            name, suffix = with_suffix(base, suffix), suffix + 1
+        names.append(name)
+    return names
 
 
 def record_trials(

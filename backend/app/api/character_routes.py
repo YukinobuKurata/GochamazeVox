@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api import work_routes
 from app.api.deps import Container, get_container
 from app.api.work_routes import _open_folder_in_explorer
 from app.core.errors import AppError
@@ -234,6 +235,16 @@ def reorder_clips(character_id: str, group_id: str, body: Order, speakers: Chara
 @router.delete("/{character_id}/ref-sets/{group_id}/clips/{clip_id}")
 def delete_clip(character_id: str, group_id: str, clip_id: str, speakers: Characters) -> dict[str, Any]:
     return speakers.delete_clip(character_id, group_id, clip_id)
+
+
+@router.post("/{character_id}/ref-sets/{group_id}/clips/{clip_id}/reveal")
+def reveal_clip(character_id: str, group_id: str, clip_id: str, speakers: Characters) -> dict[str, bool]:
+    path = speakers.reference_clip_file(character_id, group_id, clip_id)
+    try:
+        work_routes._reveal_file_in_explorer(path)  # noqa: SLF001 - shared Explorer helper
+    except OSError as exc:
+        raise AppError("character_clip_reveal_failed", status=500) from exc
+    return {"opened": True}
 
 
 # --- Speaker groups (docs/STAGE_S.md S-3b) ---

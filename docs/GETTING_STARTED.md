@@ -54,13 +54,14 @@ GochamazeVox makes voice audio for each line of a script (for videos and similar
 
 ## 4. Extract this app
 
-1. Download `GochamazeVox-v0.9.0-win11.zip` from [Releases](https://github.com/YukinobuKurata/GochamazeVox/releases) on GitHub.
+- **Updating from 0.9.0** — Run `stop.bat` first. Rename the existing `app` folder to a name such as `app-0.9.0`, then extract the ZIP contents into a new `app` folder in the same location. Leave the neighboring `user-data` folder in place to keep your projects, recordings, and settings. Run `start.bat` in the new `app` folder.
+- If you use version 0.8, take care where you extract (for example, if 0.8 is in `C:\Tools\GochamazeVox`). See "3. Where to extract 0.9" in "[For version 0.8 users](FOR_V08_USERS.md)".
+
+1. Download `GochamazeVox-v0.9.1-win11.zip` from [Releases](https://github.com/YukinobuKurata/GochamazeVox/releases) on GitHub.
 2. Right-click the ZIP → **Extract All**, and extract it into a folder named `app` at a short path (for example `C:\Tools\GochamazeVox\app`).
    - Do not run files from inside the ZIP without extracting it.
    - Avoid folders synced by OneDrive and very long paths.
 3. Your data goes into the `user-data` folder **next to** the extracted folder (for example `C:\Tools\GochamazeVox\user-data`). This way, everything for this app stays together in the `C:\Tools\GochamazeVox` folder.
-   - To update to a newer version, replace only the `app` folder. Keep the `user-data` folder as it is.
-   - If you use version 0.8, take care where you extract (for example, if 0.8 is in `C:\Tools\GochamazeVox`). See "3. Where to extract 0.9" in "[For version 0.8 users](FOR_V08_USERS.md)".
 
 ---
 

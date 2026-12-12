@@ -9,7 +9,7 @@ import { SettingsScreen } from './SettingsScreen'
 
 const APP_INFO: AppInfo = {
   app_name: 'GochamazeVox',
-  version: '0.9.0',
+  version: '0.9.1',
   schema_version: 7,
   latest_schema_version: 7,
   python_version: '3.12.13',
@@ -288,7 +288,7 @@ describe('SettingsScreen', () => {
   it('displays App Info including Irodori-TTS commit and guide/releases links (ST-8)', async () => {
     setupMocks({ env: ENV_BAD })
     renderSettings()
-    expect(await screen.findByText('GochamazeVox 0.9.0')).toBeTruthy()
+    expect(await screen.findByText('GochamazeVox 0.9.1')).toBeTruthy()
     expect(screen.getByText('v5 (8761685)')).toBeTruthy()
     expect(screen.getByRole('link', { name: '利用開始の手引き（標準版）を開く' }).getAttribute('href')).toContain(
       'GETTING_STARTED.md',

@@ -398,7 +398,8 @@ class TaskExchange:
         job_id: str | None = None, imported: dict[str, Any] | None = None,
     ) -> list[str]:
         """Copy checked takes (``check_take``) into the line's take folder and record them.
-        Used by the import and by the Colab runner. Returns the new take IDs (trial IDs for a trial task)."""
+        For a queued generation's result, accept it and advance its progress in the same transaction.
+        Returns the new take IDs (trial IDs for a trial task)."""
         if task.get("trial"):
             return self._register_trial(task, accepted, location=location, gpu_name=gpu_name, versions=versions)
         with self.db.readonly() as conn:
@@ -411,18 +412,20 @@ class TaskExchange:
             si_path=True if "ref_embed" in has else None, lora_path=True if "lora_adapter" in has else None,
         )
         dest = takes_dir(self.paths, ctx.project)
-        names = take_file_names(self.db, self.paths, ctx, name_plan, settings, dest, len(accepted))
         now = utc_now_iso()
         copied: list[Path] = []
         ids: list[str] = []
         try:
-            for (_, src, _, _), (_, name) in zip(accepted, names, strict=True):
-                target = dest / name
-                if target.exists():
-                    raise AppError("take_file_exists", status=409)
-                shutil.copy2(src, target)
-                copied.append(target)
             with self.db.transaction() as conn:
+                if job_id is not None and not repo.generation_job_running(conn, job_id):
+                    return []
+                names = take_file_names(self.db, self.paths, ctx, name_plan, settings, dest, len(accepted))
+                for (_, src, _, _), (_, name) in zip(accepted, names, strict=True):
+                    target = dest / name
+                    if target.exists():
+                        raise AppError("take_file_exists", status=409)
+                    shutil.copy2(src, target)
+                    copied.append(target)
                 for (take, _, rate, seconds), (take_no, _name), target in zip(accepted, names, copied, strict=True):
                     conditions = {
                         "model": {"kind": task["model_kind"]},
@@ -452,6 +455,8 @@ class TaskExchange:
                     )
                     ids.append(take_id)
                     self.bus.publish({"type": "take", "line_id": task["line_id"], "take_id": take_id, "take_no": take_no})
+                if job_id is not None:
+                    conn.execute("UPDATE generation_jobs SET done_count = done_count + ? WHERE id = ?", (len(ids), job_id))
         except Exception:
             for path in copied:  # files this call copied and did not record
                 path.unlink(missing_ok=True)
@@ -478,16 +483,21 @@ class TaskExchange:
             if row is None:
                 raise AppError("not_found", status=404, params={"what": "trial"})
             ctx = trial_context(conn, dict(row), self.paths.data_dir)
-        names = [trial_file_names(job_id, task["first_index"] + int(take["index"]), 1)[0] for take, _, _, _ in accepted]
-        targets = copy_into_trials(self.paths, [src for _, src, _, _ in accepted], names)
         conditions = {
             "model": {"kind": task["model_kind"]}, "request": dict(task["request"]), "voice": task.get("voice") or {},
             "location": location, "gpu": gpu_name, "versions": versions,
             "dictionary_entries": sorted(ctx.spoken.applied), "source_text": ctx.spoken.source,
         }
-        files = [(target, int(take["seed"]), float(seconds), int(rate))
-                 for (take, _, rate, seconds), target in zip(accepted, targets, strict=True)]
         with self.db.transaction() as conn:
-            return record_trials(conn, self.paths, ctx, files, conditions)
+            if not repo.generation_job_running(conn, job_id):
+                return []
+            names = [trial_file_names(job_id, task["first_index"] + int(take["index"]), 1, self.paths.trials_dir)[0]
+                     for take, _, _, _ in accepted]
+            targets = copy_into_trials(self.paths, [src for _, src, _, _ in accepted], names)
+            files = [(target, int(take["seed"]), float(seconds), int(rate))
+                     for (take, _, rate, seconds), target in zip(accepted, targets, strict=True)]
+            ids = record_trials(conn, self.paths, ctx, files, conditions)
+            conn.execute("UPDATE generation_jobs SET done_count = done_count + ? WHERE id = ?", (len(ids), job_id))
+            return ids
 
 __all__ = ["TaskExchange", "TaskError", "wav_info"]

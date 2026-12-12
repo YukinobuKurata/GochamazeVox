@@ -2,7 +2,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 import { lines as linesApi, type Line, type SendPreview } from '../../api/work'
 import { goToSpeaker, speakerGroups, speakers as speakersApi, type SpeakerGroup, type SpeakerSummary } from '../../api/speakers'
 import { useI18n, type MessageKey } from '../../i18n'
-import { useWork } from '../../state/WorkProvider'
+import { useWork, type DetailSaver } from '../../state/WorkProvider'
 import { ComboBox } from '../ui/ComboBox'
 import { SpeakerAvatar } from '../speakers/SpeakerAvatar'
 import { TagPicker } from '../tags/TagPicker'
@@ -40,7 +40,16 @@ export function warningsFor(line: Line, draft: Draft): MessageKey[] {
   return out
 }
 
-export function LineDetail({ line, saveRef, revision }: { line: Line | null; saveRef?: Ref<() => Promise<boolean>>; revision?: string }) {
+type DraftSave = {
+  projectId: string
+  line: Line
+  pending: Record<string, unknown>
+  active: Record<string, unknown>
+  result?: Promise<boolean>
+  failed?: boolean
+}
+
+export function LineDetail({ line, saveRef, revision }: { line: Line | null; saveRef?: Ref<DetailSaver>; revision?: string }) {
   const { t } = useI18n()
   const work = useWork()
   const [draft, setDraft] = useState<Draft | null>(() => line ? toDraft(line) : null)
@@ -52,12 +61,11 @@ export function LineDetail({ line, saveRef, revision }: { line: Line | null; sav
   const registerBusy = useRef(false)
   const timer = useRef<number | undefined>(undefined)
   const readingRef = useRef<HTMLTextAreaElement>(null)
-  const pending = useRef<Record<string, unknown>>({})
-  const saving = useRef({ lineId: undefined as string | undefined, result: Promise.resolve(true) })
+  const edits = useRef(new Map<string, DraftSave>())
   const lineId = line?.id
   const projectId = work.projectId
-  const savedLine = useRef(line)
-  useEffect(() => { savedLine.current = line }, [line])
+  const shownLineId = useRef(lineId)
+  shownLineId.current = lineId
 
   useEffect(() => {
     let active = true
@@ -68,50 +76,70 @@ export function LineDetail({ line, saveRef, revision }: { line: Line | null; sav
     return () => { active = false }
   }, [work.projectId])
 
-  // Reset the draft when another line is shown, not when the same line reloads (typing must not be overwritten).
-  useEffect(() => { setDraft(line ? toDraft(line) : null); setSaved('idle'); pending.current = {}; window.clearTimeout(timer.current) }, [lineId]) // eslint-disable-line react-hooks/exhaustive-deps
-  // A history apply or explicit overwrite reloads the saved values without remounting the form.
+  // Restore unsaved fields on focus changes, history apply, or an explicit overwrite.
   useLayoutEffect(() => {
-    if (!line) return
-    const fields = Object.keys(pending.current) as (keyof Draft)[]
-    setDraft((current) => {
-      const next = toDraft(line)
-      if (current) for (const field of fields) {
-        if (field in next) next[field] = current[field]
-      }
-      return next
-    })
-    if (!fields.length) setSaved('idle')
-  }, [revision]) // eslint-disable-line react-hooks/exhaustive-deps
+    const edit = line && edits.current.get(line.id)
+    setDraft(line ? toDraft({ ...line, ...edit?.active, ...edit?.pending }) : null)
+    setSaved(edit ? edit.failed ? 'error' : 'saving' : 'idle')
+  }, [lineId, projectId, revision]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ``work`` is a new object on every render; keep a ref so ``flush`` (and the cleanup below) only change with the line.
   const workRef = useRef(work)
   workRef.current = work
-  const flush = useCallback(() => {
-    const id = lineId
-    const changes = pending.current
-    const before = savedLine.current
-    if (!id || !projectId || before?.id !== id || Object.keys(changes).length === 0) {
-      return saving.current.lineId === id ? saving.current.result : Promise.resolve(true)
+  const flushLine = useCallback(async (id: string) => {
+    const edit = edits.current.get(id)
+    if (!edit) return true
+    if (edit.result) return edit.result
+    if (shownLineId.current === id) {
+      window.clearTimeout(timer.current)
+      setSaved('saving')
     }
-    pending.current = {}
-    setSaved('saving')
-    const result = saving.current.result.then(async () => {
-      try {
-        await workRef.current.patchLine(projectId, before, changes, { key: 'work.history.action.detail', params: { id: before.source_id } })
-        setSaved('saved')
-        return true
-      } catch {
-        setSaved('error')
-        return false
+    edit.failed = false
+    edit.result = (async () => {
+      while (Object.keys(edit.pending).length) {
+        edit.active = edit.pending
+        edit.pending = {}
+        try {
+          await workRef.current.patchLine(edit.projectId, edit.line, edit.active,
+            { key: 'work.history.action.detail', params: { id: edit.line.source_id } })
+        } catch {
+          edit.pending = { ...edit.active, ...edit.pending }
+          edit.active = {}
+          edit.failed = true
+          edit.result = undefined
+          if (shownLineId.current === id) {
+            window.clearTimeout(timer.current)
+            setSaved('error')
+          }
+          return false
+        }
       }
-    })
-    saving.current = { lineId: id, result }
-    return result
-  }, [lineId, projectId])
+      edits.current.delete(id)
+      if (shownLineId.current === id) setSaved('saved')
+      return true
+    })()
+    return edit.result
+  }, [])
+  const flush = useCallback<DetailSaver>(async (ids = lineId ? [lineId] : []) => {
+    let dirty = ids.filter((id) => edits.current.has(id))
+    while (dirty.length) {
+      const results = await Promise.all(dirty.map(flushLine))
+      if (results.includes(false)) return false
+      dirty = dirty.filter((id) => edits.current.has(id))
+    }
+    return true
+  }, [lineId, flushLine])
   useImperativeHandle(saveRef, () => flush, [flush])
-  useEffect(() => () => { window.clearTimeout(timer.current); void flush() }, [flush])
+  useLayoutEffect(() => () => {
+    window.clearTimeout(timer.current)
+    if (lineId && !edits.current.get(lineId)?.failed) void flushLine(lineId)
+  }, [lineId, flushLine])
 
+  const stage = (changes: Record<string, unknown>) => {
+    if (!projectId || !line) return
+    const edit = edits.current.get(line.id) ?? { projectId, line, pending: {}, active: {} }
+    edit.pending = { ...edit.pending, ...changes }
+    edits.current.set(line.id, edit)
+  }
   const edit = (key: keyof Draft, value: string) => {
     if (!draft) return
     setDraft({ ...draft, [key]: value })
@@ -119,12 +147,12 @@ export function LineDetail({ line, saveRef, revision }: { line: Line | null; sav
     if (key === 'speed') sent = value.trim() === '' ? null : Number(value)
     if (key === 'seed') sent = value.trim() === '' ? null : Number(value)
     if ((key === 'speed' || key === 'seed') && sent !== null && Number.isNaN(sent)) return
-    pending.current = { ...pending.current, [key]: sent }
+    stage({ [key]: sent })
     setSaved('saving')
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => { void flush() }, 700)
   }
-  const patchNow = (changes: Record<string, unknown>) => { pending.current = { ...pending.current, ...changes }; void flush() }
+  const patchNow = (changes: Record<string, unknown>) => { stage(changes); void flush() }
 
   useEffect(() => { setPreview(null) }, [lineId, line?.stale.join(','), line?.takes])
   const loadPreview = (open: boolean) => { if (open && lineId) void linesApi.sendPreview(lineId).then(setPreview).catch(() => undefined) }

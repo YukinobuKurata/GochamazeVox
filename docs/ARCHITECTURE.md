@@ -169,6 +169,7 @@ start.bat ─ scripts/start.ps1
 - 1つの順番待ちに、「仕事」（どのセリフを何本）を台本順に並べる（決定 7-1）。仕事は DB に保存し、アプリを閉じても残る（次の起動で「中断していた仕事があります」と知らせ、続けるか消すか選ぶ）。
 - 試し生成と辞書の試し読みは、今の仕事の区切りの次に割り込ませる（待たせないため）。
 - 状態：待機中 → 生成中 → 完了／失敗／中止。一時停止は「今の 1 回が終わったら止まる」。
+- [段階 RF](STAGE_RF.md) 以降、画面は対象のセリフの保存完了を待ち、生成先を明示して依頼する。開始時には待機状態と生成先を確認し、条件に合う仕事だけを生成中にする。中止済みの仕事には結果を登録しない。中止と同時に保存が終わった未登録の音声ファイルは消さず、再試行で上書きしない。
 - 進み具合（決定 7-11）：全体（何本中何本、何セリフ中何セリフ、残り時間の目安）と、今の生成（ステップ）。残り時間は数本終わってから、最近の平均で出す。
 - 画面への知らせは SSE（`/api/v1/events`）で送る。送るのは 1 秒に数回まで。
 - 終わった時・途中で止まった時のお知らせは、画面側で出す（音、Windows の通知。決定 7-12）。
@@ -217,6 +218,7 @@ REST と JSON。エラーは `{"error": {"code": "...", "params": {...}}}`。画
 | 外で生成（段階 C1） | `POST /generation/tasks/export`（仕事のパッケージ。ZIP）、`POST /generation/tasks/import`（結果のフォルダか ZIP）。`POST /generation/jobs` の `location`（今は `local` だけ。C2 で `colab`） |
 | Colab（段階 C2） | `GET /colab/status`、`POST /colab/login`、`POST /colab/stop`、`POST /generation/switch-to-local` |
 | キャラクター | `GET/POST /characters`、`PATCH/DELETE /characters/{id}`、`POST /characters/reorder`、画像、参照の組と音声（追加・並べ替え・外す）、LoRA・Speaker Inversion の登録と点検、書き出し・読み込み（話者グループの名前も入る）。話者グループ：`GET/POST /speaker-groups`、`PATCH/DELETE /speaker-groups/{id}`、`POST /speaker-groups/reorder`（どれも一覧を返す。S-3b）。`PATCH /characters/{id}` の `speaker_group_id` で入れる・外す |
+| 参照音声の場所 | `POST /characters/{character_id}/ref-sets/{group_id}/clips/{clip_id}/reveal`。所属と保存先を照合し、Windows Shell でアプリ内の録音を選択表示する。任意のパスは受け取らない |
 | 試し生成 | `POST /trials`、`GET /trials`、`DELETE /trials`、`POST /trials/{id}/to-reference` |
 | 辞書 | `GET/POST /dictionaries`、項目の CRUD、`POST /dictionaries/{id}/impact`（影響するセリフ）、`POST /dictionaries/try-read`、使うプロジェクトの選択、取り込み・書き出し |
 | 書き出し | `POST /projects/{id}/export/preview` → `POST /projects/{id}/export`（音声と manifest、または CSV） |

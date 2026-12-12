@@ -220,7 +220,7 @@ def export_project_script(
     source_info: dict[str, Any] | None = None
     if connect_as_source:
         now = utc_now_iso()
-        with db.transaction() as conn:
+        with sync.source_change(project_id) as conn:
             existing = conn.execute(
                 "SELECT id, id_prefix FROM sources WHERE project_id = ?",
                 (project_id,),

@@ -90,6 +90,7 @@ Uki: Hey, can I tell you something?
 - **Conflict**: the same place was changed to different values both in this app and in the source script. You choose which value to keep.
 - Lines that disappeared from the source script are not deleted from this app. They move to "lines not in the source script" at the bottom of the list. Their takes are not deleted either.
 - To write back to Google Sheets, turn on **Write back to source script** in Settings and sign in with the "view and edit" permission ([Google Sheets setup](GOOGLE_SHEETS_SETUP.md)).
+- Reopen the preview after changing the connection or after an hour. If a write finishes only partly or the result is unknown, check the source script before opening a new preview and retrying.
 
 ### The project "⋯" menu
 
@@ -110,6 +111,7 @@ You can rename, choose common dictionaries, connect or change the source script,
 ### Line details
 
 At the top right, edit the selected line. Changes are saved automatically after a short pause.
+If you click Generate immediately after editing, the app saves the affected lines first. If saving fails, the app keeps your edits and skips generation. Check your edits and click Generate again.
 
 | Field | Contents |
 |---|---|
@@ -161,6 +163,7 @@ The bar at the bottom shows overall progress, the current generation's progress,
 | ⋯ | Regenerate with the same seed, edit reading and regenerate, overwrite the line details with this take's generation settings, add this voice to a reference audio group, copy file location (full path), open folder |
 
 - At the top, filter by rating and choose the order (newest, number, rating). You can also switch **Show ✕** and **Play the next take automatically**.
+- With **Play the next take automatically** on, start playback in the Takes panel to hear the remaining takes in display order. The setting stays on when you move to another line.
 - **Edit reading and regenerate**: fix the reading, then make new takes. You can also register the selected words in a dictionary. The line (subtitle text) does not change.
 
 ### Keyboard (takes)
@@ -250,6 +253,8 @@ On the **Speakers** screen, register each speaker's voice. If you register a spe
 - You can also set the **default delivery, default speed, and seed** (random each time / fixed).
 - **LoRA**: register a LoRA folder trained on Irodori-TTS v5-Small. It works only with the standard model.
 - Change the five strengths (CFG) under **Advanced**.
+
+Click the folder button next to a reference recording to select the stored copy in File Explorer. Its location and filename may differ from those of the original recording.
 
 ### Test generation
 

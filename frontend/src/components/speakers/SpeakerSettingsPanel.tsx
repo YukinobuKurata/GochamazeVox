@@ -11,9 +11,10 @@ const MODELS: VoiceMode[] = ['reference', 'voice_caption', 'speaker_inversion', 
 const STRENGTHS = { text: 3, speaker: 5, voice: 3, style: 5, tag: 5 } as const
 const AUDIO_TYPES = '.wav,.flac,.mp3,.ogg,.opus,.m4a,.aac,.webm'
 export type SaveSpeaker = (operation: () => Promise<Speaker>, handleError?: (error: unknown) => boolean) => void
+type RevealClip = (groupId: string, clipId: string) => void
 
-export function SpeakerSettingsPanel({ speaker, save, normalModel, speakerGroups = [] }: {
-  speaker: Speaker; save: SaveSpeaker; normalModel: boolean
+export function SpeakerSettingsPanel({ speaker, save, onRevealClip, normalModel, speakerGroups = [] }: {
+  speaker: Speaker; save: SaveSpeaker; onRevealClip: RevealClip; normalModel: boolean
   /** The speaker groups to choose from (docs/STAGE_S.md S-3d). */
   speakerGroups?: SpeakerGroup[]
 }) {
@@ -62,7 +63,7 @@ export function SpeakerSettingsPanel({ speaker, save, normalModel, speakerGroups
     </label>
     {speaker.voice_mode === 'voice_caption' &&
       <AutoField label={t('speaker.mode.voice_caption')} value={speaker.voice_caption} multiline onSave={(voice_caption) => patch({ voice_caption })} />}
-    {speaker.voice_mode === 'reference' && <ReferenceGroups speaker={speaker} save={save} />}
+    {speaker.voice_mode === 'reference' && <ReferenceGroups speaker={speaker} save={save} onRevealClip={onRevealClip} />}
     <fieldset className="speaker-fieldset" disabled={!normalModel}>
       <legend>Speaker Inversion</legend>
       {speaker.si_name && <div className="speaker-actions">
@@ -151,7 +152,7 @@ function SpeakerIdField({ speaker, save }: { speaker: Speaker; save: SaveSpeaker
   </div>
 }
 
-function ReferenceGroups({ speaker, save }: { speaker: Speaker; save: SaveSpeaker }) {
+function ReferenceGroups({ speaker, save, onRevealClip }: { speaker: Speaker; save: SaveSpeaker; onRevealClip: RevealClip }) {
   const { t } = useI18n()
   const [name, setName] = useState('')
   const { id, ref_sets: groups } = speaker
@@ -184,14 +185,21 @@ function ReferenceGroups({ speaker, save }: { speaker: Speaker; save: SaveSpeake
           onSave={(name) => save(() => speakers.patchGroup(id, group.id, { name }))} />
         <ReorderList items={group.clips} label={t('speaker.references')}
           onReorder={(ids) => save(() => speakers.reorderClips(id, group.id, ids))}
-          render={(clip) => <>
-            <span className="speaker-clip-name">{clip.name}</span>
-            <span title={t(clip.verified ? 'speaker.verified' : 'speaker.unreadable')} aria-label={t(clip.verified ? 'speaker.verified' : 'speaker.unreadable')}>
-              {clip.verified ? '✓' : '✕'}
-            </span>
-            <button type="button" className="btn small" aria-label={t('speaker.removeClip', { name: clip.name })}
-              onClick={() => save(() => speakers.deleteClip(id, group.id, clip.id))}>✕</button>
-          </>} />
+          render={(clip) => {
+            const revealLabel = t('speaker.revealClip', { name: clip.name })
+            return <>
+              <span className="speaker-clip-name">{clip.name}</span>
+              <span title={t(clip.verified ? 'speaker.verified' : 'speaker.unreadable')} aria-label={t(clip.verified ? 'speaker.verified' : 'speaker.unreadable')}>
+                {clip.verified ? '✓' : '✕'}
+              </span>
+              <button type="button" className="btn small icon-btn speaker-clip-reveal"
+                aria-label={revealLabel} title={revealLabel} onClick={() => onRevealClip(group.id, clip.id)}>
+                <svg className="i" aria-hidden="true"><use href="#i-folder" /></svg>
+              </button>
+              <button type="button" className="btn small" aria-label={t('speaker.removeClip', { name: clip.name })}
+                onClick={() => save(() => speakers.deleteClip(id, group.id, clip.id))}>✕</button>
+            </>
+          }} />
         <div className="speaker-actions">
           <FileButton label={t('speaker.addClips')} multiple accept={AUDIO_TYPES}
             onFiles={(files) => {

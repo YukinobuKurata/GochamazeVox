@@ -4,6 +4,7 @@ import type { Speaker, SpeakerSummary } from '../api/speakers'
 import type { Line } from '../api/work'
 import { squareSpeakerImage } from '../components/speakers/files'
 import { LineDetail } from '../components/work/LineDetail'
+import { I18nProvider } from '../i18n'
 import { SpeakersScreen } from './SpeakersScreen'
 
 vi.mock('../state/WorkProvider', () => ({
@@ -183,6 +184,49 @@ describe('Speakers screen', () => {
     fireEvent.dragOver(second.closest('li')!, { dataTransfer })
     fireEvent.drop(second.closest('li')!, { dataTransfer })
     await waitFor(() => expect(names()).toEqual(['落ち着いた声', '通常']))
+  })
+
+  it.each([
+    ['ja', (name: string) => `「${name}」をエクスプローラーで表示する`, '参照音声をエクスプローラーで表示できませんでした', '既定の演技指示'],
+    ['en', (name: string) => `Show “${name}” in File Explorer`, 'Could not show the reference audio in File Explorer', 'Default acting direction'],
+  ] as const)('reveals the selected clip and reports failures in %s', async (locale, label, errorMessage, styleLabel) => {
+    const name = `${'long-file-name-'.repeat(6)}.wav`
+    const clip = { id: 'c1', name, verified: true, duration_sec: 1 }
+    const fetch = mockSpeakers([{ ...speaker, ref_sets: [
+      { ...speaker.ref_sets[0], clips: [clip] },
+      { id: 'g2', name: 'Alternate', is_default: false, clips: [{ ...clip, id: 'c2', verified: false }] },
+    ] }])
+    const request = fetch.getMockImplementation()!
+    fetch.mockImplementation((url, init) => {
+      if (url.endsWith('/ref-sets/g1/clips/c1/reveal')) return Promise.resolve(Response.json({ opened: true }))
+      if (url.endsWith('/ref-sets/g2/clips/c2/reveal')) {
+        return Promise.resolve(Response.json({ error: { code: 'character_clip_reveal_failed' } }, { status: 404 }))
+      }
+      return request(url, init)
+    })
+    render(<I18nProvider locale={locale}><SpeakersScreen /></I18nProvider>)
+    const [first, second] = await screen.findAllByRole<HTMLButtonElement>('button', { name: label(name) })
+    expect(first.type).toBe('button')
+    expect(first.title).toBe(label(name))
+    expect(first.querySelector('use')?.getAttribute('href')).toBe('#i-folder')
+    expect(document.querySelectorAll('symbol#i-folder')).toHaveLength(1)
+    expect(first.nextElementSibling?.textContent).toBe('✕')
+    first.focus()
+    expect(document.activeElement).toBe(first)
+    fireEvent.click(first)
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/v1/characters/s1/ref-sets/g1/clips/c1/reveal',
+      expect.objectContaining({ method: 'POST' })))
+    const style = screen.getByLabelText<HTMLTextAreaElement>(styleLabel)
+    fireEvent.change(style, { target: { value: 'unsaved draft' } })
+    fireEvent.click(second)
+    expect((await screen.findByRole('alert')).textContent).toBe(errorMessage)
+    expect(fetch.mock.calls.filter(([, init]) => init?.method && init.method !== 'GET')
+      .map(([url, init]) => [url, init?.method, init?.body])).toEqual([
+      ['/api/v1/characters/s1/ref-sets/g1/clips/c1/reveal', 'POST', undefined],
+      ['/api/v1/characters/s1/ref-sets/g2/clips/c2/reveal', 'POST', undefined],
+    ])
+    expect(screen.getAllByRole('button', { name: label(name) })).toHaveLength(2)
+    expect(style.value).toBe('unsaved draft')
   })
 
   it('requires the v5 confirmation and disables adapters with the low-memory model', async () => {

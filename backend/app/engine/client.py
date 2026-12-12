@@ -50,7 +50,8 @@ class WorkerClient:
         self._ids = itertools.count(1)
         self._pending: dict[str, _Pending] = {}
         self._lock = threading.Lock()
-        self._write_lock = threading.Lock()
+        self._write_lock = threading.RLock()
+        self._generation: tuple[str, str] | None = None  # logical job ID, worker call ID
         self._proc: subprocess.Popen[str] | None = None
 
     @property
@@ -76,18 +77,33 @@ class WorkerClient:
         threading.Thread(target=self._read_stdout, daemon=True, name="worker-stdout").start()
         threading.Thread(target=self._read_stderr, daemon=True, name="worker-stderr").start()
 
-    def request(self, cmd: str, timeout: float | None = None, **params: Any) -> dict[str, Any]:
+    def request(
+        self, cmd: str, timeout: float | None = None, *, canceled: Callable[[], bool] | None = None, **params: Any,
+    ) -> dict[str, Any]:
         if not self.alive:
             raise WorkerCrashed("not running")
         request_id = str(next(self._ids))
         pending = _Pending()
         with self._lock:
             self._pending[request_id] = pending
+        generation = None
         try:
-            self._write({"id": request_id, "cmd": cmd, **params})
+            with self._write_lock:
+                if canceled is not None and canceled():
+                    raise WorkerReplyError("CANCELED")
+                if cmd == "generate":
+                    job_id = params["job_id"]
+                    # A delayed cancel applies only to this worker call, including across retries of the same job.
+                    params["job_id"] = f"{job_id}:{request_id}"
+                    generation = self._generation = (job_id, params["job_id"])
+                self._write({"id": request_id, "cmd": cmd, **params})
             if not pending.done.wait(timeout):
                 raise WorkerReplyError("TIMEOUT", cmd)
         finally:
+            if generation is not None:
+                with self._write_lock:
+                    if self._generation == generation:
+                        self._generation = None
             with self._lock:
                 self._pending.pop(request_id, None)
         reply = pending.reply
@@ -101,10 +117,13 @@ class WorkerClient:
         return reply
 
     def cancel(self, job_id: str) -> None:
-        try:
-            self._write({"id": f"c{next(self._ids)}", "cmd": "cancel", "job_id": job_id})
-        except OSError:
-            pass
+        with self._write_lock:
+            if self._generation is None or self._generation[0] != job_id:
+                return
+            try:
+                self._write({"id": f"c{next(self._ids)}", "cmd": "cancel", "job_id": self._generation[1]})
+            except OSError:
+                pass
 
     def stop(self, timeout: float = 10.0) -> None:
         proc = self._proc
@@ -147,6 +166,9 @@ class WorkerClient:
                     pending.reply = message
                     pending.done.set()
                 continue
+            generation = self._generation
+            if generation is not None and message.get("job_id") == generation[1]:
+                message["job_id"] = generation[0]
             try:
                 self.on_event(message)
             except Exception:  # noqa: BLE001 - an event handler must not stop the reader

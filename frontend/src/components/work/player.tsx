@@ -3,10 +3,13 @@ import { takes } from '../../api/work'
 
 export type Now = { takeId: string; lineId: string; label: string }
 export type QueueItem = Now
+type PlaybackQueue = { items: QueueItem[]; fromTakePanel: boolean }
 type Player = {
   now: Now | null; playing: boolean; position: number; duration: number
   speed: number; setSpeed: (v: number) => void; volume: number; setVolume: (v: number) => void; muted: boolean; setMuted: (v: boolean) => void
-  play: (item: Now, queue?: QueueItem[], startFraction?: number) => void
+  play: (item: Now, queue?: QueueItem[]) => void
+  playTake: (item: Now, queue: QueueItem[], startFraction?: number) => void
+  updateTakeQueue: (lineId: string | undefined, queue: QueueItem[]) => void
   toggle: () => void; stop: () => void; seek: (fraction: number, resume?: boolean) => void
   queueActive: boolean
 }
@@ -27,13 +30,18 @@ export function PlayerProvider({ children, onNowChange }: { children: ReactNode;
   const [speed, setSpeedState] = useState(1)
   const [volume, setVolumeState] = useState(0.8)
   const [muted, setMutedState] = useState(false)
-  const queue = useRef<QueueItem[]>([])
+  const queue = useRef<PlaybackQueue | null>(null)
   const [queueActive, setQueueActive] = useState(false)
   const nowRef = useRef<Now | null>(null)
   const pendingSeek = useRef<number | null>(null)
   const playRequest = useRef(0)
   const notify = useRef(onNowChange)
   notify.current = onNowChange
+
+  const setQueue = useCallback((next: PlaybackQueue | null) => {
+    queue.current = next
+    setQueueActive(Boolean(next?.items.length))
+  }, [])
 
   const start = useCallback((item: Now, startFraction?: number) => {
     const element = audio.current
@@ -66,11 +74,13 @@ export function PlayerProvider({ children, onNowChange }: { children: ReactNode;
       onTime()
     }
     const onEnded = () => {
+      // A queued event must not advance a source that is already playing in its place.
+      if (!element.ended) return
       const current = nowRef.current
-      const list = queue.current
+      const list = queue.current?.items ?? []
       const index = current ? list.findIndex((q) => q.takeId === current.takeId) : -1
       if (index >= 0 && index + 1 < list.length) start(list[index + 1])
-      else { setPlaying(false); setQueueActive(false); queue.current = [] }
+      else { setPlaying(false); setQueue(null) }
     }
     const onPlay = () => setPlaying(true)
     const onPause = () => setPlaying(false)
@@ -81,16 +91,15 @@ export function PlayerProvider({ children, onNowChange }: { children: ReactNode;
       element.removeEventListener('ended', onEnded); element.removeEventListener('play', onPlay); element.removeEventListener('pause', onPause)
       element.pause()
     }
-  }, [start])
+  }, [setQueue, start])
 
   useEffect(() => { if (audio.current) audio.current.playbackRate = speed }, [speed, now])
   useEffect(() => { if (audio.current) { audio.current.volume = volume; audio.current.muted = muted } }, [volume, muted])
 
-  const play = useCallback((item: Now, list?: QueueItem[], startFraction?: number) => {
-    queue.current = list ?? []
-    setQueueActive(Boolean(list?.length))
-    start(item, startFraction)
-  }, [start])
+  const play = useCallback((item: Now, list?: QueueItem[]) => {
+    setQueue(list ? { items: list, fromTakePanel: false } : null)
+    start(item)
+  }, [setQueue, start])
   const toggle = useCallback(() => {
     const element = audio.current
     if (!element || !nowRef.current) return
@@ -101,9 +110,10 @@ export function PlayerProvider({ children, onNowChange }: { children: ReactNode;
     audio.current?.pause()
     playRequest.current++
     pendingSeek.current = null
-    nowRef.current = null; queue.current = []
-    setNow(null); setPlaying(false); setQueueActive(false); setPosition(0); setDuration(0)
-  }, [])
+    nowRef.current = null
+    setQueue(null)
+    setNow(null); setPlaying(false); setPosition(0); setDuration(0)
+  }, [setQueue])
   const seek = useCallback((fraction: number, resume = false) => {
     const element = audio.current
     if (!element || !nowRef.current) return
@@ -115,9 +125,31 @@ export function PlayerProvider({ children, onNowChange }: { children: ReactNode;
     if (resume && element.paused) void element.play().catch(() => undefined)
   }, [])
 
+  const playTake = useCallback((item: Now, list: QueueItem[], startFraction?: number) => {
+    const sameTake = nowRef.current?.takeId === item.takeId
+    // A take already loaded by a single-play control can join the comparison
+    // queue. Pausing or seeking the current take during a script run keeps its queue.
+    if (!sameTake || !queue.current || queue.current.fromTakePanel) {
+      setQueue({ items: list, fromTakePanel: true })
+    }
+    if (!sameTake) start(item, startFraction)
+    else if (startFraction !== undefined) seek(startFraction, true)
+    else toggle()
+  }, [seek, setQueue, start, toggle])
+
+  const updateTakeQueue = useCallback((lineId: string | undefined, list: QueueItem[]) => {
+    if (!queue.current?.fromTakePanel) return
+    const current = nowRef.current
+    if (!current || current.lineId !== lineId) setQueue(null)
+    else setQueue({
+      items: list.some((item) => item.takeId === current.takeId) ? list : [],
+      fromTakePanel: true,
+    })
+  }, [setQueue])
+
   const value = useMemo<Player>(() => ({
     now, playing, position, duration, speed, setSpeed: setSpeedState, volume, setVolume: setVolumeState, muted, setMuted: setMutedState,
-    play, toggle, stop, seek, queueActive,
-  }), [now, playing, position, duration, speed, volume, muted, play, toggle, stop, seek, queueActive])
+    play, playTake, updateTakeQueue, toggle, stop, seek, queueActive,
+  }), [now, playing, position, duration, speed, volume, muted, play, playTake, updateTakeQueue, toggle, stop, seek, queueActive])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

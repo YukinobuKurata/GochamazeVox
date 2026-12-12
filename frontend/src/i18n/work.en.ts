@@ -431,7 +431,9 @@ export const enWork: Record<keyof typeof jaWork, string> = {
   "error.generation_running": "The model cannot be released while generating",
   "error.preview_expired": "The review is out of date. Open it again",
   "error.app_changed": "Something changed in this app after the review was shown. Open it again",
-  "error.source_changed": "The source script changed after the review was shown. Open it again",
+  "error.source_changed": "The source script or its connection changed after the review was shown. Open the review again",
+  "error.writeback_partial": "The source script was written, but part of the update did not finish. Check the source script and this app, then open the review again",
+  "error.writeback_uncertain": "The result of writing to the source script could not be confirmed. Check the source script, then open the review again",
   "error.source_open_in_excel": "The file is open in Excel. Close Excel and try again",
   "error.columns_invalid": "Required columns are missing (ID, Order, Speaker, Line)",
   "error.source_not_found": "File not found",
@@ -1056,4 +1058,8 @@ export const enWork: Record<keyof typeof jaWork, string> = {
   "work.select.allShown": "Select all lines shown",
   "work.dock.spaceHint": "Space plays or pauses",
   // --- /UF ---
+  // --- RF-D ---
+  "speaker.revealClip": "Show “{name}” in File Explorer",
+  "error.character_clip_reveal_failed": "Could not show the reference audio in File Explorer",
+  // --- /RF-D ---
 }

@@ -28,9 +28,35 @@ def _open_folder_in_explorer(path: Path) -> None:
 
 
 def _reveal_file_in_explorer(path: Path) -> None:
+    import ctypes
+
     if os.name != "nt":
         raise AppError("unsupported_platform", status=501)
-    subprocess.Popen(["explorer.exe", f"/select,{path}"], shell=False)  # noqa: S603, S607 - fixed program, argument list
+
+    # OleDLL raises OSError on a failed HRESULT. Use WinDLL for the void functions.
+    ole = ctypes.OleDLL("ole32")
+    memory = ctypes.WinDLL("ole32")
+    shell = ctypes.OleDLL("shell32")
+    ole.CoInitializeEx.argtypes = (ctypes.c_void_p, ctypes.c_ulong)
+    memory.CoUninitialize.argtypes = ()
+    memory.CoUninitialize.restype = None
+    memory.CoTaskMemFree.argtypes = (ctypes.c_void_p,)
+    memory.CoTaskMemFree.restype = None
+    shell.SHParseDisplayName.argtypes = (
+        ctypes.c_wchar_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), ctypes.c_ulong, ctypes.c_void_p,
+    )
+    shell.SHOpenFolderAndSelectItems.argtypes = (ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_ulong)
+
+    item = ctypes.c_void_p()
+    ole.CoInitializeEx(None, 2)  # COINIT_APARTMENTTHREADED
+    try:
+        shell.SHParseDisplayName(str(path), None, ctypes.byref(item), 0, None)
+        # With no child array, the absolute item ID opens its parent and selects the item.
+        shell.SHOpenFolderAndSelectItems(item, 0, None, 0)
+    finally:
+        if item:
+            memory.CoTaskMemFree(item)
+        memory.CoUninitialize()
 
 
 def _open_external_url(url: str) -> None:

@@ -103,7 +103,9 @@ GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの�
 
 おおまかな流れは、次のとおりです。
 
-1. [Releases のページ](https://github.com/YukinobuKurata/GochamazeVox/releases) から、`GochamazeVox-v0.9.0-win11.zip` をダウンロードします。ダウンロードした ZIP のファイルを右クリックして、表示されたメニューの中の「すべて展開」を押し、短いフルパスの場所にある `app` という名前のフォルダ（例：`C:\Tools\GochamazeVox\app`）に展開します。このアプリで作ったデータは、その隣の `user-data` のフォルダ（例：`C:\Tools\GochamazeVox\user-data`）に保存されます。
+**0.9.0 をお使いの方**は、展開する前に[標準版の手引き](docs/ja/GETTING_STARTED.md)の第4章をご確認ください。今の `app` を別名で残し、隣の `user-data` を引き継げます。
+
+1. [Releases のページ](https://github.com/YukinobuKurata/GochamazeVox/releases) から、`GochamazeVox-v0.9.1-win11.zip` をダウンロードします。ダウンロードした ZIP のファイルを右クリックして、表示されたメニューの中の「すべて展開」を押し、短いフルパスの場所にある `app` という名前のフォルダ（例：`C:\Tools\GochamazeVox\app`）に展開します。このアプリで作ったデータは、その隣の `user-data` のフォルダ（例：`C:\Tools\GochamazeVox\user-data`）に保存されます。
 2. Irodori-TTS v5 の推論環境とモデルを用意します。
 3. 展開したフォルダの中にある `start.bat` のファイルを、ダブルクリックします。最初の1回だけ、このアプリの準備が自動で行われます。
 4. このアプリのウィンドウの上部にある「設定」タブを押し、設定の画面の「Irodori-TTS とモデル」の所で、v5 のフォルダとモデルの場所を入力して、「環境の確認」をします。

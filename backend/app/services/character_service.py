@@ -484,6 +484,27 @@ class CharacterService:
             self._reorder(conn, "ref_clips", {row["id"] for row in self._clips(conn, group_id)}, order)
         return self.detail(character_id)
 
+    def reference_clip_file(self, character_id: str, group_id: str, clip_id: str) -> Path:
+        with self.db.readonly() as conn:
+            row = conn.execute(
+                "SELECT clip.file_rel_path FROM ref_clips AS clip "
+                "JOIN ref_sets AS grp ON grp.id = clip.ref_set_id "
+                "JOIN characters AS speaker ON speaker.id = grp.character_id "
+                "WHERE speaker.id = ? AND speaker.deleted_at IS NULL AND grp.id = ? AND clip.id = ?",
+                (character_id, group_id, clip_id),
+            ).fetchone()
+        unavailable = AppError("character_clip_reveal_failed", status=404)
+        if row is None:
+            raise unavailable
+        try:
+            path = self._path(row["file_rel_path"]).resolve()
+            folder = self.paths.data_dir.resolve() / "characters" / character_id / "references"
+            if path.parent == folder and path.is_file():
+                return path
+        except (AppError, OSError, RuntimeError) as exc:
+            raise unavailable from exc
+        raise unavailable
+
     def delete_clip(self, character_id: str, group_id: str, clip_id: str) -> dict[str, Any]:
         with self.db.transaction() as conn:
             self._group(conn, character_id, group_id)

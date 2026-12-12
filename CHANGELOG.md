@@ -4,12 +4,16 @@
 
 All notable public releases of **GochamazeVox** will be documented in this file.
 
-## [Unreleased]
+## [0.9.1] - 2026-12-12
 
+- Added a folder button next to each reference recording in Speakers. It selects the saved copy in File Explorer.
+- Fixed automatic playback stopping after the first take when switching lines.
+- Generation now waits for edits to save and skips jobs canceled before they start.
+- Sync now rejects stale confirmations and preserves edits saved during write-back.
 - The main README is now in Japanese, so the repository's top page shows the Japanese README. The English README is `README.en.md`.
 - The README now shows eight screenshots of the app (Japanese and English).
-- In the "Import from source script" review window, "last synced" now shows this PC's local time instead of UTC (from the next release ZIP).
-- The link in the on-screen Google Sheets setup help now opens the guide "Google Sheets setup" instead of the README (from the next release ZIP). In 0.9.0, the Japanese link still leads to the right explanation; the English link opens the top of the README, which links to the English README.
+- The import preview now shows the last sync time in your PC's local time.
+- The Google Sheets setup link in the app now opens the setup guide directly.
 
 ## [0.9.0] - 2026-12-11
 

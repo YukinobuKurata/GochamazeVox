@@ -146,18 +146,19 @@ class ScriptExport(BaseModel):
 @router.post("/projects/{project_id}/script/export")
 def export_script(project_id: str, body: ScriptExport, c: Container = Depends(get_container)) -> dict[str, Any]:
     """Save the project's script as CSV, Excel (.xlsx) or a new Google Spreadsheet (stage 5a: E-2 to E-5)."""
-    return export_project_script(
-        c.db,
-        c.paths,
-        c.settings,
-        c.sync,
-        project_id=project_id,
-        fmt=body.format,
-        path=body.path,
-        title=body.title,
-        connect_as_source=body.connect_as_source,
-        overwrite=body.overwrite,
-    )
+    with c.sync.source_operation(project_id):
+        return export_project_script(
+            c.db,
+            c.paths,
+            c.settings,
+            c.sync,
+            project_id=project_id,
+            fmt=body.format,
+            path=body.path,
+            title=body.title,
+            connect_as_source=body.connect_as_source,
+            overwrite=body.overwrite,
+        )
 
 
 # --- Google sign-in (decision 3-2a) ------------------------------------------------------------

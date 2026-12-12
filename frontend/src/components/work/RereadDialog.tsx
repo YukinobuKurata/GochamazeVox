@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { generation, lines as linesApi, type Line, type Take } from '../../api/work'
 import { useI18n } from '../../i18n'
 import { useWork } from '../../state/WorkProvider'
@@ -15,14 +15,12 @@ export function RereadDialog({
   open,
   line,
   take,
-  saveDetail,
   onClose,
   onLineChanged,
 }: {
   open: boolean
   line: Line | null
   take: Take | null
-  saveDetail?: RefObject<(() => Promise<boolean>) | null>
   onClose: () => void
   onLineChanged?: () => void
 }) {
@@ -54,7 +52,8 @@ export function RereadDialog({
 
   const count = Number(countDraft)
   const validCount = /^\d+$/.test(countDraft.trim()) && isTakeCount(count)
-  const canSubmit = Boolean(work.projectId && reading.trim().length > 0 && validCount && !busy)
+  const canSubmit = Boolean(work.projectId && reading.trim().length > 0 && validCount && !busy
+    && !work.generationBusy && (!line.generate || work.generationLocation))
 
   const insertTag = (openTag: string, closeTag = '') => {
     const area = areaRef.current
@@ -84,21 +83,23 @@ export function RereadDialog({
     const nextReading = reading
     const shouldGenerate = line.generate
     try {
-      let ok = false
-      await work.run(async () => {
-        await saveDetail?.current?.()
+      const ok = await work.withSavedLines(projectId, [lineId], async (isCurrent) => {
         await linesApi.patch(lineId, { reading: nextReading })
+        if (!isCurrent()) return false
         if (shouldGenerate) {
           await generation.create({
             project_id: projectId,
             line_ids: [lineId],
             count,
             confirm_over_limit: count > 50,
+            location: work.generationLocation ?? undefined,
           })
         }
+        if (!isCurrent()) return false
         await work.reload()
+        if (!isCurrent()) return false
         onLineChanged?.()
-        ok = true
+        return true
       })
       if (ok) onClose()
     } finally {

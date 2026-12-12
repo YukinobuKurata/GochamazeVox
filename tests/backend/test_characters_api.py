@@ -10,6 +10,7 @@ from zipfile import ZipFile
 from fastapi.testclient import TestClient
 from test_generation import container, make_client, setup_project, wait_idle  # noqa: F401 - pytest fixture
 
+from app.api import work_routes
 from app.services.character_assets import BASE_MODEL
 
 CHARACTERS = "/api/v1/characters"
@@ -110,6 +111,82 @@ def test_reference_group_remains_unique_and_clip_order_and_duration_are_preserve
     remaining, = c.delete(second_url).json()["ref_sets"]
     assert remaining["is_default"] is True
     assert c.delete(first_url).status_code == 422
+
+
+def test_reveal_reference_clip_selects_its_registered_copy(make_client, tmp_path, monkeypatch) -> None:  # noqa: F811
+    c = make_client()
+    app = container(c)
+    speaker = create(c)
+    other = create(c, "Narrator")
+    groups_url = f"{CHARACTERS}/{speaker['id']}/ref-sets"
+    groups = c.post(groups_url, json={"name": "明るい声"}).json()["ref_sets"]
+    clips_urls = [f"{groups_url}/{group['id']}/clips" for group in groups]
+    clip_ids = []
+    for index, url in enumerate(clips_urls):
+        uploaded = c.post(url, params={"name": "同じ名前.wav"}, content=wav(index + 1))
+        assert uploaded.status_code == 201
+        clip_ids.append(uploaded.json()["ref_sets"][index]["clips"][0]["id"])
+    with app.db.readonly() as conn:
+        paths = [app.paths.data_dir / conn.execute(
+            "SELECT file_rel_path FROM ref_clips WHERE id = ?", (clip_id,),
+        ).fetchone()[0] for clip_id in clip_ids]
+    assert paths[0] != paths[1]
+    first, second = [f"{url}/{clip_id}" for url, clip_id in zip(clips_urls, clip_ids, strict=True)]
+    revealed = []
+    monkeypatch.setattr(work_routes, "_reveal_file_in_explorer", revealed.append)
+
+    assert c.post(f"{first}/reveal").json() == {"opened": True}
+    assert c.post(f"{second}/reveal").json() == {"opened": True}
+    assert revealed == [path.resolve() for path in paths]
+    assert [path.read_bytes() for path in paths] == [wav(1), wav(2)]
+
+    wrong_group = f"{clips_urls[1]}/{clip_ids[0]}/reveal"
+    wrong_speaker = f"{CHARACTERS}/{other['id']}/ref-sets/{groups[0]['id']}/clips/{clip_ids[0]}/reveal"
+    assert c.post(wrong_group).status_code == 404
+    assert c.post(wrong_speaker).status_code == 404
+
+    with app.db.transaction() as conn:
+        conn.execute("UPDATE characters SET deleted_at = '2026-12-12T00:00:00Z' WHERE id = ?", (speaker["id"],))
+    assert c.post(f"{first}/reveal").status_code == 404
+    with app.db.transaction() as conn:
+        conn.execute("UPDATE characters SET deleted_at = NULL WHERE id = ?", (speaker["id"],))
+
+    outside_references = app.paths.data_dir / "unrelated.wav"
+    outside_references.write_bytes(wav(1))
+    outside_data = tmp_path / "outside-data.wav"
+    outside_data.write_bytes(wav(1))
+    for invalid_path in (outside_references.name, str(outside_data), "../outside-data.wav"):
+        with app.db.transaction() as conn:
+            conn.execute("UPDATE ref_clips SET file_rel_path = ? WHERE id = ?", (invalid_path, clip_ids[0]))
+        assert c.post(f"{first}/reveal").status_code == 404
+    with app.db.transaction() as conn:
+        conn.execute("UPDATE ref_clips SET file_rel_path = ? WHERE id = ?", (
+            paths[0].relative_to(app.paths.data_dir).as_posix(), clip_ids[0],
+        ))
+
+    assert c.delete(first).status_code == 200
+    assert paths[0].is_file()
+    assert c.post(f"{first}/reveal").status_code == 404
+    paths[1].unlink()
+    assert c.post(f"{second}/reveal").status_code == 404
+    assert len(revealed) == 2
+
+
+def test_reveal_reference_clip_reports_explorer_launch_failure(make_client, monkeypatch) -> None:  # noqa: F811
+    c = make_client()
+    speaker = create(c)
+    group, = speaker["ref_sets"]
+    clips_url = f"{CHARACTERS}/{speaker['id']}/ref-sets/{group['id']}/clips"
+    uploaded = c.post(clips_url, params={"name": "voice.wav"}, content=wav(1))
+    clip, = uploaded.json()["ref_sets"][0]["clips"]
+
+    def fail_to_start(_path):
+        raise OSError("Explorer unavailable")
+
+    monkeypatch.setattr(work_routes, "_reveal_file_in_explorer", fail_to_start)
+    result = c.post(f"{clips_url}/{clip['id']}/reveal")
+    assert result.status_code == 500
+    assert result.json()["error"]["code"] == "character_clip_reveal_failed"
 
 
 def test_adapter_registration_requires_v5_and_lora_is_disabled_on_int8(make_client) -> None:  # noqa: F811

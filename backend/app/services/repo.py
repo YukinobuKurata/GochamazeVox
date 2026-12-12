@@ -19,6 +19,12 @@ from app.services.dictionary_service import ProjectReading
 _FOLDER_FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
+def generation_job_running(conn: sqlite3.Connection, job_id: str) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM generation_jobs WHERE id = ? AND status = 'running'", (job_id,)
+    ).fetchone() is not None
+
+
 def folder_name_for(conn: sqlite3.Connection, name: str) -> str:
     """Folder name from the project name, made safe and unique (decision 3-2l)."""
     base = _FOLDER_FORBIDDEN.sub("_", name).strip().rstrip(". ")[:60] or "project"

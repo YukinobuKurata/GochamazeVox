@@ -85,7 +85,9 @@ uv は、Python（プログラムを動かすための仕組み）の準備を�
 
 ## 4. このアプリをダウンロードして、展開する
 
-1. [GochamazeVox のダウンロードのページ](https://github.com/YukinobuKurata/GochamazeVox/releases) を開き、ページの中にある `GochamazeVox-v0.9.0-win11.zip` を押して、ダウンロードします。
+**0.9.0 をお使いの方**は、展開する前に[標準版の手引き](GETTING_STARTED.md)の第4章をご確認ください。今の `app` を別名で残し、隣の `user-data` を引き継げます。
+
+1. [GochamazeVox のダウンロードのページ](https://github.com/YukinobuKurata/GochamazeVox/releases) を開き、ページの中にある `GochamazeVox-v0.9.1-win11.zip` を押して、ダウンロードします。
 2. ダウンロードした ZIP のファイルを右クリックして、表示されたメニューの中の「**すべて展開**」を押します。
 3. 表示されたウィンドウの中にある「ファイルを下のフォルダーに展開する」の欄を、次のように書き換えてから、「展開」ボタンを押します。
 

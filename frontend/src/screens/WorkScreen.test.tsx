@@ -89,6 +89,7 @@ describe('Work screen', () => {
   let consented = true
   let location: 'local' | 'colab'
   let holdHistory: (() => Promise<void>) | undefined
+  let waitForLineSave: (() => Promise<Response | undefined>) | undefined
   const setAdopted = (id: string | null) => {
     lines = lines.map((line) => line.id === 'l1' ? { ...line, adopted_take_id: id } : line)
     takes = takes.map((take) => ({ ...take, adopted: take.id === id }))
@@ -103,6 +104,7 @@ describe('Work screen', () => {
     googleAccount = { has_client_secret: false, signed_in: false, can_write: false, sign_in: 'idle', error: null, writeback_enabled: true }
     exportFailCode = null
     holdHistory = undefined
+    waitForLineSave = undefined
     consented = true
     location = 'local'
     projectList = [{ id: 'p1', name: '朝の公園', folder_name: '朝の公園', folder_path: 'X:\\user-data-itts-v5\\projects\\朝の公園', project_code: 'p001', description: '', last_opened_at: null, source_kind: null, source_name: null }]
@@ -268,6 +270,8 @@ describe('Work screen', () => {
         })
       }
       if (method === 'PATCH' && url.includes('/lines/')) {
+        const failure = await waitForLineSave?.()
+        if (failure) return failure
         const id = url.split('/').at(-1)
         lines = lines.map((item) => {
           if (item.id !== id) return item
@@ -334,6 +338,109 @@ describe('Work screen', () => {
     expect(localStorage.getItem('work.take-count')).toBe('7')
   })
 
+  it.each([
+    ['focused', ['l1']],
+    ['row', ['l1']],
+    ['checked', ['l1', 'l2']],
+    ['ungenerated', ['l1']],
+    ['additional', ['l1']],
+    ['same seed', ['l1']],
+  ])('waits for the edited line to save before %s generation', async (route, ids) => {
+    if (route === 'ungenerated') lines[0] = { ...lines[0], takes: 0 }
+    if (route === 'same seed') takes = takes.map((item) => ({ ...item, location: 'colab', seed: 123 }))
+    const rows = await open()
+    const row = (id: string) => rows.find((r) => r.dataset.lineId === id)!
+    if (route === 'checked') {
+      fireEvent.click(within(row('l1')).getByRole('checkbox'))
+      fireEvent.click(within(row('l2')).getByRole('checkbox'))
+    }
+    const button = route === 'row' ? within(row('l1')).getByRole('button', { name: '生成' })
+      : route === 'checked' ? screen.getByRole('button', { name: '生成する（2 セリフ）' })
+        : route === 'ungenerated' ? screen.getByRole('button', { name: '未生成をまとめて生成' })
+          : route === 'additional' ? within(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'このセリフにさらに生成' }).form!).getByRole('button', { name: '生成' })
+            : route === 'same seed' ? (await screen.findAllByRole('menuitem', { name: '同じシードで作り直す' }))[0]
+              : screen.getByRole('button', { name: '生成する（ID 1）' })
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    waitForLineSave = async () => { await gate; return undefined }
+    fireEvent.change(await screen.findByLabelText('セリフ', { selector: 'textarea' }), { target: { value: '保存してから生成' } })
+    fireEvent.click(button)
+    try {
+      expect(sent('POST', '/generation/jobs')).toHaveLength(0)
+      await waitFor(() => expect(sent('PATCH', '/lines/l1')).toHaveLength(1))
+      fireEvent.click(button)
+      expect(sent('POST', '/generation/jobs')).toHaveLength(0)
+    } finally {
+      release()
+    }
+    await waitFor(() => expect(sent('POST', '/generation/jobs')).toHaveLength(1))
+    expect(sent('POST', '/generation/jobs')[0].body).toMatchObject({
+      project_id: 'p1', line_ids: ids,
+      ...(route === 'same seed' ? { location: 'colab', base_seed: 123, count: 1 } : { location: 'local' }),
+    })
+    expect(lines[0].text).toBe('保存してから生成')
+  })
+
+  it('blocks generation on an in-flight autosave failure and retries the same edit', async () => {
+    await open()
+    let rejectSave!: (response: Response) => void
+    const gate = new Promise<Response>((resolve) => { rejectSave = resolve })
+    waitForLineSave = () => gate
+    const field = await screen.findByLabelText<HTMLTextAreaElement>('セリフ', { selector: 'textarea' })
+    fireEvent.change(field, { target: { value: '残す入力' } })
+    await waitFor(() => expect(sent('PATCH', '/lines/l1')).toHaveLength(1), { timeout: 2000 })
+    const generate = () => fireEvent.click(screen.getByRole('button', { name: '生成する（ID 1）' }))
+    generate()
+    await act(async () => rejectSave(Response.json({}, { status: 500 })))
+    expect(sent('POST', '/generation/jobs')).toHaveLength(0)
+    expect(field.value).toBe('残す入力')
+    waitForLineSave = undefined
+    generate()
+    await waitFor(() => expect(sent('POST', '/generation/jobs')).toHaveLength(1))
+    expect(sent('PATCH', '/lines/l1').map((request) => request.body)).toEqual([{ text: '残す入力' }, { text: '残す入力' }])
+  })
+
+  it('retains newer input when saving fails after focus moves to another line', async () => {
+    const rows = await open()
+    const row = (id: string) => rows.find((r) => r.dataset.lineId === id)!
+    const field = await screen.findByLabelText<HTMLTextAreaElement>('セリフ', { selector: 'textarea' })
+    let fail!: (response: Response) => void
+    const gate = new Promise<Response>((resolve) => { fail = resolve })
+    waitForLineSave = () => gate
+    fireEvent.change(field, { target: { value: '保存中の入力' } })
+    fireEvent.click(screen.getByRole('button', { name: '生成する（ID 1）' }))
+    await waitFor(() => expect(sent('PATCH', '/lines/l1')).toHaveLength(1))
+    fireEvent.change(field, { target: { value: 'さらに新しい入力' } })
+    fireEvent.click(row('l2'))
+    await act(async () => fail(Response.json({}, { status: 500 })))
+    expect(sent('POST', '/generation/jobs')).toHaveLength(0)
+    expect(field.value).toBe('ねえ')
+    fireEvent.click(row('l1'))
+    await waitFor(() => expect(field.value).toBe('さらに新しい入力'))
+    waitForLineSave = undefined
+    fireEvent.click(screen.getByRole('button', { name: '生成する（ID 1）' }))
+    await waitFor(() => expect(sent('POST', '/generation/jobs')).toHaveLength(1))
+    expect(sent('PATCH', '/lines/l1').map(({ body }) => body)).toEqual([{ text: '保存中の入力' }, { text: 'さらに新しい入力' }])
+    expect(sent('PATCH', '/lines/l2')).toHaveLength(0)
+  })
+
+  it('does not send the pending generation after switching projects', async () => {
+    projectList.push({ ...projectList[0], id: 'p2', name: '別のプロジェクト' })
+    await open()
+    const field = await screen.findByLabelText('セリフ', { selector: 'textarea' })
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    waitForLineSave = async () => { await gate; return undefined }
+    fireEvent.change(field, { target: { value: 'プロジェクト1の入力' } })
+    fireEvent.click(screen.getByRole('button', { name: '生成する（ID 1）' }))
+    await waitFor(() => expect(sent('PATCH', '/lines/l1')).toHaveLength(1))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '別のプロジェクト' }))
+    await screen.findByRole('button', { name: 'プロジェクトを切り替える：別のプロジェクト' })
+    await act(async () => release())
+    expect(sent('POST', '/generation/jobs')).toHaveLength(0)
+    expect(lines[0].text).toBe('プロジェクト1の入力')
+  })
+
   it('validates the take count and confirms requests over 50', async () => {
     await open()
     const count = screen.getByRole('combobox', { name: '1セリフあたり' })
@@ -343,10 +450,17 @@ describe('Work screen', () => {
       expect((screen.getByRole('button', { name: '生成する（ID 1）' }) as HTMLButtonElement).disabled).toBe(true)
     }
     fireEvent.change(count, { target: { value: '51' } })
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    waitForLineSave = async () => { await gate; return undefined }
+    fireEvent.change(await screen.findByLabelText('セリフ', { selector: 'textarea' }), { target: { value: '件数確認後に保存' } })
     fireEvent.click(screen.getByRole('button', { name: '生成する（ID 1）' }))
     expect(sent('POST', '/generation/jobs')).toHaveLength(0)
     const dialog = await screen.findByRole('dialog', { name: '生成するテイク数を確認' })
     fireEvent.click(within(dialog).getByRole('button', { name: '生成する' }))
+    await waitFor(() => expect(sent('PATCH', '/lines/l1')).toHaveLength(1))
+    expect(sent('POST', '/generation/jobs')).toHaveLength(0)
+    await act(async () => release())
     await waitFor(() => expect(sent('POST', '/generation/jobs')[0].body).toMatchObject({ count: 51, confirm_over_limit: true }))
   })
 
@@ -394,12 +508,21 @@ describe('Work screen', () => {
     expect(await screen.findByText('Google Colab で生成します')).toBeTruthy()
     expect(screen.getByText(/参照音声が Google の Colab に送られます/)).toBeTruthy()
     expect(await screen.findByText('今の Colab の残り：12.5 ユニット')).toBeTruthy()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    waitForLineSave = async () => { await gate; return undefined }
+    fireEvent.change(await screen.findByLabelText('セリフ', { selector: 'textarea' }), { target: { value: '同意後の依頼に反映' } })
+    location = 'local' // A change to the server default must not override the displayed choice.
     fireEvent.click(screen.getByRole('button', { name: '了解して生成する' }))
+    await waitFor(() => expect(sent('PATCH', '/lines/l1')).toHaveLength(1))
+    expect(sent('POST', '/generation/jobs')).toHaveLength(1)
+    await act(async () => release())
     await waitFor(() => expect(sent('POST', '/generation/jobs')).toHaveLength(2))
     expect(sent('PATCH', '/settings').map((request) => request.body)).toEqual([
       { generation_location: 'colab' }, { colab_consented: true },
     ])
     expect(sent('POST', '/generation/jobs')[1].body).toMatchObject({ line_ids: ['l1'], location: 'colab', no_lora: true })
+    expect(lines[0].text).toBe('同意後の依頼に反映')
     // The LoRA switch stays on until it is turned off.
     expect(localStorage.getItem('work.no-lora')).toBe('1')
     expect(screen.getByRole('button', { name: 'Colab で生成する（1 セリフ・LoRA なし）' })).toBeTruthy()
@@ -506,6 +629,164 @@ describe('Work screen', () => {
       play.mockRestore()
       load.mockRestore()
     }
+  })
+
+  describe('take auto-next after moving to another line', () => {
+    let audio: HTMLMediaElement
+    let paused: boolean
+    let ended: boolean
+    let started: string[]
+    let heldLineTakes: Promise<Take[]> | undefined
+    const autoNext = () => screen.getByRole<HTMLInputElement>('checkbox', { name: '次のテイクを自動で再生' })
+    const takeList = () => screen.getByRole('list', { name: 'テイク' })
+    const playButton = (n: string) => within(takeList()).getByRole('button', { name: new RegExp(`^(再生|一時停止) ${n}$`) })
+    const finish = () => {
+      paused = true
+      ended = true
+      fireEvent(audio, new Event('pause'))
+      fireEvent.ended(audio)
+    }
+
+    beforeEach(() => {
+      started = []
+      paused = true
+      ended = false
+      heldLineTakes = undefined
+      lines[1] = { ...lines[1], adopted_take_id: 'b4', playback: { id: 'b4', take_no: 4, kind: 'adopted' } }
+      lines[2] = { ...lines[2], adopted_take_id: 'c1' }
+      const bTakes = [
+        take({ id: 'b1', take_no: 1, rating: 3 }),
+        take({ id: 'b2', take_no: 2, rating: 2 }),
+        take({ id: 'b3', take_no: 3, rating: 4, rejected: true }),
+        take({ id: 'b4', take_no: 4, rating: 4, adopted: true }),
+      ]
+      const fetchMock = vi.mocked(fetch)
+      const fallback = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation(async (url, init) => {
+        if (String(url).endsWith('/lines/l1/takes') && heldLineTakes) return Response.json(await heldLineTakes)
+        if (String(url).endsWith('/lines/l2/takes')) return Response.json(bTakes)
+        if (String(url).endsWith('/lines/l3/takes')) return Response.json([])
+        return fallback(url, init)
+      })
+      vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockImplementation(() => paused)
+      vi.spyOn(HTMLMediaElement.prototype, 'ended', 'get').mockImplementation(() => ended)
+      vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockReturnValue(1)
+      vi.spyOn(HTMLMediaElement.prototype, 'duration', 'get').mockReturnValue(4)
+      vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(function (this: HTMLMediaElement) {
+        paused = true
+        ended = false
+        this.currentTime = 0
+        started.push(this.src.split('/').at(-2)!)
+      })
+      vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+        audio = this
+        if (ended) this.currentTime = 0
+        ended = false
+        paused = false
+        this.dispatchEvent(new Event('play'))
+        return Promise.resolve()
+      })
+      vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: HTMLMediaElement) {
+        paused = true
+        this.dispatchEvent(new Event('pause'))
+      })
+    })
+    afterEach(() => vi.restoreAllMocks())
+
+    const playA = async () => {
+      await open()
+      await within(takeList()).findByRole('button', { name: '再生 t002' })
+      fireEvent.click(autoNext())
+      fireEvent.click(playButton('t002'))
+      expect(started).toEqual(['t2'])
+    }
+
+    it('starts at the first displayed take on ordinary selection and ignores an old take list', async () => {
+      await playA()
+      let release!: (rows: Take[]) => void
+      heldLineTakes = new Promise((resolve) => { release = resolve })
+      fireEvent.click(screen.getByText('ねえ'))
+      await within(takeList()).findByRole('button', { name: '再生 t004' })
+      finish()
+      expect(started).toEqual(['t2'])
+      fireEvent.click(screen.getByText('おはよう', { selector: '.lrow *' }))
+      expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/lines/l1/takes'))).toHaveLength(2)
+      fireEvent.click(screen.getByText('ねえ'))
+      const first = await within(takeList()).findByRole('button', { name: '再生 t004' })
+      expect(within(takeList()).getAllByRole('button', { name: /^再生 t/ })[0]).toBe(first)
+      expect(autoNext().checked).toBe(true)
+      fireEvent.click(first)
+      await act(async () => { release([take({ id: 'obsolete', take_no: 99 })]) })
+      expect(within(takeList()).queryByRole('button', { name: '再生 t099' })).toBeNull()
+      finish()
+      expect(started).toEqual(['t2', 'b4', 'b3'])
+      fireEvent.ended(audio)
+      expect(started).toEqual(['t2', 'b4', 'b3'])
+    })
+
+    it.each(['button', 'Space', 'waveform'])('attaches the displayed queue when the %s uses a take started by the line list', async (entry) => {
+      await playA()
+      fireEvent.click(screen.getByRole('button', { name: '採用のテイク t004 を再生' }))
+      const first = await within(takeList()).findByRole('button', { name: '一時停止 t004' })
+      expect(autoNext().checked).toBe(true)
+      fireEvent.click(screen.getByRole('checkbox', { name: '✕も表示' }))
+      expect(started).toEqual(['t2', 'b4'])
+      audio.currentTime = 1
+      if (entry === 'waveform') {
+        const waveform = first.closest('li')!.querySelector<HTMLElement>('.take-waveform')!
+        vi.spyOn(waveform, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 100 } as DOMRect)
+        fireEvent.click(waveform, { clientX: 50 })
+        expect(audio.currentTime).toBe(2)
+      } else {
+        const press = () => entry === 'Space' ? fireEvent.keyDown(takeList(), { key: ' ' }) : fireEvent.click(first)
+        press()
+        expect(paused).toBe(true)
+        press()
+        expect(paused).toBe(false)
+        expect(audio.currentTime).toBe(1)
+      }
+      fireEvent.change(screen.getByRole('combobox', { name: '評価で絞り込む' }), { target: { value: 'min3' } })
+      expect(started).toEqual(['t2', 'b4'])
+      finish()
+      expect(started).toEqual(['t2', 'b4', 'b1'])
+      finish()
+      expect(started).toEqual(['t2', 'b4', 'b1'])
+    })
+
+    it('replays a finished single take started by dock navigation and honors auto-next off', async () => {
+      await playA()
+      fireEvent.click(screen.getByRole('button', { name: /次のセリフ/ }))
+      await within(takeList()).findByRole('button', { name: '一時停止 t004' })
+      finish()
+      expect(started).toEqual(['t2', 'b4'])
+      audio.currentTime = 4
+      fireEvent.click(playButton('t004'))
+      expect(audio.currentTime).toBe(0)
+      expect(paused).toBe(false)
+      fireEvent.click(autoNext())
+      finish()
+      expect(started.at(-1)).toBe('b4')
+      fireEvent.click(autoNext())
+      fireEvent.click(playButton('t004'))
+      finish()
+      expect(started.at(-1)).toBe('b3')
+    })
+
+    it('plays the adopted script sequence independently of take auto-next', async () => {
+      await playA()
+      fireEvent.click(screen.getByRole('button', { name: '台本を通して聞く' }))
+      fireEvent.click(autoNext())
+      fireEvent.click(playButton('t001'))
+      expect(paused).toBe(true)
+      fireEvent.click(playButton('t001'))
+      finish()
+      expect(started).toEqual(['t2', 't1', 'b4'])
+      await within(takeList()).findByRole('button', { name: '一時停止 t004' })
+      await act(async () => { finish() })
+      expect(started).toEqual(['t2', 't1', 'b4', 'c1'])
+      finish()
+      expect(started).toHaveLength(4)
+    })
   })
 
   it('groups lower-priority states and persists changes to the status column width', async () => {
@@ -823,11 +1104,18 @@ describe('Work screen', () => {
     await screen.findByRole('group', { name: 't001 評価' })
     const count = screen.getByRole('spinbutton', { name: 'このセリフにさらに生成' }) as HTMLInputElement
     fireEvent.change(count, { target: { value: '200' } })
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    waitForLineSave = async () => { await gate; return undefined }
+    fireEvent.change(await screen.findByLabelText('セリフ', { selector: 'textarea' }), { target: { value: '追加生成前に保存' } })
     fireEvent.click(within(count.form!).getByRole('button', { name: '生成' }))
     const dialog = screen.getByRole('dialog', { name: '生成数の確認' })
     expect(within(dialog).getByText('このセリフに 200 テイクを生成しますか？')).toBeTruthy()
     expect(sent('POST', '/generation/jobs')).toHaveLength(0)
     fireEvent.click(within(dialog).getByRole('button', { name: '生成' }))
+    await waitFor(() => expect(sent('PATCH', '/lines/l1')).toHaveLength(1))
+    expect(sent('POST', '/generation/jobs')).toHaveLength(0)
+    await act(async () => release())
     await waitFor(() => expect(sent('POST', '/generation/jobs')).toHaveLength(1))
     expect(sent('POST', '/generation/jobs')[0].body).toMatchObject({ count: 200, confirm_over_limit: true })
   })
@@ -1203,6 +1491,33 @@ describe('Work screen', () => {
     // LineDetail immediately displays the updated reading while keeping text unchanged.
     await waitFor(() => expect((document.getElementById('f-reading') as HTMLTextAreaElement).value).toBe('[cheerful]おはよう！'))
     expect((document.getElementById('f-text') as HTMLTextAreaElement).value).toBe('おはよう')
+  })
+
+  it('keeps the reread dialog open and saves the detail before applying the new reading', async () => {
+    await open()
+    await screen.findByRole('list', { name: 'テイク' })
+    const detail = await screen.findByLabelText('セリフ', { selector: 'textarea' })
+    let rejectSave!: (response: Response) => void
+    const gate = new Promise<Response>((resolve) => { rejectSave = resolve })
+    waitForLineSave = () => gate
+    fireEvent.change(detail, { target: { value: '編集中のセリフ' } })
+    fireEvent.click(screen.getAllByRole('menuitem', { name: '読みを直して作り直す…' })[0])
+    const dialog = within(document.querySelector('dialog[open]') as HTMLElement)
+    const reading = dialog.getByLabelText<HTMLTextAreaElement>('読み上げ')
+    fireEvent.change(reading, { target: { value: '直した読み上げ' } })
+    fireEvent.click(dialog.getByRole('button', { name: '直して作り直す' }))
+    await waitFor(() => expect(sent('PATCH', '/lines/l1')).toHaveLength(1))
+    expect(sent('POST', '/generation/jobs')).toHaveLength(0)
+    await act(async () => rejectSave(Response.json({}, { status: 500 })))
+    expect(sent('PATCH', '/lines/l1')).toHaveLength(1)
+    expect(sent('POST', '/generation/jobs')).toHaveLength(0)
+    expect(reading.value).toBe('直した読み上げ')
+    waitForLineSave = undefined
+    fireEvent.click(dialog.getByRole('button', { name: '直して作り直す' }))
+    await waitFor(() => expect(sent('POST', '/generation/jobs')).toHaveLength(1))
+    expect(sent('PATCH', '/lines/l1').map(({ body }) => body)).toEqual([
+      { text: '編集中のセリフ' }, { text: '編集中のセリフ' }, { reading: '直した読み上げ' },
+    ])
   })
 
   it('overwrites Line details from a take with line_detail and reverts via Undo (Y-2, Y-3)', async () => {

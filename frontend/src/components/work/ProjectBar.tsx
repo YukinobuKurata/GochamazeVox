@@ -10,7 +10,7 @@ export type DialogName = 'new' | 'edit' | 'import' | 'writeback' | 'paste' | 'so
 
 const FolderIcon = () => <svg className="i lg" aria-hidden="true"><use href="#i-folder" /></svg>
 const MoreIcon = () => <svg className="i" aria-hidden="true"><use href="#i-more" /></svg>
-const IconSprite = () => (
+export const IconSprite = () => (
   <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></symbol>
     <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>

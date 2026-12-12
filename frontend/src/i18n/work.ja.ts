@@ -429,7 +429,9 @@ export const jaWork = {
   "error.generation_running": "生成中は、モデルを解放できません",
   "error.preview_expired": "確認画面が古くなりました。もう一度開いてください",
   "error.app_changed": "確認画面を出した後に、このアプリで別の操作がありました。もう一度開いてください",
-  "error.source_changed": "確認画面を出した後に、元の台本が変わりました。もう一度開いてください",
+  "error.source_changed": "確認画面を出した後に、元の台本か接続先が変わりました。もう一度開いてください",
+  "error.writeback_partial": "元の台本に書き込みましたが、反映の一部が完了しませんでした。元の台本とこのアプリの内容を確認し、確認ウィンドウを開き直してください",
+  "error.writeback_uncertain": "元の台本への反映結果を確認できませんでした。元の台本の内容を確かめてから、確認ウィンドウを開き直してください",
   "error.source_open_in_excel": "Excel で開いています。Excel を閉じてから、もう一度押してください",
   "error.columns_invalid": "元の台本の列が足りません（必要：ID、並び順、話者、セリフ）",
   "error.source_not_found": "ファイルが見つかりません",
@@ -1054,4 +1056,8 @@ export const jaWork = {
   "work.select.allShown": "表示しているセリフをすべて選ぶ",
   "work.dock.spaceHint": "スペースキーで再生・一時停止",
   // --- /UF ---
+  // --- RF-D ---
+  "speaker.revealClip": "「{name}」をエクスプローラーで表示する",
+  "error.character_clip_reveal_failed": "参照音声をエクスプローラーで表示できませんでした",
+  // --- /RF-D ---
 } as const

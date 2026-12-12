@@ -330,11 +330,21 @@ def reorder_blockers(sheet: dict[str, Any], first_row_index: int, hidden: list[i
     return reasons
 
 
+class MoveAfterWriteError(Exception):
+    """The values were committed, but the subsequent row move did not complete."""
+
+    def __init__(self, error: SourceReadError):
+        super().__init__(error.code)
+        self.error = error
+
+
 def write(api: GoogleSheets, spreadsheet_id: str, tab: str, plan: WritePlan, last_row: int,
-          moves: list[tuple[int, int, int]]) -> dict[str, int]:
+          moves: list[tuple[int, int, int]], *, expected_tab_id: str | None) -> dict[str, int]:
     """Values first, then new rows (format copied, then values), then row moves."""
     sheet = api.sheet(spreadsheet_id, tab)
     sheet_id = sheet["properties"]["sheetId"]
+    if expected_tab_id is not None and str(sheet_id) != str(expected_tab_id):
+        raise SourceReadError("source_changed")
     grid = sheet["properties"].get("gridProperties", {})
     data = [{"range": a1(tab, 1, column), "values": [[name]]} for column, name in plan.new_headers]
     data += [{"range": a1(tab, w.row_number, w.column), "values": [[_json_value(w.value)]]} for w in plan.cells]
@@ -360,10 +370,22 @@ def write(api: GoogleSheets, spreadsheet_id: str, tab: str, plan: WritePlan, las
         data += [{"range": a1(tab, row, column), "values": [[_json_value(value)]]} for column, value in append.values.items()]
     api.batch_update(spreadsheet_id, requests)  # make room and copy formats before writing values
     if data:
-        api.update_values(spreadsheet_id, data)
-    api.batch_update(spreadsheet_id, [
-        {"moveDimension": {"source": {"sheetId": sheet_id, "dimension": "ROWS", "startIndex": s, "endIndex": e},
-                           "destinationIndex": d}} for s, e, d in moves])
+        try:
+            api.update_values(spreadsheet_id, data)
+        except SourceReadError as exc:
+            if exc.code == "google_network" or exc.params.get("status", 0) >= 500:
+                raise SourceReadError("writeback_uncertain", reason=exc.code) from exc
+            raise
+    try:
+        api.batch_update(spreadsheet_id, [
+            {"moveDimension": {"source": {"sheetId": sheet_id, "dimension": "ROWS", "startIndex": s, "endIndex": e},
+                               "destinationIndex": d}} for s, e, d in moves])
+    except SourceReadError as exc:
+        if data:
+            raise MoveAfterWriteError(exc) from exc
+        if exc.code == "google_network" or exc.params.get("status", 0) >= 500:
+            raise SourceReadError("writeback_uncertain", reason=exc.code) from exc
+        raise
     return rows
 
 

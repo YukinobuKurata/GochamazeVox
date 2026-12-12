@@ -1,16 +1,17 @@
 """Import from and write back to the source script (docs/SYNC_DESIGN.md).
 
 Two steps each: a preview (screens C and D) that changes nothing, and an apply that uses the
-preview. A preview is refused at apply time when the app changed in between (SYNC_DESIGN 3-1
-step 8); a write-back preview is also refused when the cells it writes changed in the source.
+preview. Apply checks the original connection and app state. Write-back also rereads the source.
 """
 from __future__ import annotations
 
 import hashlib
 import logging
+import sqlite3
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -31,6 +32,7 @@ from app.sync.diff import (
     ImportDiff,
     WritebackDiff,
     import_diff,
+    match_source_lines,
     reorder_moves,
     template_row,
     writeback_diff,
@@ -42,6 +44,14 @@ log = logging.getLogger(__name__)
 KINDS = ("google", "xlsx", "ods", "csv")
 SUFFIXES = {"xlsx": (".xlsx", ".xlsm"), "ods": (".ods",), "csv": (".csv",)}
 PREVIEW_TTL = 3600.0
+SOURCE_IDENTITY = ("id", "kind", "locator", "tab_name", "tab_id", "id_prefix")
+
+
+@dataclass
+class _Connection:
+    lock: threading.RLock = field(default_factory=threading.RLock)
+    writeback_lock: threading.Lock = field(default_factory=threading.Lock)
+    version: int = 0
 
 
 @dataclass
@@ -55,10 +65,12 @@ class _Preview:
     parsed: ParsedSource
     diff: Any
     extra: dict[str, Any] = field(default_factory=dict)
+    connection_version: int = 0
 
 
 def _error(exc: SourceReadError) -> AppError:
-    status = 409 if exc.code in ("source_open_in_excel", "source_locked", "source_changed", "app_changed") else 400
+    status = 409 if exc.code in ("source_open_in_excel", "source_locked", "source_changed",
+                                 "app_changed", "writeback_uncertain") else 400
     return AppError(exc.code, status=status, params=exc.params)
 
 
@@ -76,6 +88,7 @@ class SyncService:
         self.google_auth = google_source.GoogleAuth(paths.secrets_dir)
         self._google_api = google_api
         self._previews: dict[str, _Preview] = {}
+        self._connections: dict[str, _Connection] = {}
         self._lock = threading.Lock()
 
     # ------------------------------------------------------------------------- sources
@@ -143,7 +156,7 @@ class SyncService:
 
     def connect(self, project_id: str, kind: str, locator: str, tab_name: str = "", id_prefix: str = "") -> dict[str, Any]:
         resolved = self._resolve_source(kind, locator, tab_name, id_prefix)
-        with self.db.transaction() as conn:
+        with self.source_change(project_id) as conn:
             self._project(conn, project_id)
             existing = conn.execute("SELECT id FROM sources WHERE project_id = ?", (project_id,)).fetchone()
             if existing:
@@ -162,8 +175,30 @@ class SyncService:
         return self.source(project_id) or {}
 
     def disconnect(self, project_id: str) -> None:
-        with self.db.transaction() as conn:
+        with self.source_change(project_id) as conn:
             conn.execute("DELETE FROM sources WHERE project_id = ?", (project_id,))
+
+    def _connection(self, project_id: str) -> _Connection:
+        with self._lock:
+            connection = self._connections.get(project_id)
+            if connection is None:
+                connection = self._connections[project_id] = _Connection()
+            return connection
+
+    @contextmanager
+    def source_operation(self, project_id: str) -> Iterator[None]:
+        """Keep script export and write-back from writing the same project's source concurrently."""
+        with self._connection(project_id).lock:
+            yield
+
+    @contextmanager
+    def source_change(self, project_id: str) -> Iterator[sqlite3.Connection]:
+        """Serialize connection changes with the write-back side effects for this project."""
+        connection = self._connection(project_id)
+        with connection.lock:
+            with self.db.transaction() as conn:
+                yield conn
+            connection.version += 1
 
     def source(self, project_id: str) -> dict[str, Any] | None:
         with self.db.readonly() as conn:
@@ -212,12 +247,12 @@ class SyncService:
         baselines: dict[str, dict[str, str]] = {}
         digest = hashlib.sha256()
         for line in lines:
-            digest.update(f"{line['id']}|{line['updated_at']}|{line['deleted_at']}|{line['in_source']}|{line['adopted_take_id']};".encode())
+            digest.update(dumps_json(line).encode())
         for row in conn.execute(
             "SELECT b.line_id, b.column_key, b.value FROM line_baseline b JOIN lines l ON l.id = b.line_id "
             "WHERE l.project_id = ? ORDER BY b.line_id, b.column_key", (project_id,)):
             baselines.setdefault(row["line_id"], {})[row["column_key"]] = row["value"]
-            digest.update(f"{row['line_id']}|{row['column_key']}|{row['value']};".encode())
+            digest.update(dumps_json(tuple(row)).encode())
         return lines, baselines, digest.hexdigest()
 
     def _characters(self, conn: Any) -> dict[str, CharacterInfo]:
@@ -231,18 +266,33 @@ class SyncService:
     def _store(self, preview: _Preview) -> str:
         with self._lock:
             now = time.monotonic()
-            for key in [k for k, p in self._previews.items() if now - p.created > PREVIEW_TTL]:
+            for key in [k for k, p in self._previews.items() if now - p.created >= PREVIEW_TTL]:
                 del self._previews[key]
             preview_id = new_id()
             self._previews[preview_id] = preview
         return preview_id
 
-    def _take(self, preview_id: str, kind: str, project_id: str) -> _Preview:
+    def _claim(self, preview_id: str, kind: str, project_id: str) -> _Preview:
         with self._lock:
             preview = self._previews.get(preview_id)
-        if preview is None or preview.kind != kind or preview.project_id != project_id:
-            raise AppError("preview_expired", status=409)
+            if preview is None or preview.kind != kind or preview.project_id != project_id:
+                raise AppError("preview_expired", status=409)
+            del self._previews[preview_id]
+        self._check_age(preview)
         return preview
+
+    def _check_age(self, preview: _Preview) -> None:
+        if time.monotonic() - preview.created >= PREVIEW_TTL:
+            raise AppError("preview_expired", status=409)
+
+    def _preview_source(self, conn: Any, preview: _Preview, connection: _Connection) -> dict[str, Any]:
+        self._check_age(preview)
+        if connection.version != preview.connection_version:
+            raise AppError("source_changed", status=409)
+        source = self._need_source(conn, preview.project_id)
+        if any(source[key] != preview.extra["source"][key] for key in SOURCE_IDENTITY):
+            raise AppError("source_changed", status=409)
+        return source
 
     def _need_source(self, conn: Any, project_id: str) -> dict[str, Any]:
         self._project(conn, project_id)
@@ -253,8 +303,10 @@ class SyncService:
 
     # ----------------------------------------------------------------------------- import
     def import_preview(self, project_id: str) -> dict[str, Any]:
-        with self.db.readonly() as conn:
+        connection = self._connection(project_id)
+        with connection.lock, self.db.readonly() as conn:
             source = self._need_source(conn, project_id)
+            version = connection.version
         table = self._read(source)
         header = map_header(table.header)
         if header.missing_required or header.duplicates:
@@ -267,7 +319,8 @@ class SyncService:
             next_app_id = max([int(l["source_id_text"]) for l in lines if l["source_id_text"].isdigit()], default=0) + 1
         diff = import_diff(parsed, header, lines, baselines)
         issues = parsed.issues + diff.issues + checks.check_characters(parsed.lines, characters)
-        preview_id = self._store(_Preview("import", project_id, app_hash, time.monotonic(), table, header, parsed, diff))
+        preview_id = self._store(_Preview("import", project_id, app_hash, time.monotonic(), table, header, parsed, diff,
+                                          {"source": source}, version))
         return {
             "preview_id": preview_id,
             "source": {k: source[k] for k in ("kind", "display_name", "tab_name", "last_imported_at")},
@@ -293,10 +346,12 @@ class SyncService:
         return gone
 
     def import_apply(self, project_id: str, preview_id: str, choices: dict[str, str]) -> dict[str, Any]:
-        preview = self._take(preview_id, "import", project_id)
+        preview = self._claim(preview_id, "import", project_id)
         diff: ImportDiff = preview.diff
         now = utc_now_iso()
-        with self.db.transaction() as conn:
+        connection = self._connection(project_id)
+        with connection.lock, self.db.transaction() as conn:
+            self._preview_source(conn, preview, connection)
             _, _, app_hash = self._app_state(conn, project_id)
             if app_hash != preview.app_hash:
                 raise AppError("app_changed", status=409)
@@ -316,8 +371,8 @@ class SyncService:
             for line_id, key, text in diff.settle:
                 self._baseline(conn, line_id, key, text)
             for line_id, source in diff.matched.items():
-                conn.execute("UPDATE lines SET passthrough_json = ?, sheet_row_hint = ?, in_source = 1 WHERE id = ?",
-                             (dumps_json(source.passthrough), source.row_number, line_id))
+                conn.execute("UPDATE lines SET passthrough_json = ?, sheet_row_hint = ?, in_source = 1, match_key = ? WHERE id = ?",
+                             (dumps_json(source.passthrough), source.row_number, source.key, line_id))
                 for key in ("id", *RESULTS):
                     if key == "id":
                         self._baseline(conn, line_id, "id", source.id_text)
@@ -327,8 +382,6 @@ class SyncService:
                 conn.execute("UPDATE lines SET in_source = 0, updated_at = ? WHERE id = ?", (now, gone["line_id"]))
             conn.execute("UPDATE sources SET header_json = ?, last_imported_at = ? WHERE project_id = ?",
                          (dumps_json(preview.table.header), now, project_id))
-        with self._lock:
-            self._previews.pop(preview_id, None)
         return {"added": len(diff.new), "changed": len(diff.changes), "conflicts": len(diff.conflicts),
                 "gone": len(diff.gone), "restored": len(diff.restored)}
 
@@ -369,11 +422,12 @@ class SyncService:
         clean_name = name.strip()
         if not clean_name:
             raise AppError("validation_error", status=422, params={"fields": ["name"]})
-        preview = self._take(preview_id, "new_project", "")
+        preview = self._claim(preview_id, "new_project", "")
         diff: ImportDiff = preview.diff
         source = preview.extra["source"]
         now = utc_now_iso()
         with self.db.transaction() as conn:
+            self._check_age(preview)
             project = repo.create_project(conn, clean_name)
             project_id = project["id"]
             conn.execute(
@@ -384,8 +438,6 @@ class SyncService:
             invalid = {(i.row_number, i.params.get("column")) for i in preview.parsed.issues if i.code == "number_invalid"}
             for source_line in diff.new:
                 self._insert_line(conn, project_id, source_line, now, invalid)
-        with self._lock:
-            self._previews.pop(preview_id, None)
         return {"project": project, "added": len(diff.new), "changed": 0, "conflicts": 0, "gone": 0, "restored": 0}
 
     def _baseline(self, conn: Any, line_id: str, key: str, value: str) -> None:
@@ -445,12 +497,12 @@ class SyncService:
         return results
 
     def writeback_preview(self, project_id: str, *, reorder_rows: bool = True) -> dict[str, Any]:
-        with self.db.readonly() as conn:
+        connection = self._connection(project_id)
+        with connection.lock, self.db.readonly() as conn:
             source = self._need_source(conn, project_id)
             project = self._project(conn, project_id)
-        can_write, blocker = self._write_capability(source)
-        if not can_write:
-            raise AppError("writeback_unavailable", status=400, params={"reason": blocker})
+            version = connection.version
+        self._require_writable(source)
         table = self._read(source)
         header = map_header(table.header)
         if header.missing_required or header.duplicates:
@@ -473,7 +525,8 @@ class SyncService:
         if source["kind"] == "google" and reorder_rows:
             reorder.update(self._google_reorder(source, parsed, lines, diff, last_row))
         preview = _Preview("writeback", project_id, app_hash, time.monotonic(), table, header, parsed, diff,
-                           {"last_row": last_row, "reorder": reorder, "source": source, "project": project})
+                           {"last_row": last_row, "reorder": reorder, "source": source, "project": project,
+                            "results": results}, version)
         preview_id = self._store(preview)
         backup = None
         if source["kind"] in ("xlsx", "csv"):
@@ -496,7 +549,7 @@ class SyncService:
 
     def _google_reorder(self, source: dict[str, Any], parsed: ParsedSource, lines: list[dict[str, Any]],
                         diff: WritebackDiff, last_row: int) -> dict[str, Any]:
-        by_key = {l["match_key"]: l for l in lines}
+        by_key = match_source_lines(parsed, lines)
         order_of: dict[str, float] = {}
         for s in parsed.lines:
             line = by_key.get(s.key)
@@ -518,19 +571,42 @@ class SyncService:
             result["blocked_by"] = google_source.reorder_blockers(sheet, first, api.hidden_rows(source["locator"], source["tab_name"]))
         return result
 
+    def _require_writable(self, source: dict[str, Any]) -> None:
+        can_write, blocker = self._write_capability(source)
+        if not can_write:
+            raise AppError("writeback_unavailable", status=400, params={"reason": blocker})
+
     def writeback_apply(self, project_id: str, preview_id: str, choices: dict[str, str], *, reorder_rows: bool = True) -> dict[str, Any]:
-        preview = self._take(preview_id, "writeback", project_id)
-        diff: WritebackDiff = preview.diff
-        source, project = preview.extra["source"], preview.extra["project"]
-        with self.db.readonly() as conn:
-            lines, _, app_hash = self._app_state(conn, project_id)
-        if app_hash != preview.app_hash:
-            raise AppError("app_changed", status=409)
-        # The cells we write must still hold what the preview saw (no lost edits in the source).
+        preview = self._claim(preview_id, "writeback", project_id)
+        connection = self._connection(project_id)
+        with connection.writeback_lock:
+            return self._recheck_writeback(preview, connection, choices, reorder_rows)
+
+    def _recheck_writeback(
+        self, preview: _Preview, connection: _Connection, choices: dict[str, str], reorder_rows: bool,
+    ) -> dict[str, Any]:
+        with connection.lock, self.db.readonly() as conn:
+            source = self._preview_source(conn, preview, connection)
+            self._require_writable(source)
         current = self._read(source)
-        if current.header != preview.table.header or [ (r.row_number, r.cells) for r in current.rows] != \
-                [(r.row_number, r.cells) for r in preview.table.rows]:
-            raise AppError("source_changed", status=409)
+        # Once validated, hold only this project's connection lock during external writes.
+        # Ordinary line edits and other database writers can still commit.
+        with connection.lock:
+            with self.db.readonly() as conn:
+                source = self._preview_source(conn, preview, connection)
+                self._require_writable(source)
+                if current.header != preview.table.header or current.rows != preview.table.rows:
+                    raise AppError("source_changed", status=409)
+                lines, _, app_hash = self._app_state(conn, preview.project_id)
+                if app_hash != preview.app_hash or self._results(conn, lines) != preview.extra["results"]:
+                    raise AppError("app_changed", status=409)
+            return self._apply_writeback(preview, source, lines, choices, reorder_rows)
+
+    def _apply_writeback(
+        self, preview: _Preview, source: dict[str, Any], lines: list[dict[str, Any]],
+        choices: dict[str, str], reorder_rows: bool,
+    ) -> dict[str, Any]:
+        diff: WritebackDiff = preview.diff
         plan = WritePlan()
         written: list[tuple[str, str, str]] = []  # (line id, key, text) -> baseline after success
         take_source: list[dict[str, Any]] = []
@@ -547,47 +623,85 @@ class SyncService:
         for append in diff.appended:
             plan.appended.append(AppendRow(append["line_id"], append["values"], template_row(append["order"], preview.parsed, lines)))
         moves = preview.extra["reorder"].get("moves", []) if reorder_rows and not preview.extra["reorder"].get("blocked_by") else []
+        external_write = bool(plan.cells or plan.new_headers or plan.appended or moves)
         backup_path = None
+        rows: dict[str, int] = {}
+        incomplete: str | None = None
         try:
-            if source["kind"] == "csv":
-                backup_path, rows = self._write_csv(Path(source["locator"]), project, plan)
-            elif source["kind"] == "xlsx":
-                folder = self.paths.projects_dir / project["folder_name"] / "source-backups"
-                if xlsx_source.is_open_elsewhere(Path(source["locator"])):
-                    raise SourceReadError("source_open_in_excel")
-                backup_path = str(xlsx_source.backup(Path(source["locator"]), folder))
-                rows = xlsx_source.write(Path(source["locator"]), source["tab_name"], plan)
-            elif source["kind"] == "google":
-                rows = google_source.write(self.google(), source["locator"], source["tab_name"], plan,
-                                           preview.extra["last_row"], [tuple(m) for m in moves])
-            else:
-                raise SourceReadError("writeback_unavailable")
+            if external_write:
+                backup_path, rows = self._write_source(preview, source, plan, moves)
+        except google_source.MoveAfterWriteError as exc:
+            incomplete = exc.error.code
         except PermissionError as exc:
             raise AppError("source_locked", status=409, params={"path": str(source["locator"])}) from exc
         except SourceReadError as exc:
             raise _error(exc) from exc
+        try:
+            skipped = self._record_writeback(preview, lines, plan, written, take_source, rows, external_write)
+        except sqlite3.Error as exc:
+            if not external_write:
+                raise
+            log.exception("Source written but the write-back database update failed")
+            raise AppError("writeback_partial", status=409, params={"reason": "database_update_failed"}) from exc
+        if skipped or incomplete:
+            raise AppError("writeback_partial", status=409, params={"reason": incomplete or "app_changed"})
+        return {"written_cells": len(plan.cells), "new_columns": len(plan.new_headers), "appended": len(plan.appended),
+                "moved_rows": len(moves), "backup": backup_path}
+
+    def _write_source(
+        self, preview: _Preview, source: dict[str, Any], plan: WritePlan, moves: list[list[int]],
+    ) -> tuple[str | None, dict[str, int]]:
+        if source["kind"] == "google":
+            return None, google_source.write(self.google(), source["locator"], source["tab_name"], plan,
+                                             preview.extra["last_row"], [tuple(m) for m in moves],
+                                             expected_tab_id=source["tab_id"])
+        path = Path(source["locator"])
+        project = preview.extra["project"]
+        if source["kind"] == "csv":
+            return self._write_csv(path, project, plan)
+        if xlsx_source.is_open_elsewhere(path):
+            raise SourceReadError("source_open_in_excel")
+        folder = self.paths.projects_dir / project["folder_name"] / "source-backups"
+        backup = xlsx_source.backup(path, folder)
+        return str(backup), xlsx_source.write(path, source["tab_name"], plan)
+
+    def _record_writeback(
+        self, preview: _Preview, lines: list[dict[str, Any]], plan: WritePlan,
+        written: list[tuple[str, str, str]], take_source: list[dict[str, Any]], rows: dict[str, int],
+        external_write: bool,
+    ) -> bool:
         now = utc_now_iso()
         with self.db.transaction() as conn:
+            # Compare the actual rows under the write transaction, including edits made while
+            # the external request was running. Baselines of confirmed external writes stay valid.
+            changed: set[str] = set()
+            if take_source:
+                before = {line["id"]: line for line in lines}
+                current, _, _ = self._app_state(conn, preview.project_id)
+                current_by_id = {line["id"]: line for line in current}
+                changed = {c["line_id"] for c in take_source if current_by_id.get(c["line_id"]) != before[c["line_id"]]}
+                if changed and not external_write:
+                    raise AppError("app_changed", status=409)
             for line_id, key, text in written:
                 self._baseline(conn, line_id, key, text)
             for conflict in take_source:
+                if conflict["line_id"] in changed:
+                    continue
                 fields = self._line_fields(conflict["key"], conflict["source"])
                 if fields:
                     sets = ", ".join(f"{k} = ?" for k in fields)
                     conn.execute(f"UPDATE lines SET {sets}, updated_at = ? WHERE id = ?", (*fields.values(), now, conflict["line_id"]))
                 self._baseline(conn, conflict["line_id"], conflict["key"], conflict["source"])
-            for append in diff.appended:
+            for append in preview.diff.appended:
                 for key, text in append["texts"].items():
                     self._baseline(conn, append["line_id"], key, text)
                 conn.execute("UPDATE lines SET sheet_row_hint = ?, in_source = 1 WHERE id = ?", (rows.get(append["line_id"]), append["line_id"]))
             header = list(preview.table.header) + [""] * max(0, max((i for i, _ in plan.new_headers), default=-1) + 1 - len(preview.table.header))
             for index, name in plan.new_headers:
                 header[index] = name
-            conn.execute("UPDATE sources SET header_json = ?, last_written_at = ? WHERE project_id = ?", (dumps_json(header), now, project_id))
-        with self._lock:
-            self._previews.pop(preview_id, None)
-        return {"written_cells": len(plan.cells), "new_columns": len(plan.new_headers), "appended": len(plan.appended),
-                "moved_rows": len(moves), "backup": backup_path}
+            conn.execute("UPDATE sources SET header_json = ?, last_written_at = ? WHERE project_id = ?",
+                         (dumps_json(header), now, preview.project_id))
+        return bool(changed)
 
     def _write_csv(self, path: Path, project: dict[str, Any], plan: WritePlan) -> tuple[str, dict[str, int]]:
         rows, encoding, newline = csv_source.read_raw(path)

@@ -12,7 +12,7 @@ from urllib.parse import unquote
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from test_sync_csv import HEADER, ROWS, connect, do_import, edit_line, lines_by_id
+from test_sync_csv import HEADER, ROWS, c, connect, do_import, edit_line, lines_by_id, sync_state
 
 from app.main import create_app
 from app.services import repo
@@ -40,6 +40,9 @@ class FakeSheet:
         self.protected: list[dict[str, Any]] = []
         self.hidden: list[int] = []
         self.requests: list[dict[str, Any]] = []
+        self.on_write_values = lambda: None
+        self.fail_write_response = False
+        self.fail_move = False
 
     def _grow(self, r: int) -> None:
         while len(self.values) <= r:
@@ -76,6 +79,7 @@ class FakeSheet:
         body = json.loads(request.content or b"{}")
         if path.endswith("values:batchUpdate"):
             assert body["valueInputOption"] == "RAW"
+            self.on_write_values()
             for item in body["data"]:
                 m = re.match(r"'.*'!([A-Z]+)(\d+)$", item["range"])
                 r, c = int(m.group(2)) - 1, _col(m.group(1))
@@ -85,8 +89,12 @@ class FakeSheet:
                     row.append("")
                 row[c] = item["values"][0][0]
                 self.formulas.pop((r, c), None)
+            if self.fail_write_response:
+                raise httpx.ReadError("simulated lost response", request=request)
             return httpx.Response(200, json={})
         if path.endswith(":batchUpdate"):
+            if self.fail_move and any("moveDimension" in req for req in body["requests"]):
+                return httpx.Response(400, json={"error": "simulated move failure"})
             for req in body["requests"]:
                 self.requests.append(req)
                 if "appendDimension" in req:
@@ -174,6 +182,84 @@ def test_google_rows_do_not_move_when_blocked(gclient: TestClient, sheet: FakeSh
     gclient.post(f"/api/v1/projects/{project_id}/writeback/apply", json={"preview_id": preview["preview_id"], "reorder_rows": True})
     assert not [q for q in sheet.requests if "moveDimension" in q]
     assert sheet.values[5][1] == 5  # the order value is still written
+
+
+@pytest.mark.parametrize("operation", ["import", "writeback"])
+def test_google_tab_switch_invalidates_preview_with_same_source_id(
+    gclient: TestClient, sheet: FakeSheet, operation: str,
+) -> None:
+    project_id = connect(gclient, URL, kind="google", tab="第1話")
+    do_import(gclient, project_id)
+    edit_line(gclient, lines_by_id(gclient, project_id)["1"]["id"], text="App change")
+    url = f"/api/v1/projects/{project_id}"
+    preview = gclient.post(f"{url}/{operation}/preview").json()
+    original = c(gclient).sync.source(project_id)
+    switched = gclient.put(f"{url}/source", json={"kind": "google", "locator": URL, "tab_name": "古い版"}).json()
+    assert switched["id"] == original["id"] and switched["tab_id"] != original["tab_id"]
+    before = sync_state(gclient, project_id), [row[:] for row in sheet.values]
+    applied = gclient.post(f"{url}/{operation}/apply", json={"preview_id": preview["preview_id"]})
+    assert applied.status_code == 409 and applied.json()["error"]["code"] == "source_changed"
+    assert (sync_state(gclient, project_id), sheet.values) == before
+
+
+def test_google_saves_other_edits_during_write_and_reports_conflict_not_applied(
+    gclient: TestClient, sheet: FakeSheet,
+) -> None:
+    project_id = connect(gclient, URL, kind="google", tab="第1話")
+    do_import(gclient, project_id)
+    lines = lines_by_id(gclient, project_id)
+    first, second = lines["1"]["id"], lines["2"]["id"]
+    edit_line(gclient, first, text="App conflict value")
+    edit_line(gclient, second, text="Write this")
+    sheet.values[1][5] = "Source conflict value"
+    url = f"/api/v1/projects/{project_id}/writeback"
+    preview = gclient.post(f"{url}/preview", json={"reorder_rows": False}).json()
+
+    def save_during_network_request() -> None:
+        for line_id in (first, second):
+            response = gclient.patch(f"/api/v1/lines/{line_id}", json={"text": "Saved during write"})
+            assert response.status_code == 200, response.text
+
+    sheet.on_write_values = save_during_network_request
+    applied = gclient.post(f"{url}/apply", json={
+        "preview_id": preview["preview_id"], "choices": {preview["conflicts"][0]["conflict_id"]: "source"},
+    })
+    assert applied.status_code == 409 and applied.json()["error"]["code"] == "writeback_partial"
+    assert sheet.values[1][5] == "Source conflict value"
+    assert sheet.values[2][5] == "Write this"
+    assert [lines_by_id(gclient, project_id)[i]["text"] for i in ("1", "2")] == ["Saved during write"] * 2
+    fresh = gclient.post(f"{url}/preview", json={"reorder_rows": False}).json()
+    assert [item["id"] for item in fresh["conflicts"]] == ["1"]
+    assert [(item["id"], item["value"]) for item in fresh["writes"]] == [("2", "Saved during write")]
+
+
+@pytest.mark.parametrize("failure", ["lost_response", "move"])
+def test_google_retry_rereads_after_uncertain_or_partial_write(
+    gclient: TestClient, sheet: FakeSheet, failure: str,
+) -> None:
+    project_id = connect(gclient, URL, kind="google", tab="第1話")
+    do_import(gclient, project_id)
+    edit_line(gclient, lines_by_id(gclient, project_id)["4"]["id"], order_value=5, order_text="5")
+    with c(gclient).db.transaction() as conn:
+        added = repo.create_line(conn, project_id, source_id_text="5", order_value=25, speaker="A", text="Added", origin="app")
+    url = f"/api/v1/projects/{project_id}/writeback"
+    preview = gclient.post(f"{url}/preview").json()
+    assert preview["reorder"]["moves"]
+    sheet.fail_move = failure == "move"
+    sheet.fail_write_response = failure == "lost_response"
+    applied = gclient.post(f"{url}/apply", json={"preview_id": preview["preview_id"]})
+    expected = "writeback_partial" if failure == "move" else "writeback_uncertain"
+    assert applied.status_code == 409 and applied.json()["error"]["code"] == expected
+    with c(gclient).db.readonly() as conn:
+        baseline = conn.execute(
+            "SELECT value FROM line_baseline WHERE line_id = ? AND column_key = 'id'", (added["id"],),
+        ).fetchone()
+    assert (baseline[0] if baseline else None) == ("5" if failure == "move" else None)
+    sheet.fail_move = sheet.fail_write_response = False
+    fresh = gclient.post(f"{url}/preview").json()
+    assert fresh["appended"] == [] and fresh["reorder"]["moves"]
+    assert gclient.post(f"{url}/apply", json={"preview_id": fresh["preview_id"]}).status_code == 200
+    assert sum(row[0] == 5 for row in sheet.values if row) == 1
 
 
 def test_google_write_needs_edit_permission(tmp_path: Path) -> None:

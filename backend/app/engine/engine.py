@@ -150,12 +150,12 @@ class Engine:
         out_paths: list[str],
         canceled: Callable[[], bool] = lambda: False,
     ) -> dict[str, Any]:
-        client = self.ensure_loaded(settings)
-        if canceled():  # canceled while the worker was starting or loading the model
+        if canceled():
             raise WorkerReplyError("CANCELED")
+        client = self.ensure_loaded(settings)
         self.state = "generating"
         try:
-            return client.request("generate", job_id=job_id, request=request, out_paths=out_paths)
+            return client.request("generate", job_id=job_id, request=request, out_paths=out_paths, canceled=canceled)
         except WorkerCrashed:
             self._forget()
             raise

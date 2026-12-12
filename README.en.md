@@ -99,7 +99,9 @@ Instead of this PC's GPU, you can also generate with Google Colab on your own Go
 
 ## Getting started
 
-1. Download `GochamazeVox-v0.9.0-win11.zip` from [Releases](https://github.com/YukinobuKurata/GochamazeVox/releases), right-click it → **Extract All**, and extract it into a folder named `app` at a short path (for example `C:\Tools\GochamazeVox\app`). Your data is saved in the `user-data` folder next to it (for example `C:\Tools\GochamazeVox\user-data`).
+**Updating from 0.9.0?** Before extracting, see section 4 of [Getting Started](docs/GETTING_STARTED.md) to keep your old `app` folder under a different name and reuse the neighboring `user-data` folder.
+
+1. Download `GochamazeVox-v0.9.1-win11.zip` from [Releases](https://github.com/YukinobuKurata/GochamazeVox/releases), right-click it → **Extract All**, and extract it into a folder named `app` at a short path (for example `C:\Tools\GochamazeVox\app`). Your data is saved in the `user-data` folder next to it (for example `C:\Tools\GochamazeVox\user-data`).
 2. Prepare the Irodori-TTS v5 inference environment and the models.
 3. Double-click `start.bat` in the extracted folder. The first time, setup runs automatically.
 4. In **Settings** → **Irodori-TTS and model**, enter the v5 folder and model locations, and run the **Environment check**.

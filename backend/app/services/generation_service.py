@@ -40,10 +40,6 @@ STATUS_INTERVAL = 0.25  # seconds between progress events
 ETA_MIN_TAKES = 3
 
 
-class _JobEnded(Exception):
-    pass
-
-
 class GenerationService:
     def __init__(
         self,
@@ -61,13 +57,13 @@ class GenerationService:
         # Where tasks run (D-42). The Colab runner joins in stage C2.
         self.runners: dict[str, Runner] = {"local": LocalRunner(self.engine, paths.data_dir)}
         self._current_runner: Runner | None = None
-        self._switching = False
+        self._batch_jobs: set[str] = set()
+        self._stop_current = threading.Event()
         self._cond = threading.Condition()
         self._thread: threading.Thread | None = None
         self._stopping = False
         self._paused = False
         self.interrupted = False
-        self._cancel_job: str | None = None
         self._current: dict[str, Any] | None = None
         self._recent: deque[tuple[int, float]] = deque(maxlen=8)
         self._session_started: str | None = None
@@ -91,8 +87,8 @@ class GenerationService:
     def stop(self) -> None:
         with self._cond:
             self._stopping = True
+            self._cancel_current()
             self._cond.notify_all()
-        self._cancel_current()
         if self._thread:
             self._thread.join(timeout=15)
         for runner in self.runners.values():
@@ -190,12 +186,14 @@ class GenerationService:
     def pause(self) -> None:
         with self._cond:
             self._paused = True
+            if self._batch_jobs:
+                self._cancel_current()
         self._publish_status(force=True)
 
     def resume(self) -> None:
-        with self.db.transaction() as conn:
-            conn.execute("UPDATE generation_jobs SET status = 'queued' WHERE status = 'paused'")
         with self._cond:
+            with self.db.transaction() as conn:
+                conn.execute("UPDATE generation_jobs SET status = 'queued' WHERE status = 'paused'")
             self._paused = False
             self.interrupted = False
             self._cond.notify_all()
@@ -203,17 +201,14 @@ class GenerationService:
 
     def cancel_all(self) -> None:
         """Stop the current generation and clear the waiting jobs. Finished takes stay."""
-        now = utc_now_iso()
-        with self.db.transaction() as conn:
-            conn.execute(
-                "UPDATE generation_jobs SET status = 'canceled', finished_at = ? WHERE status IN ('queued', 'paused')",
-                (now,),
-            )
-        current = self._current
-        if current:
-            self._cancel_job = current["job_id"]
-            self._cancel_current()
         with self._cond:
+            with self.db.transaction() as conn:
+                canceled = {r[0] for r in conn.execute(
+                    f"UPDATE generation_jobs SET status = 'canceled', finished_at = ? WHERE status IN {ACTIVE} "
+                    "AND done_count < requested_count RETURNING id", (utc_now_iso(),),
+                )}
+            if canceled & self._batch_jobs or (self._current and self._current["job_id"] in canceled):
+                self._cancel_current()
             self._paused = False
             self.interrupted = False
             self._cond.notify_all()
@@ -222,38 +217,30 @@ class GenerationService:
     def switch_to_local(self) -> int:
         """"この PC で生成に切り替える": Colab jobs (waiting, or in the running batch) continue on this PC
         with the takes still to make. Takes already made on Colab stay."""
-        with self.db.transaction() as conn:
-            rows = conn.execute(
-                f"SELECT id, options_json FROM generation_jobs WHERE status IN {ACTIVE}"
-            ).fetchall()
-            moved = 0
-            for row in rows:
-                options = loads_json(row["options_json"], {})
-                if options.get("location") == "colab":
-                    options["location"] = "local"
-                    conn.execute("UPDATE generation_jobs SET options_json = ? WHERE id = ?", (dumps_json(options), row["id"]))
-                    moved += 1
-        current = self._current
-        if current and current.get("location") == "colab":
-            self._switching = True
-            self._cancel_current()
+        with self._cond:
+            with self.db.transaction() as conn:
+                moved = {r[0] for r in conn.execute(
+                    "UPDATE generation_jobs SET options_json = json_set(options_json, '$.location', 'local') "
+                    f"WHERE status IN {ACTIVE} AND json_extract(options_json, '$.location') = 'colab' RETURNING id"
+                )}
+            if moved & self._batch_jobs:
+                self._cancel_current()
         self._notify()
-        return moved
+        return len(moved)
 
     def remove_job(self, job_id: str) -> None:
         """Cancel one waiting job (decision 22-2), or stop it if it is the current one."""
-        current = self._current
-        if current and current["job_id"] == job_id:
-            self._cancel_job = job_id
-            self._cancel_current()
-            return
-        with self.db.transaction() as conn:
-            changed = conn.execute(
-                "UPDATE generation_jobs SET status = 'canceled', finished_at = ? WHERE id = ? AND status IN ('queued', 'paused', 'running')",
-                (utc_now_iso(), job_id),
-            ).rowcount
-        if not changed:
-            raise AppError("not_found", status=404, params={"what": "job"})
+        with self._cond:
+            with self.db.transaction() as conn:
+                changed = conn.execute(
+                    f"UPDATE generation_jobs SET status = 'canceled', finished_at = ? WHERE id = ? AND status IN {ACTIVE} "
+                    "AND done_count < requested_count", (utc_now_iso(), job_id),
+                ).rowcount
+            if not changed:
+                raise AppError("not_found", status=404, params={"what": "job"})
+            # The Colab runner stops the package as a whole. Still-running jobs are requeued.
+            if job_id in self._batch_jobs or (self._current and self._current["job_id"] == job_id):
+                self._cancel_current()
         self._publish_status(force=True)
 
     def retry(self, job_id: str) -> None:
@@ -273,6 +260,7 @@ class GenerationService:
         return self.runners["local"].release()
 
     def _cancel_current(self) -> None:
+        self._stop_current.set()
         current, runner = self._current, self._current_runner
         if current and runner is not None:
             runner.cancel(current["job_id"])
@@ -306,10 +294,11 @@ class GenerationService:
         if measured >= ETA_MIN_TAKES and takes_total > takes_done:
             per_take = sum(sec for _, sec in self._recent) / measured
             eta = round(per_take * (takes_total - takes_done))
+        current = self._current
         return {
             "paused": self._paused,
             "interrupted": self.interrupted,
-            "current": dict(self._current) if self._current else None,
+            "current": dict(current) if current else None,
             "takes": {"done": takes_done, "total": takes_total},
             "lines": {"done": lines_done, "total": lines_total},
             "jobs": counts,
@@ -354,39 +343,93 @@ class GenerationService:
                         "WHERE status = 'running'", (utc_now_iso(),),
                     )
             finally:
-                self._current = None
-                self._current_runner = None
-                self._cancel_job = None
+                with self._cond:
+                    self._current = None
+                    self._current_runner = None
+                    self._batch_jobs.clear()
+                    self._stop_current.clear()
                 self._publish_status(force=True)
+
+    def _claim(self, job_id: str, location: str) -> dict[str, Any] | None:
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                "UPDATE generation_jobs SET status = 'running', started_at = COALESCE(started_at, ?) "
+                "WHERE id = ? AND status = 'queued' AND COALESCE(json_extract(options_json, '$.location'), 'local') = ? "
+                "RETURNING *", (utc_now_iso(), job_id, location),
+            ).fetchone()
+        return dict(row) if row else None
 
     def _finish(self, job_id: str, status: str, code: str | None = None, detail: Any = None) -> None:
         with self.db.transaction() as conn:
-            conn.execute(
-                "UPDATE generation_jobs SET status = ?, error_code = ?, error_detail = ?, finished_at = ? WHERE id = ?",
+            changed = conn.execute(
+                "UPDATE generation_jobs SET status = ?, error_code = ?, error_detail = ?, finished_at = ? "
+                "WHERE id = ? AND status = 'running'",
                 (status, code, dumps_json(detail) if detail is not None else None, utc_now_iso(), job_id),
-            )
+            ).rowcount
+        if not changed:
+            return
         self.bus.publish({"type": "job", "job_id": job_id, "status": status, "error_code": code})
         if status == "failed":
             log.warning("Generation job %s failed: %s %s", job_id, code, detail or "")
 
-    def _run_job(self, job: dict[str, Any]) -> None:
-        if job["kind"] != "line":
-            return self._run_trial_job(job)
-        job_id = job["id"]
+    def _park(self, job_id: str, status: str) -> None:
         with self.db.transaction() as conn:
             conn.execute(
-                "UPDATE generation_jobs SET status = 'running', started_at = COALESCE(started_at, ?) WHERE id = ?",
-                (utc_now_iso(), job_id),
+                "UPDATE generation_jobs SET status = ? WHERE id = ? AND status = 'running'", (status, job_id),
             )
-        settings = self.settings.get_all()
-        options = loads_json(job["options_json"], {})
-        location = options.get("location", "local")
-        runner = self.runners.get(location)
-        self._current = {"job_id": job_id, "line_id": job["line_id"], "stage": "preparing", "step": None, "location": location}
+
+    def _can_run_local(self, job_id: str) -> bool:
+        with self._cond:
+            if self._stopping or self._paused:
+                self._park(job_id, "paused")
+                return False
+            return not self._stop_current.is_set()
+
+    def _run_job(self, selected: dict[str, Any]) -> None:
+        job_id = selected["id"]
+        location = loads_json(selected["options_json"], {}).get("location", "local")
+        with self._cond:
+            if self._paused or self._stopping:
+                return
+            job = self._claim(job_id, location)
+            if job is None:
+                return
+            runner = self._current_runner = self.runners.get(location)
+            self._current = {"job_id": job_id, "line_id": job["line_id"], "stage": "preparing", "step": None,
+                             "location": location}
+            if job["kind"] != "line":
+                self._current["kind"] = job["kind"]
         self._publish_status(force=True)
         if runner is None:
             return self._finish(job_id, "failed", "location_unavailable", {"params": {"location": location}})
-        self._current_runner = runner
+        settings = self.settings.get_all()
+        try:
+            if job["kind"] == "line":
+                self._run_line_job(job, settings, runner)
+            else:
+                self._run_trial_job(job, settings, runner)
+        except EngineNotConfigured as exc:
+            self._finish(job_id, "failed", "engine_not_configured", {"params": {"what": exc.what}})
+        except TaskError as exc:
+            self._finish(job_id, "failed", exc.code, {"detail": exc.detail})
+        except WorkerCrashed as exc:
+            self._finish(job_id, "failed", "worker_crashed", {"detail": exc.detail})
+        except WorkerReplyError as exc:
+            if exc.code == "CANCELED":
+                if self._stopping:
+                    self._park(job_id, "paused")
+                else:
+                    self._finish(job_id, "canceled")
+            elif exc.code == "OOM" and job["kind"] == "line":
+                self._finish(job_id, "failed", "oom")
+            else:
+                self._finish(job_id, "failed", exc.code.lower(), {"detail": exc.detail, "params": exc.params})
+        except OSError as exc:
+            self._finish(job_id, "failed", "worker_start_failed", {"detail": str(exc)})
+
+    def _run_line_job(self, job: dict[str, Any], settings: dict[str, Any], runner: Runner) -> None:
+        job_id = job["id"]
+        options = loads_json(job["options_json"], {})
         prepared = self._prepare(job, settings, options)
         if prepared is None:
             return None
@@ -397,12 +440,8 @@ class GenerationService:
         done = int(job["done_count"])
         requested = int(job["requested_count"])
         while done < requested:
-            if self._cancel_job == job_id:
-                return self._finish(job_id, "canceled")
-            if self._paused:
-                with self.db.transaction() as conn:
-                    conn.execute("UPDATE generation_jobs SET status = 'paused' WHERE id = ?", (job_id,))
-                return None
+            if not self._can_run_local(job_id):
+                return
             size = next_chunk(requested - done, runner.chunk_size)
             names = take_file_names(self.db, self.paths, ctx, plan, settings, folder, size)
             task = build_task(
@@ -412,28 +451,18 @@ class GenerationService:
             )
             self._current.update({"stage": "generating", "step": None, "chunk": size, "done_in_job": done, "requested_in_job": requested})
             self._publish_status(force=True)
+            if not self._can_run_local(job_id):
+                return
             started = time.monotonic()
             try:
-                result = runner.run(task, settings, folder, canceled=lambda: self._cancel_job == job_id)
-            except EngineNotConfigured as exc:
-                return self._finish(job_id, "failed", "engine_not_configured", {"params": {"what": exc.what}})
-            except TaskError as exc:
-                return self._finish(job_id, "failed", exc.code, {"detail": exc.detail})
-            except WorkerCrashed as exc:
-                return self._finish(job_id, "failed", "worker_crashed", {"detail": exc.detail})
+                result = runner.run(task, settings, folder, canceled=self._stop_current.is_set)
             except WorkerReplyError as exc:
-                if exc.code == "OOM":
-                    smaller = halve(runner.chunk_size)
-                    if smaller is None:
-                        return self._finish(job_id, "failed", "oom")
-                    log.info("Out of GPU memory with %d takes per call; trying %d", runner.chunk_size, smaller)
-                    runner.chunk_size = smaller
-                    continue
-                if exc.code == "CANCELED":
-                    return self._finish(job_id, "canceled")
-                return self._finish(job_id, "failed", exc.code.lower(), {"detail": exc.detail, "params": exc.params})
-            except OSError as exc:  # the worker could not be started
-                return self._finish(job_id, "failed", "worker_start_failed", {"detail": str(exc)})
+                smaller = halve(runner.chunk_size) if exc.code == "OOM" else None
+                if smaller is None:
+                    raise
+                log.info("Out of GPU memory with %d takes per call; trying %d", runner.chunk_size, smaller)
+                runner.chunk_size = smaller
+                continue
             self._recent.append((size, time.monotonic() - started))
             self._store_takes(job_id, ctx, plan, task, fields, names, result, settings)
             done += size
@@ -466,13 +495,18 @@ class GenerationService:
         if base is None:
             line_seed = line["seed"] if line["seed"] is not None else fixed_seed
             base = job_base_seed(explicit=options.get("base_seed"), line_seed=line_seed, first_generation=not ctx.has_takes)
-            options["resolved_base_seed"] = base
-            with self.db.transaction() as conn:
-                conn.execute("UPDATE generation_jobs SET options_json = ? WHERE id = ?", (dumps_json(options), job_id))
+            self._save_base_seed(job_id, base)
         return ctx, plan, sampling_fields(plan, text), parts, combine(parts), base
 
     # ------------------------------------------------------------------------- batches
     MAX_BATCH_JOBS = 500
+
+    def _save_base_seed(self, job_id: str, base: int) -> None:
+        with self.db.transaction() as conn:
+            conn.execute(
+                "UPDATE generation_jobs SET options_json = json_set(options_json, '$.resolved_base_seed', ?) "
+                "WHERE id = ? AND status = 'running'", (base, job_id),
+            )
 
     # ---------------------------------------------------------------------------- trials
     def _prepare_trial(self, job: dict[str, Any], settings: dict[str, Any]) -> tuple[Any, ...] | None:
@@ -499,9 +533,7 @@ class GenerationService:
         if base is None:
             seed = ctx.request.get("seed")
             base = job_base_seed(explicit=None, line_seed=seed if seed is not None else fixed_seed, first_generation=True)
-            options["resolved_base_seed"] = base
-            with self.db.transaction() as conn:
-                conn.execute("UPDATE generation_jobs SET options_json = ? WHERE id = ?", (dumps_json(options), job_id))
+            self._save_base_seed(job_id, base)
         return ctx, plan, sampling_fields(plan, text), parts, combine(parts), base
 
     def _trial_task(self, job: dict[str, Any], prepared: tuple[Any, ...], settings: dict[str, Any], *,
@@ -527,23 +559,8 @@ class GenerationService:
             "dictionary_entries": sorted(ctx.spoken.applied), "source_text": ctx.spoken.source,
         }
 
-    def _run_trial_job(self, job: dict[str, Any]) -> None:
+    def _run_trial_job(self, job: dict[str, Any], settings: dict[str, Any], runner: Runner) -> None:
         job_id = job["id"]
-        with self.db.transaction() as conn:
-            conn.execute(
-                "UPDATE generation_jobs SET status = 'running', started_at = COALESCE(started_at, ?) WHERE id = ?",
-                (utc_now_iso(), job_id),
-            )
-        settings = self.settings.get_all()
-        options = loads_json(job["options_json"], {})
-        location = options.get("location", "local")
-        runner = self.runners.get(location)
-        self._current = {"job_id": job_id, "line_id": None, "kind": job["kind"], "stage": "preparing", "step": None,
-                         "location": location}
-        self._publish_status(force=True)
-        if runner is None:
-            return self._finish(job_id, "failed", "location_unavailable", {"params": {"location": location}})
-        self._current_runner = runner
         prepared = self._prepare_trial(job, settings)
         if prepared is None:
             return None
@@ -551,28 +568,19 @@ class GenerationService:
         folder = self.paths.trials_dir
         folder.mkdir(parents=True, exist_ok=True)
         done, requested = int(job["done_count"]), int(job["requested_count"])
-        names = trial_file_names(job_id, done, requested - done)
+        names = trial_file_names(job_id, done, requested - done, folder)
         task = self._trial_task(job, prepared, settings, first_index=done, count=requested - done, out_names=names)
         self._current.update({"stage": "generating", "chunk": requested - done})
         self._publish_status(force=True)
-        try:
-            result = runner.run(task, settings, folder, canceled=lambda: self._cancel_job == job_id)
-        except EngineNotConfigured as exc:
-            return self._finish(job_id, "failed", "engine_not_configured", {"params": {"what": exc.what}})
-        except TaskError as exc:
-            return self._finish(job_id, "failed", exc.code, {"detail": exc.detail})
-        except WorkerCrashed as exc:
-            return self._finish(job_id, "failed", "worker_crashed", {"detail": exc.detail})
-        except WorkerReplyError as exc:
-            if exc.code == "CANCELED":
-                return self._finish(job_id, "canceled")
-            return self._finish(job_id, "failed", exc.code.lower(), {"detail": exc.detail, "params": exc.params})
-        except OSError as exc:
-            return self._finish(job_id, "failed", "worker_start_failed", {"detail": str(exc)})
+        if not self._can_run_local(job_id):
+            return
+        result = runner.run(task, settings, folder, canceled=self._stop_current.is_set)
         runtime = result.get("runtime") or {}
         conditions = self.trial_conditions(ctx, plan, fields, runtime, settings)
         files = [(Path(t["path"]), int(t["seed"]), float(t["duration_sec"]), int(t["sample_rate"])) for t in result.get("takes", [])]
         with self.db.transaction() as conn:
+            if not repo.generation_job_running(conn, job_id):
+                return
             ids = record_trials(conn, self.paths, ctx, files, conditions)
             conn.execute("UPDATE generation_jobs SET done_count = ? WHERE id = ?", (done + len(ids), job_id))
         for trial_id in ids:
@@ -590,14 +598,18 @@ class GenerationService:
         jobs = [j for j in rows if loads_json(j["options_json"], {}).get("location", "local") == location][: self.MAX_BATCH_JOBS]
         tasks: list[dict[str, Any]] = []
         requested: dict[str, int] = {}
-        for job in jobs:
-            with self.db.transaction() as conn:
-                conn.execute(
-                    "UPDATE generation_jobs SET status = 'running', started_at = COALESCE(started_at, ?) WHERE id = ?",
-                    (utc_now_iso(), job["id"]),
-                )
+        for selected in jobs:
+            with self._cond:
+                if self._paused or self._stopping:
+                    break
+                job = self._claim(selected["id"], location)
+            if job is None:
+                continue
             options = loads_json(job["options_json"], {})
             left = int(job["requested_count"]) - int(job["done_count"])
+            if left <= 0:
+                self._finish(job["id"], "done")
+                continue
             if job["kind"] != "line":
                 trial = self._prepare_trial(job, settings)
                 if trial is None:
@@ -609,21 +621,35 @@ class GenerationService:
             if prepared is None:
                 continue
             ctx, plan, fields, parts, fingerprint, base = prepared
-            if left <= 0:
-                self._finish(job["id"], "done")
-                continue
             tasks.append(build_task(
                 line_id=ctx.line["id"], project_id=ctx.project["id"], fields=fields, plan=plan, data_dir=self.paths.data_dir,
                 fingerprint=fingerprint, fingerprint_parts=parts, model_kind=settings["model_kind"], base_seed=base,
                 first_index=int(job["done_count"]), count=left, job_id=job["id"],
             ))
             requested[job["id"]] = int(job["requested_count"])
-        if not tasks:
-            return
-        first = tasks[0]
-        self._current = {"job_id": first["job_id"], "line_id": first["line_id"], "stage": "preparing", "step": None,
-                         "location": location, "batch_lines": len(tasks)}
-        self._current_runner = runner
+        with self._cond:
+            with self.db.readonly() as conn:
+                running_locations = dict(conn.execute(
+                    "SELECT id, json_extract(options_json, '$.location') FROM generation_jobs WHERE status = 'running'"
+                ).fetchall())
+            ready = []
+            for task in tasks:
+                job_id = task["job_id"]
+                if job_id not in running_locations:
+                    continue
+                if self._paused or self._stopping:
+                    self._park(job_id, "paused")
+                elif running_locations[job_id] != location:
+                    self._park(job_id, "queued")
+                else:
+                    ready.append(task)
+            if not ready:
+                return
+            first = ready[0]
+            self._batch_jobs = {task["job_id"] for task in ready}
+            self._current = {"job_id": first["job_id"], "line_id": first["line_id"], "stage": "preparing", "step": None,
+                             "location": location, "batch_lines": len(ready)}
+            self._current_runner = runner
         self._publish_status(force=True)
         last_take = [time.monotonic()]
 
@@ -636,34 +662,31 @@ class GenerationService:
             now = time.monotonic()
             self._recent.append((len(take_ids), now - last_take[0]))
             last_take[0] = now
-            with self.db.transaction() as conn:
-                conn.execute("UPDATE generation_jobs SET done_count = done_count + ? WHERE id = ?", (len(take_ids), task["job_id"]))
             self._publish_status(force=True)
 
-        outcome = runner.run_batch(
-            tasks, settings, on_status=on_status, on_take=on_take,
-            canceled=lambda: self._paused or self._stopping or self._cancel_job is not None or self._switching,
-        )
-        switching, self._switching = self._switching, False
-        for task in tasks:
-            job_id = task["job_id"]
-            with self.db.readonly() as conn:
-                row = conn.execute("SELECT status, done_count FROM generation_jobs WHERE id = ?", (job_id,)).fetchone()
-            if row is None or row["status"] != "running":
-                continue
-            error = outcome["tasks"].get(task["task_id"], {}).get("error")
-            if row["done_count"] >= requested[job_id]:
-                self._finish(job_id, "done")
-            elif switching:
-                with self.db.transaction() as conn:  # continues on this PC (options already say "local")
-                    conn.execute("UPDATE generation_jobs SET status = 'queued' WHERE id = ?", (job_id,))
-            elif self._cancel_job is not None:
-                self._finish(job_id, "canceled")
-            elif self._paused or self._stopping:
-                with self.db.transaction() as conn:
-                    conn.execute("UPDATE generation_jobs SET status = 'paused' WHERE id = ?", (job_id,))
-            else:
-                self._finish(job_id, "failed", error or outcome.get("error") or "colab_incomplete")
+        outcome = {"tasks": {}}
+        if not self._stop_current.is_set():
+            outcome = runner.run_batch(
+                ready, settings, on_status=on_status, on_take=on_take, canceled=self._stop_current.is_set,
+            )
+        with self._cond:
+            for task in ready:
+                job_id = task["job_id"]
+                with self.db.readonly() as conn:
+                    row = conn.execute(
+                        "SELECT done_count FROM generation_jobs WHERE id = ? AND status = 'running'", (job_id,)
+                    ).fetchone()
+                if row is None:
+                    continue
+                error = outcome["tasks"].get(task["task_id"], {}).get("error")
+                if row["done_count"] >= requested[job_id]:
+                    self._finish(job_id, "done")
+                elif self._paused or self._stopping:
+                    self._park(job_id, "paused")
+                elif self._stop_current.is_set():
+                    self._park(job_id, "queued")
+                else:
+                    self._finish(job_id, "failed", error or outcome.get("error") or "colab_incomplete")
 
     def _store_takes(
         self, job_id: str, ctx: repo.LineContext, plan: Any, task: dict[str, Any], fields: dict[str, Any],
@@ -673,6 +696,8 @@ class GenerationService:
         now = utc_now_iso()
         done = task["first_index"]
         with self.db.transaction() as conn:
+            if not repo.generation_job_running(conn, job_id):
+                return
             for index, ((take_no, _), take) in enumerate(zip(names, result.get("takes", []), strict=True)):
                 path = Path(take["path"]).resolve()
                 expected = candidate_seed(task["base_seed"], done + index)

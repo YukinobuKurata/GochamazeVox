@@ -2,14 +2,16 @@ from __future__ import annotations
 
 import csv
 import io
+import sqlite3
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.db.database import loads_json, new_id, utc_now_iso
-from app.services import repo
+from app.services import repo, sync_service
 
 HEADER = ["ID", "並び順", "生成", "話者", "声質", "セリフ", "読み上げ", "参照の組", "演技指示", "話速", "シード", "シーン", "カット"]
 ROWS = [
@@ -214,6 +216,204 @@ def test_apply_is_refused_when_either_side_changed_after_the_preview(client: Tes
     assert r.status_code == 409 and r.json()["error"]["code"] == "app_changed"
     r = client.post(f"/api/v1/projects/{project_id}/writeback/apply", json={"preview_id": "nope"})
     assert r.json()["error"]["code"] == "preview_expired"
+
+
+def sync_state(client: TestClient, project_id: str) -> tuple[Any, ...]:
+    with c(client).db.readonly() as conn:
+        baselines = conn.execute(
+            "SELECT b.* FROM line_baseline b JOIN lines l ON l.id = b.line_id WHERE l.project_id = ? "
+            "ORDER BY b.line_id, b.column_key", (project_id,),
+        )
+        return (
+            lines_by_id(client, project_id),
+            [tuple(row) for row in baselines],
+            c(client).sync.source(project_id),
+        )
+
+
+@pytest.mark.parametrize("change", ["file", "disconnect", "prefix", "export", "switch_back"])
+@pytest.mark.parametrize("operation", ["import", "writeback"])
+def test_preview_belongs_to_the_original_connection(
+    client: TestClient, script: Path, tmp_path: Path, change: str, operation: str,
+) -> None:
+    project_id = connect(client, script)
+    do_import(client, project_id)
+    project_url = f"/api/v1/projects/{project_id}"
+    edit_line(client, lines_by_id(client, project_id)["1"]["id"], text="App edit")
+    rows = [r[:] for r in ROWS]
+    rows[1][5] = "Source edit"
+    write_csv(script, HEADER, rows)
+    other = tmp_path / "other.csv"
+    other.write_bytes(script.read_bytes())
+    preview = client.post(f"{project_url}/{operation}/preview").json()
+    original_source = c(client).sync.source(project_id)
+    if change == "disconnect":
+        changed = client.delete(f"{project_url}/source")
+    elif change == "export":
+        changed = client.post(f"{project_url}/script/export", json={
+            "format": "csv", "path": str(other), "overwrite": True, "connect_as_source": True,
+        })
+    else:
+        changed = client.put(f"{project_url}/source", json={
+            "kind": "csv", "locator": str(script if change == "prefix" else other),
+            "id_prefix": "chapter-" if change == "prefix" else "",
+        })
+        assert changed.json()["id"] == original_source["id"]
+        if change == "switch_back":
+            changed = client.put(f"{project_url}/source", json={"kind": "csv", "locator": str(script)})
+    assert changed.status_code == 200, changed.text
+    before = sync_state(client, project_id), script.read_bytes(), other.read_bytes()
+
+    rejected = client.post(f"{project_url}/{operation}/apply", json={"preview_id": preview["preview_id"]})
+
+    assert (sync_state(client, project_id), script.read_bytes(), other.read_bytes()) == before
+    assert rejected.status_code == 409 and rejected.json()["error"]["code"] == "source_changed"
+
+
+@pytest.mark.parametrize("operation", ["import", "writeback", "new_project"])
+def test_preview_expires_without_another_preview(
+    client: TestClient, script: Path, monkeypatch: pytest.MonkeyPatch, operation: str,
+) -> None:
+    project_id = connect(client, script)
+    project_url = f"/api/v1/projects/{project_id}"
+    clock = SimpleNamespace(monotonic=lambda: 100)
+    monkeypatch.setattr(sync_service, "time", clock)
+    if operation == "new_project":
+        preview = client.post("/api/v1/sources/import/preview", json={"kind": "csv", "locator": str(script)})
+        apply_url = "/api/v1/projects/from-source"
+        extra = {"name": "Expired"}
+    else:
+        preview = client.post(f"{project_url}/{operation}/preview")
+        apply_url = f"{project_url}/{operation}/apply"
+        extra = {}
+    assert preview.status_code == 200, preview.text
+    clock.monotonic = lambda: 3701
+    before = sync_state(client, project_id), script.read_bytes()
+    response = client.post(apply_url, json={"preview_id": preview.json()["preview_id"], **extra})
+    assert response.status_code == 409 and response.json()["error"]["code"] == "preview_expired"
+    assert (sync_state(client, project_id), script.read_bytes()) == before
+    assert len(client.get("/api/v1/projects").json()) == 1
+
+
+def test_writeback_rechecks_capability(client: TestClient, script: Path) -> None:
+    project_id = connect(client, script)
+    do_import(client, project_id)
+    edit_line(client, lines_by_id(client, project_id)["1"]["id"], text="App edit")
+    url = f"/api/v1/projects/{project_id}/writeback"
+    preview = client.post(f"{url}/preview").json()
+    assert client.patch("/api/v1/settings", json={"writeback_enabled": False}).status_code == 200
+    before = sync_state(client, project_id), script.read_bytes()
+    response = client.post(f"{url}/apply", json={"preview_id": preview["preview_id"]})
+    assert (sync_state(client, project_id), script.read_bytes()) == before
+    assert response.status_code == 400
+    assert response.json()["error"] == {"code": "writeback_unavailable", "params": {"reason": "writeback_disabled"}}
+
+
+def test_import_uses_reviewed_source_values_and_consumes_only_its_own_confirmation(
+    client: TestClient, script: Path,
+) -> None:
+    project_id = connect(client, script)
+    other = connect(client, script)
+    url = f"/api/v1/projects/{project_id}"
+    preview = client.post(f"{url}/import/preview").json()
+    request = {"preview_id": preview["preview_id"]}
+    for wrong_url in (f"{url}/writeback/apply", f"/api/v1/projects/{other}/import/apply"):
+        rejected = client.post(wrong_url, json=request)
+        assert rejected.status_code == 409 and rejected.json()["error"]["code"] == "preview_expired"
+    rows = [r[:] for r in ROWS]
+    rows[0][5] = "Source edit made after review"
+    write_csv(script, HEADER, rows)
+    applied = client.post(f"{url}/import/apply", json=request)
+    assert applied.status_code == 200 and applied.json()["added"] == 4
+    assert lines_by_id(client, project_id)["1"]["text"] == ROWS[0][5]
+    before = sync_state(client, project_id)
+    repeated = client.post(f"{url}/import/apply", json=request)
+    assert repeated.status_code == 409 and repeated.json()["error"]["code"] == "preview_expired"
+    assert sync_state(client, project_id) == before
+    preview, _ = do_import(client, project_id)
+    assert len(preview["changes"]) == 1
+    assert lines_by_id(client, project_id)["1"]["text"] == rows[0][5]
+
+
+@pytest.mark.parametrize("change", ["edit", "switch", "disable", "duplicate"])
+def test_writeback_rechecks_after_source_reread(
+    client: TestClient, script: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str,
+) -> None:
+    project_id = connect(client, script)
+    do_import(client, project_id)
+    line_id = lines_by_id(client, project_id)["1"]["id"]
+    edit_line(client, line_id, text="App edit")
+    edit_line(client, lines_by_id(client, project_id)["2"]["id"], text="Write this")
+    rows = [r[:] for r in ROWS]
+    rows[0][5] = "Source edit"
+    write_csv(script, HEADER, rows)
+    other = tmp_path / "other.csv"
+    other.write_bytes(script.read_bytes())
+    project_url = f"/api/v1/projects/{project_id}"
+    preview = client.post(f"{project_url}/writeback/preview").json()
+    request = {"preview_id": preview["preview_id"], "choices": {preview["conflicts"][0]["conflict_id"]: "source"}}
+    before = script.read_bytes()
+    read = c(client).sync._read
+    triggered = False
+
+    def during_read(source: dict[str, Any]) -> Any:
+        nonlocal triggered
+        if not triggered:
+            triggered = True
+            if change == "edit":
+                response = client.patch(f"/api/v1/lines/{line_id}", json={"text": "Saved during reread"})
+            elif change == "switch":
+                response = client.put(f"{project_url}/source", json={"kind": "csv", "locator": str(other)})
+            elif change == "disable":
+                response = client.patch("/api/v1/settings", json={"writeback_enabled": False})
+            else:
+                response = client.post(f"{project_url}/writeback/apply", json=request)
+                assert response.status_code == 409 and response.json()["error"]["code"] == "preview_expired"
+                return read(source)
+            assert response.status_code == 200, response.text
+        return read(source)
+
+    monkeypatch.setattr(c(client).sync, "_read", during_read)
+    applied = client.post(f"{project_url}/writeback/apply", json=request)
+    if change == "duplicate":
+        assert applied.status_code == 200
+        assert read_csv(script)[2][5] == "Write this"
+        return
+    expected = {"edit": "app_changed", "switch": "source_changed", "disable": "writeback_unavailable"}
+    assert script.read_bytes() == before == other.read_bytes()
+    assert applied.json()["error"]["code"] == expected[change]
+    assert lines_by_id(client, project_id)["1"]["text"] == ("Saved during reread" if change == "edit" else "App edit")
+
+
+@pytest.mark.parametrize("prefix", ["", "chapter-"])
+def test_writeback_db_failure_reports_external_success_and_does_not_append_twice(
+    client: TestClient, script: Path, monkeypatch: pytest.MonkeyPatch, prefix: str,
+) -> None:
+    project_id = connect(client, script, prefix=prefix)
+    do_import(client, project_id)
+    with c(client).db.transaction() as conn:
+        repo.create_line(conn, project_id, source_id_text="5", order_value=50, speaker="A", text="Added", origin="app")
+    url = f"/api/v1/projects/{project_id}"
+    preview = client.post(f"{url}/writeback/preview").json()
+    request = {"preview_id": preview["preview_id"]}
+    before = sync_state(client, project_id)
+
+    def fail_baseline(*_args: Any) -> None:
+        raise sqlite3.OperationalError("simulated database error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(c(client).sync, "_baseline", fail_baseline)
+        failed = client.post(f"{url}/writeback/apply", json=request)
+    assert failed.status_code == 409 and failed.json()["error"]["code"] == "writeback_partial"
+    assert sync_state(client, project_id) == before
+    assert [row[0] for row in read_csv(script)[1:]].count("5") == 1
+    repeated = client.post(f"{url}/writeback/apply", json=request)
+    assert repeated.json()["error"]["code"] == "preview_expired"
+    fresh = client.post(f"{url}/writeback/preview").json()
+    assert fresh["appended"] == []
+    imported, _ = do_import(client, project_id)
+    assert imported["new"] == []
+    assert len(lines_by_id(client, project_id)) == 5
 
 
 def test_ids_numbers_prefix_and_duplicates(client: TestClient, tmp_path: Path) -> None:

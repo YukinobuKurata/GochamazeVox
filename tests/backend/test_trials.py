@@ -112,7 +112,8 @@ def test_a_batch_runner_result_for_a_trial_is_stored_as_a_trial(c: TestClient, t
     c.post("/api/v1/generation/pause")
     job_id = c.post("/api/v1/trials", json={"speaker": "あかり", "text": "おはよう"}).json()["job_id"]
     gen = container(c).generation
-    with container(c).db.readonly() as conn:
+    with container(c).db.transaction() as conn:
+        conn.execute("UPDATE generation_jobs SET status = 'running' WHERE id = ?", (job_id,))
         job = dict(conn.execute("SELECT * FROM generation_jobs WHERE id = ?", (job_id,)).fetchone())
     settings = container(c).settings.get_all()
     prepared = gen._prepare_trial(job, settings)  # noqa: SLF001
