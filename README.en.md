@@ -7,6 +7,15 @@
 </p>
 
 <p align="center">
+  <a href="https://www.youtube.com/watch?v=rsKDuvqAJFE">
+    <img src="docs/media/gochamazevox-curtain-poster.jpg" alt="Uki, Kasane and Akari raise the curtain after generating their lines with GochamazeVox" width="80%" />
+    <br />
+    ▶ Watch “Minutes to Curtain” on YouTube (28 seconds, Japanese audio and captions)
+  </a>
+  · <a href="https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-curtain.mp4">Download MP4 (24 MB)</a>
+</p>
+
+<p align="center">
   <a href="docs/media/gochamazevox-unasaka.mp4">
     <img src="docs/media/gochamazevox-unasaka-poster.jpg" alt="Uki, Kasane and Akari work out how to pronounce the name of a seaside station" width="80%" />
   </a>

@@ -7,6 +7,15 @@
 </p>
 
 <p align="center">
+  <a href="https://www.youtube.com/watch?v=rsKDuvqAJFE">
+    <img src="docs/media/gochamazevox-curtain-poster.jpg" alt="3人分のセリフをまとめて生成し、うき・かさね・あかりが舞台の幕を開ける" width="80%" />
+    <br />
+    ▶ 「開演まで、あと少し」をYouTubeで見る（28秒）
+  </a>
+  · <a href="https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-curtain.mp4">MP4をダウンロード（24 MB）</a>
+</p>
+
+<p align="center">
   <a href="docs/media/gochamazevox-unasaka.mp4">
     <img src="docs/media/gochamazevox-unasaka-poster.jpg" alt="「その駅、なんて読む？」海辺の駅で、うき・かさね・あかりが駅名の読み方を確かめる" width="80%" />
   </a>
