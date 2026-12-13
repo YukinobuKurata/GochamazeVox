@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -10,10 +11,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.db.database import loads_json
+from app.domain.audio_io import FakeMp3Codec, use_codec_for_tests
 from app.engine.client import WorkerReplyError
 from app.engine.engine import fake_worker_command
 from app.main import create_app
-from app.services import repo
+from app.services import generation_prepare, repo, take_files
 
 
 @pytest.fixture
@@ -134,6 +136,7 @@ def test_cancel_before_local_inference(make_client, monkeypatch, kind, point, ca
     assert finished.wait(15)
     assert [(j["status"], j["done_count"]) for j in jobs_of(client)] == [("canceled", 0)]
     assert calls == []
+    assert not list(gen.paths.projects_dir.rglob("*.wav")) and not list(gen.paths.trials_dir.glob("*.wav"))
     assert takes_of(client, line) == []
     assert client.get("/api/v1/trials").json()["trials"] == []
 
@@ -287,7 +290,137 @@ def test_pause_after_the_current_call_and_resume(make_client, monkeypatch) -> No
     assert takes_of(client, l1)[:4] == original
 
 
-def test_cancel_late_local_result_and_retry_only_the_unfinished_takes(make_client, monkeypatch) -> None:
+def _snapshot(folder: Path) -> dict[Path, tuple[int, str]]:
+    return {p: (p.stat().st_size, hashlib.sha256(p.read_bytes()).hexdigest()) for p in folder.iterdir() if p.is_file()}
+
+
+def _check_files(client, rows, fmt, extra):
+    data = container(client).paths.data_dir
+    tracked = {data / row["file_rel_path"] for row in rows}
+    files = _snapshot(next(iter(tracked)).parent)
+    assert len(tracked) == len(rows) and tracked <= files.keys()
+    assert all(p.suffix == "." + fmt for p in files)
+    assert len(files) == len(rows) + extra
+    result = client.get("/api/v1/diagnostics/integrity").raise_for_status().json()
+    assert result["ok"] and result["missing_takes"] == 0
+    assert result["unknown_files"] == extra
+    assert result["unknown_bytes"] == sum(files[p][0] for p in files.keys() - tracked)
+    return files
+
+
+@pytest.mark.parametrize("fmt", ["wav", "mp3"])
+@pytest.mark.parametrize("retry", ["none", "after", "immediate"])
+def test_cancel_late_local_result_and_retry_only_the_unfinished_takes(make_client, monkeypatch, fmt, retry) -> None:
+    client = make_client()
+    project, (line,) = setup_project(client, [{"seed": 5}])
+    client.patch("/api/v1/settings", json={"take_audio_format": fmt}).raise_for_status()
+    c = container(client)
+    gen = c.generation
+    ready, proceed = threading.Event(), threading.Event()
+    registered = []
+    publish = gen.bus.publish
+    original_store = take_files.store_local_takes
+
+    def observe(event):
+        if event["type"] == "take":
+            registered.append(event["take_id"])
+        publish(event)
+
+    def before_registration(*args, **kwargs):
+        if retry != "none" and len(registered) == 4 and not ready.is_set():
+            ready.set()
+            assert proceed.wait(10)
+        return original_store(*args, **kwargs)
+
+    monkeypatch.setattr(gen.bus, "publish", observe)
+    monkeypatch.setattr(take_files, "store_local_takes", before_registration)
+    with use_codec_for_tests(FakeMp3Codec()):
+        try:
+            response = client.post("/api/v1/generation/jobs", json={"project_id": project, "line_ids": [line], "count": 6})
+            job_id = response.raise_for_status().json()["job_ids"][0]
+            if retry != "none":
+                assert ready.wait(10)
+                original = takes_of(client, line)
+                assert len(original) == 4
+                before = _check_files(client, original, fmt, 2)
+                client.delete(f"/api/v1/generation/jobs/{job_id}").raise_for_status()
+                if retry == "after":
+                    proceed.set()
+                    wait_idle(client)
+                    assert _check_files(client, original, fmt, 2) == before
+                job = jobs_of(client)[0]
+                assert (job["status"], job["done_count"]) == ("canceled", 4)
+                client.post(f"/api/v1/generation/jobs/{job_id}/retry").raise_for_status()
+        finally:
+            proceed.set()
+        wait_idle(client)
+    assert [(j["status"], j["done_count"]) for j in jobs_of(client)] == [("done", 6)]
+    final = takes_of(client, line)
+    assert [take["seed"] for take in final] == [5 + i * 100000 for i in range(6)]
+    assert registered == [row["id"] for row in final]
+    files = _check_files(client, final, fmt, 0 if retry == "none" else 2)
+    if retry != "none":
+        assert final[:4] == original
+        assert before.items() <= files.items()
+        assert files.keys() - before.keys() == {c.paths.data_dir / row["file_rel_path"] for row in final[4:]}
+
+
+@pytest.mark.parametrize("kind", ["line", "trial"])
+def test_mp3_does_not_remove_existing_raw_file(make_client, monkeypatch, kind):
+    client = make_client()
+    project, (line,) = setup_project(client, [{}])
+    client.patch("/api/v1/settings", json={"take_audio_format": "mp3"}).raise_for_status()
+    gen = container(client).generation
+    old = []
+    planned = threading.Event()
+    build = generation_prepare.build_task
+
+    def prepare_collision(**kwargs):
+        task = build(**kwargs)
+        folder = gen.paths.trials_dir if kind == "trial" else gen.paths.projects_dir / "朝の公園" / "takes"
+        path = folder / kwargs["out_names"][0]
+        assert not path.exists()
+        path.write_bytes(b"previous work")
+        old.append(path)
+        planned.set()
+        return task
+
+    monkeypatch.setattr(generation_prepare, "build_task", prepare_collision)
+    with use_codec_for_tests(FakeMp3Codec()):
+        if kind == "trial":
+            client.post("/api/v1/trials", json={"speaker": "あかり", "text": "試し", "count": 1}).raise_for_status()
+        else:
+            gen.enqueue(project, [line], 1)
+        assert planned.wait(10)  # queued trials are intentionally omitted from line progress
+        wait_idle(client)
+    assert len(old) == 1 and old[0].read_bytes() == b"previous work"
+    assert jobs_of(client)[0]["status"] == "done"
+    assert not list(old[0].parent.glob(".gv-*"))
+
+
+def test_rollback_does_not_publish_unregistered_takes(make_client, monkeypatch):
+    client = make_client()
+    project, (line,) = setup_project(client, [{}])
+    c = container(client)
+    events = []
+    monkeypatch.setattr(c.generation.bus, "publish", events.append)
+    with c.db.transaction() as conn:
+        conn.execute("CREATE TRIGGER fail_progress BEFORE UPDATE OF done_count ON generation_jobs "
+                     "BEGIN SELECT RAISE(ABORT, 'rollback test'); END")
+    c.generation.enqueue(project, [line], 2)
+    wait_idle(client)
+    assert takes_of(client, line) == []
+    assert jobs_of(client)[0]["done_count"] == 0 and jobs_of(client)[0]["status"] == "failed"
+    assert not [e for e in events if e["type"] == "take"]
+    assert client.get("/api/v1/diagnostics/integrity").json()["unknown_files"] == 2
+    with c.db.transaction() as conn:
+        conn.execute("DROP TRIGGER fail_progress")
+    c.generation.enqueue(project, [line], 1)
+    wait_idle(client)
+    _check_files(client, takes_of(client, line), "wav", 2)
+
+
+def test_cancel_before_worker_returns_late_result_and_retry_only_the_unfinished_takes(make_client, monkeypatch) -> None:
     client = make_client()
     project, (line,) = setup_project(client, [{"seed": 5}])
     runner = container(client).generation.runners["local"]

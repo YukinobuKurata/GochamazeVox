@@ -79,7 +79,7 @@ If you use another place or another folder name, replace `C:\Tools` in the comma
 
 **Updating from 0.9?** Start with the [backup and update instructions](GETTING_STARTED.md#update-from-09).
 
-1. Open the [v0.10.0 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.0) and download `GochamazeVox-v0.10.0-win11.zip`. Its interface is ready to use without Node.js.
+1. Open the [v0.10.1 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1) and download `GochamazeVox-v0.10.1-win11.zip`. Its interface is ready to use without Node.js.
 2. Right-click the downloaded ZIP → **Extract All**.
 3. Change the destination field to the following, then press **Extract**.
 

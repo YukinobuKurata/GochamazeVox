@@ -2,16 +2,55 @@
 from __future__ import annotations
 
 import hashlib
+import sqlite3
 from typing import Any
 
 from app.core.errors import AppError
 from app.db.database import dumps_json, loads_json
+from app.domain.batching import MAX_TAKES_PER_REQUEST
 from app.domain.fingerprint import fingerprint_parts
 from app.domain.retry import NON_RETRYABLE_ERRORS
 from app.domain.voice import resolve_voice
 from app.services import repo
 from app.services.dictionary_service import ProjectReading
 from app.services.line_service import model_fingerprint
+
+HARD_LIMIT = 200  # with the over-50 confirmation (decision 7-5)
+
+
+def validate_count(count: int, confirmed: bool) -> None:
+    if count < 1 or count > HARD_LIMIT:
+        raise AppError("validation_error", status=422, params={"fields": ["count"]})
+    if count > MAX_TAKES_PER_REQUEST and not confirmed:
+        raise AppError("too_many_takes", status=409, params={"limit": MAX_TAKES_PER_REQUEST})
+
+
+def targets(conn: sqlite3.Connection, project_id: str, line_ids: list[str]) -> tuple[str, list[sqlite3.Row]]:
+    """Resolve the complete requested set in script order under the caller's writer lock."""
+    project = conn.execute(
+        "SELECT name FROM projects WHERE id = ? AND deleted_at IS NULL", (project_id,)
+    ).fetchone()
+    if project is None:
+        raise AppError("not_found", status=404, params={"what": "project"})
+    marks = ",".join("?" * len(line_ids)) or "''"
+    rows = conn.execute(
+        f"SELECT * FROM lines WHERE project_id = ? AND deleted_at IS NULL AND id IN ({marks}) "
+        "ORDER BY order_value, created_at, rowid",
+        (project_id, *line_ids),
+    ).fetchall()
+    found = {row["id"] for row in rows}
+    missing = [line_id for line_id in line_ids if line_id not in found]
+    if missing:
+        raise AppError("not_found", status=404, params={"what": "line", "ids": missing})
+    return project["name"], rows
+
+
+def amounts_for_submission(quote: dict[str, Any], token: str | None) -> dict[str, int]:
+    if token and token != quote["preview_token"]:
+        raise AppError("preview_changed", status=409)
+    if any(item["error"] and item["add"] for item in quote["lines"]):
+        raise AppError("generation_blocked", status=409)
+    return {item["line_id"]: item["add"] for item in quote["lines"]}
 
 
 def digest(value: Any) -> str:

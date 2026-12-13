@@ -2,8 +2,8 @@
 
 # GochamazeVox（ごちゃまぜボックス）
 
-> **0.9系から更新する方へ**
-> 設定の「バックアップと復元」で**音声を含む全体バックアップ**を作成してから、[更新手順](docs/ja/GETTING_STARTED.md#09系から更新する)に進んでください。DB 8 は初回起動時に DB 9 に更新されます。旧版へ戻す場合は[復旧手順](docs/ja/TROUBLESHOOTING.md#db-9-に更新したあとで旧版に戻したい)を参照してください。
+> **0.9系・v0.10.0から更新する方へ**
+> 設定の「バックアップと復元」で**音声を含む全体バックアップ**を作成してから、[0.9系の更新手順](docs/ja/GETTING_STARTED.md#09系から更新する)または[v0.10.0の更新手順](docs/ja/GETTING_STARTED.md#v0100-から更新する)に進んでください。DB 8 は初回起動時に DB 9 に更新されます。v0.10.0 の DB 9 はそのまま使えます。
 
 <p align="center">
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
@@ -124,7 +124,7 @@ GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの�
 
 **0.9系をお使いの方**は、先に全体バックアップを作り、[更新手順](docs/ja/GETTING_STARTED.md#09系から更新する)に沿って隣の `user-data` を引き継いでください。
 
-1. [v0.10.0 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.0)から、`GochamazeVox-v0.10.0-win11.zip` をダウンロードします。この ZIP は画面をビルド済みで、Node.js を用意せずに起動できます。ZIP を右クリックして「すべて展開」を選び、短いパスの `app` フォルダ（例：`C:\Tools\GochamazeVox\app`）に展開します。台本やテイクは、その隣の `user-data` に保存されます。
+1. [v0.10.1 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1)から、`GochamazeVox-v0.10.1-win11.zip` をダウンロードします。この ZIP は画面をビルド済みで、Node.js を用意せずに起動できます。ZIP を右クリックして「すべて展開」を選び、短いパスの `app` フォルダ（例：`C:\Tools\GochamazeVox\app`）に展開します。台本やテイクは、その隣の `user-data` に保存されます。
 2. Irodori-TTS v5 の推論環境とモデルを用意します。
 3. 展開したフォルダの中にある `start.bat` のファイルを、ダブルクリックします。最初の1回だけ、このアプリの準備が自動で行われます。
 4. このアプリのウィンドウの上部にある「設定」タブを押し、設定の画面の「Irodori-TTS とモデル」の所で、v5 のフォルダとモデルの場所を入力して、「環境の確認」をします。

@@ -144,7 +144,7 @@ start.bat ─ scripts/start.ps1
 - セリフの「シード」列に値がある時は、そのセリフで**最初に作る1回**の基本のシードに使う。2回目以降の追加生成は、同じテイクが重ならないよう毎回新しい乱数を使う。
 
 ### 3-6. 生成した後の処理
-- ワーカーが WAV（v5 の出力のサンプリング周波数のまま）を出力する。保存形式が `wav` の時は、バックエンドが決めたテイクの置き場所に保存する。保存形式が `mp3` の時は、同じフォルダの一時ファイルに WAV を受け取ってから、[`audio_io.py`](../backend/app/domain/audio_io.py) で外部 FFmpeg を使って MP3 に変換する。処理には `shell=False`、`-nostdin` と原子的置き換えを使い、成功後に一時 WAV を削除する。同じ名前のファイルがある場合はエラーで停止する。
+- ワーカーが WAV（v5 の出力のサンプリング周波数のまま）を出力する。保存形式が `wav` の時は、バックエンドが決めたテイクの置き場所に保存する。保存形式が `mp3` の時は、保存先の下に今回専用の一時フォルダを作り、WAV を受け取ってから、[`audio_io.py`](../backend/app/domain/audio_io.py) で外部 FFmpeg を使って MP3 に変換する。処理には `shell=False`、`-nostdin` と原子的置き換えを使い、成功後に一時 WAV を削除する。同じ名前のファイルがある場合はエラーで停止する。
 - 生成した音声の形式（WAV／MP3）は同じプロジェクト内に混在できる。再生配信（`audio/wav`・`audio/mpeg`）、波形計算、参照音声グループへの追加、書き出し（WAV／MP3 選択と混在結合）、整合性チェック、既存 WAV テイクの一括 MP3 変換はすべて `audio_io.py` を通して扱う。
 - 前後の無音を詰める（決定 7-9）：末尾は v5 の `trim_tail` に任せる。先頭は、小さく低い音を最初の一音として残す慎重な基準で詰める。基準は段階2で、段階1の試しの音声を使って決める。
 - 透かし（SilentCipher）は v5 の既定のまま入る（決定 18-7）。
@@ -176,6 +176,20 @@ start.bat ─ scripts/start.ps1
 - 進み具合（決定 7-11）：全体（何本中何本、何セリフ中何セリフ、残り時間の目安）と、今の生成（ステップ）。残り時間は数本終わってから、最近の平均で出す。
 - 画面への知らせは SSE（`/api/v1/events`）で送る。送るのは 1 秒に数回まで。
 - 終わった時・途中で止まった時のお知らせは、画面側で出す（音、Windows の通知。決定 7-12）。
+
+### 4-1. 生成処理の分担（D-55）
+
+| 担当 | 役割 |
+|---|---|
+| [generation_service.py](../backend/app/services/generation_service.py) | 単一キュー、ジョブの状態遷移、中止・再試行の判断、ロック、進捗通知、ローカルとバッチ実行の制御 |
+| [generation_preview.py](../backend/app/services/generation_preview.py) | 件数の上限、台本順での対象照合、見積もり、条件変更の検出、追加本数の決定。受付側の書き込みトランザクションを使う |
+| [generation_prepare.py](../backend/app/services/generation_prepare.py) | 読み・話者・指紋・基準シードを解決し、名前付きの `Prepared` から実行用タスクを作る。基準シードの永続化はキュー側が行う |
+| [generation_audio.py](../backend/app/services/generation_audio.py) | 通常・試し生成の出力照合、WAV のコピー、MP3 変換、音声形式とセリフ詳細の記録。取り込み元は変更しない |
+| [take_files.py](../backend/app/services/take_files.py) と [trial_service.py](../backend/app/services/trial_service.py) | ファイル名の衝突回避とテイク・試し生成の記録。外部結果の検証と取り込みは [task_exchange.py](../backend/app/services/task_exchange.py) が担う |
+
+ローカル生成では推論・変換後に、ジョブが実行中かどうかを再確認する。テイクの登録と完了数の更新は同じトランザクションで確定する。登録を見送った場合は古い実行の進捗を加算しない。ローカル生成・外部取り込みのテイク通知はコミット成功後に限る。SQLite のロールバックでは実ファイルは元に戻らない。
+
+設定の「診断と整理」→「整合性チェック」は、プロジェクトのテイクフォルダで記録にない音声の件数と容量を表示する。未登録だけなら `ok` は真で、件数は `unknown_files`、容量は `unknown_bytes` に入る。試し生成のフォルダはこの集計に含めない。
 
 ---
 

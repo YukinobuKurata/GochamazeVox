@@ -117,7 +117,7 @@ def test_a_batch_runner_result_for_a_trial_is_stored_as_a_trial(c: TestClient, t
         job = dict(conn.execute("SELECT * FROM generation_jobs WHERE id = ?", (job_id,)).fetchone())
     settings = container(c).settings.get_all()
     prepared = gen._prepare_trial(job, settings)  # noqa: SLF001
-    task = gen._trial_task(job, prepared, settings, first_index=0, count=1)  # noqa: SLF001
+    task = prepared.task(job, gen.paths.data_dir, settings["model_kind"], first_index=0, count=1)
     take = {"index": 0, "seed": task["base_seed"], "file": "x.wav"}
     ids = container(c).exchange.register(
         task, [(take, _wav(tmp_path / "x.wav"), 24000, 0.5)], location="colab", gpu_name="T4", versions={},

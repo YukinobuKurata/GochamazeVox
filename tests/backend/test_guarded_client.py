@@ -11,7 +11,7 @@ from app.local_client import Client, supported_version
 from app.mcp.server import Server, Tools, serve
 
 
-@pytest.mark.parametrize("version", ["0.9.1", "0.10.0"])
+@pytest.mark.parametrize("version", ["0.9.1", "0.10.0", "0.10.1"])
 def test_read_only_and_pinning(tmp_path, monkeypatch, version):
     client = Client("http://127.0.0.1:18080", expect_data_dir=str(tmp_path))
     calls = []
@@ -84,7 +84,7 @@ def test_live_guarded_adapters(tmp_path):
     data = tmp_path / "確認用 データ"
     with local_server(data) as (url, _, _):
         info = cli(url, "health", "--expect-data-dir", str(data))
-        assert info["version"] == "0.10.0"
+        assert info["version"] == "0.10.1"
         assert info["data_dir_verified"] and info["port"] == int(url.rsplit(":", 1)[1])
         assert cli(url, "project", "list", "--expect-data-dir", str(tmp_path), code=3)["error"] == "wrong_data_directory"
         request = {"method": "tools/call", "id": 1, "params": {"name": "get_app_info"}}

@@ -23,7 +23,7 @@ from app.core.config import APP_NAME, APP_VERSION, AppPaths, repo_root
 from app.core.errors import AppError
 from app.core.security import is_safe_name, is_within, safe_join
 from app.db.database import Database, dumps_json, loads_json, new_id, utc_now_iso
-from app.domain.audio_io import AudioCodecError, audio_ext, encode_wav_to_mp3
+from app.domain.audio_io import AudioCodecError
 from app.domain.fingerprint import combine, fingerprint_parts
 from app.domain.seeds import job_base_seed
 from app.domain.task import (
@@ -41,6 +41,7 @@ from app.engine.engine import VERIFIED_V5_COMMIT
 from app.services import repo
 from app.services.character_assets import LORA_FILES
 from app.services.events import EventBus
+from app.services.generation_audio import GenerationAudio, line_detail
 from app.services.line_service import model_fingerprint
 from app.services.settings_service import SettingsService
 from app.services.take_files import insert_take, take_file_names, takes_dir
@@ -175,14 +176,6 @@ def _sha256(path: Path) -> str:
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
-
-
-def _audio_conditions(settings: dict[str, Any]) -> dict[str, Any]:
-    fmt = settings.get("take_audio_format", "wav")
-    out: dict[str, Any] = {"audio_format": fmt}
-    if fmt == "mp3":
-        out["mp3_bitrate_kbps"] = int(settings.get("take_mp3_bitrate_kbps", 192))
-    return out
 
 
 class TaskExchange:
@@ -423,11 +416,10 @@ class TaskExchange:
         )
         dest = takes_dir(self.paths, ctx.project)
         now = utc_now_iso()
-        fmt = settings.get("take_audio_format", "wav")
-        bitrate = int(settings.get("take_mp3_bitrate_kbps", 192))
-        ffmpeg_path = settings.get("ffmpeg_path", "")
+        audio = GenerationAudio.from_settings(settings)
         copied: list[Path] = []
         ids: list[str] = []
+        events = []
         try:
             with self.db.transaction() as conn:
                 if job_id is not None and not repo.generation_job_running(conn, job_id):
@@ -435,12 +427,7 @@ class TaskExchange:
                 names = take_file_names(self.db, self.paths, ctx, name_plan, settings, dest, len(accepted))
                 for (_, src, _, _), (_, name) in zip(accepted, names, strict=True):
                     target = dest / name
-                    if target.exists():
-                        raise AppError("take_file_exists", status=409)
-                    if fmt == "mp3":
-                        encode_wav_to_mp3(src, target, bitrate_kbps=bitrate, ffmpeg_path=ffmpeg_path)
-                    else:
-                        shutil.copy2(src, target)
+                    audio.save_wav(src, target)
                     copied.append(target)
                 for (take, _, rate, seconds), (take_no, _name), target in zip(accepted, names, copied, strict=True):
                     conditions = {
@@ -452,13 +439,8 @@ class TaskExchange:
                         "head_trim_sec": take.get("head_trim_sec"),
                         "messages": [str(m) for m in messages][:20],
                         "location": location, "gpu": gpu_name, "versions": versions,
-                        **_audio_conditions(settings),
-                        "line_detail": {
-                            "reading": ctx.line["reading"], "style_caption": ctx.line["style_caption"],
-                            "ref_set_name": ctx.line["ref_set_name"], "voice_caption": ctx.line["voice_caption"],
-                            "speed": ctx.line["speed"], "seed": ctx.line["seed"],
-                            "cfg_override": loads_json(ctx.line["cfg_override_json"], {}),
-                        },
+                        **audio.conditions(),
+                        "line_detail": line_detail(ctx.line),
                     }
                     if imported is not None:
                         conditions["imported"] = {**imported, "file": take["file"], "at": now}
@@ -471,7 +453,7 @@ class TaskExchange:
                         location=location, gpu_name=gpu_name, task_id=task["task_id"],
                     )
                     ids.append(take_id)
-                    self.bus.publish({"type": "take", "line_id": task["line_id"], "take_id": take_id, "take_no": take_no})
+                    events.append({"type": "take", "line_id": task["line_id"], "take_id": take_id, "take_no": take_no})
                 if job_id is not None:
                     conn.execute("UPDATE generation_jobs SET done_count = done_count + ? WHERE id = ?", (len(ids), job_id))
         except AudioCodecError as exc:
@@ -482,6 +464,8 @@ class TaskExchange:
             for path in copied:  # files this call copied and did not record
                 path.unlink(missing_ok=True)
             raise
+        for event in events:
+            self.bus.publish(event)
         return ids
 
     def _current_fingerprint(self, line_id: str, settings: dict[str, Any]) -> str | None:
@@ -500,10 +484,7 @@ class TaskExchange:
         """A trial voice made by a batch runner (Colab): copy into data/trials and record (stage 5a K-1)."""
         job_id = task["trial"]["job_id"]
         effective_settings = self.settings.get_all() if settings is None else settings
-        fmt = effective_settings.get("take_audio_format", "wav")
-        bitrate = int(effective_settings.get("take_mp3_bitrate_kbps", 192))
-        ffmpeg_path = effective_settings.get("ffmpeg_path", "")
-        ext = audio_ext(fmt)
+        audio = GenerationAudio.from_settings(effective_settings)
         with self.db.readonly() as conn:
             row = conn.execute("SELECT * FROM generation_jobs WHERE id = ?", (job_id,)).fetchone()
             if row is None:
@@ -513,7 +494,7 @@ class TaskExchange:
             "model": {"kind": task["model_kind"]}, "request": dict(task["request"]), "voice": task.get("voice") or {},
             "location": location, "gpu": gpu_name, "versions": versions,
             "dictionary_entries": sorted(ctx.spoken.applied), "source_text": ctx.spoken.source,
-            **_audio_conditions(effective_settings),
+            **audio.conditions(),
         }
         self.paths.trials_dir.mkdir(parents=True, exist_ok=True)
         copied: list[Path] = []
@@ -523,13 +504,10 @@ class TaskExchange:
                     return []
                 for take, src, _, _ in accepted:
                     name = trial_file_names(
-                        job_id, task["first_index"] + int(take["index"]), 1, self.paths.trials_dir, ext=ext,
+                        job_id, task["first_index"] + int(take["index"]), 1, self.paths.trials_dir, ext=audio.extension,
                     )[0]
                     target = self.paths.trials_dir / name
-                    if fmt == "mp3":
-                        encode_wav_to_mp3(src, target, bitrate_kbps=bitrate, ffmpeg_path=ffmpeg_path)
-                    else:
-                        shutil.copy2(src, target)
+                    audio.save_wav(src, target)
                     copied.append(target)
                 files = [(target, int(take["seed"]), float(seconds), int(rate))
                          for (take, _, rate, seconds), target in zip(accepted, copied, strict=True)]

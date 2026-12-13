@@ -19,41 +19,27 @@ from app.core.errors import AppError
 from app.db.database import Database, dumps_json, loads_json, new_id, utc_now_iso
 from app.domain.audio_io import (
     AudioCodecError,
-    audio_ext,
-    encode_wav_to_mp3,
-    ensure_ffmpeg,
     probe_ffmpeg,
 )
-from app.domain.batching import MAX_TAKES_PER_REQUEST, halve, next_chunk
-from app.domain.fingerprint import combine, fingerprint_parts
+from app.domain.batching import halve, next_chunk
 from app.domain.retry import NON_RETRYABLE_ERRORS, can_retry_job
-from app.domain.seeds import candidate_seed, job_base_seed
-from app.domain.task import TaskError, build_task
-from app.domain.voice import resolve_voice, sampling_fields
+from app.domain.task import TaskError
 from app.engine.client import WorkerCommand, WorkerCrashed, WorkerReplyError
 from app.engine.engine import Engine, EngineNotConfigured
 from app.engine.runner import LocalRunner, Runner
-from app.services import generation_preview, repo
+from app.services import generation_preview, repo, take_files
 from app.services.events import EventBus
-from app.services.line_service import model_fingerprint
+from app.services.generation_audio import GenerationAudio
+from app.services.generation_prepare import Prepared, prepare
 from app.services.settings_service import SettingsService
-from app.services.take_files import insert_take, take_file_names, takes_dir
+from app.services.take_files import take_file_names, takes_dir
 from app.services.trial_service import TrialContext, record_trials, trial_context, trial_file_names
 
 log = logging.getLogger(__name__)
 
-HARD_LIMIT = 200  # with the over-50 confirmation (decision 7-5)
 ACTIVE = ("queued", "running", "paused")
 STATUS_INTERVAL = 0.25  # seconds between progress events
 ETA_MIN_TAKES = 3
-
-
-def _audio_conditions(settings: dict[str, Any]) -> dict[str, Any]:
-    fmt = settings.get("take_audio_format", "wav")
-    out: dict[str, Any] = {"audio_format": fmt}
-    if fmt == "mp3":
-        out["mp3_bitrate_kbps"] = int(settings.get("take_mp3_bitrate_kbps", 192))
-    return out
 
 
 class GenerationService:
@@ -139,10 +125,7 @@ class GenerationService:
             raise AppError("location_unavailable", status=409, params={"location": location})
         if location == "colab" and not settings.get("colab_consented"):
             raise AppError("colab_consent_required", status=409)
-        if count < 1 or count > HARD_LIMIT:
-            raise AppError("validation_error", status=422, params={"fields": ["count"]})
-        if count > MAX_TAKES_PER_REQUEST and not confirm_over_limit:
-            raise AppError("too_many_takes", status=409, params={"limit": MAX_TAKES_PER_REQUEST})
+        generation_preview.validate_count(count, confirm_over_limit)
         if (
             not preview
             and settings.get("take_audio_format", "wav") == "mp3"
@@ -161,21 +144,7 @@ class GenerationService:
                     if signature != previous["signature"]:
                         raise AppError("request_conflict", status=409)
                     return loads_json(previous["result_json"], {})
-            project = conn.execute(
-                "SELECT name FROM projects WHERE id = ? AND deleted_at IS NULL", (project_id,)
-            ).fetchone()
-            if project is None:
-                raise AppError("not_found", status=404, params={"what": "project"})
-            marks = ",".join("?" * len(line_ids)) or "''"
-            rows = conn.execute(
-                f"SELECT * FROM lines WHERE project_id = ? AND deleted_at IS NULL AND id IN ({marks}) "
-                "ORDER BY order_value, created_at, rowid",
-                (project_id, *line_ids),
-            ).fetchall()
-            found = {row["id"] for row in rows}
-            missing = [line_id for line_id in line_ids if line_id not in found]
-            if missing:
-                raise AppError("not_found", status=404, params={"what": "line", "ids": missing})
+            project_name, rows = generation_preview.targets(conn, project_id, line_ids)
             amounts = {}
             conditions = {}
             if preview or preview_token or request_id or mode == "total":
@@ -183,7 +152,7 @@ class GenerationService:
                 settings = self.settings.get_all()
                 quote, conditions = generation_preview.describe(
                     conn, project_id, rows, settings, options, self.paths.data_dir, count, mode, respect_generate_flag,
-                    project_name=project["name"] if production else None)
+                    project_name=project_name if production else None)
                 if preview:
                     return quote
                 if (
@@ -191,11 +160,7 @@ class GenerationService:
                     and not probe_ffmpeg(settings.get("ffmpeg_path", ""))["available"]
                 ):
                     raise AppError("ffmpeg_not_found", status=409)
-                if preview_token and preview_token != quote["preview_token"]:
-                    raise AppError("preview_changed", status=409)
-                if any(item["error"] and item["add"] for item in quote["lines"]):
-                    raise AppError("generation_blocked", status=409)
-                amounts = {item["line_id"]: item["add"] for item in quote["lines"]}
+                amounts = generation_preview.amounts_for_submission(quote, preview_token)
             if not conn.execute(f"SELECT 1 FROM generation_jobs WHERE status IN {ACTIVE}").fetchone():
                 self._session_started = now
                 self._recent.clear()
@@ -527,6 +492,8 @@ class GenerationService:
                 self._run_line_job(job, settings, runner)
             else:
                 self._run_trial_job(job, settings, runner)
+        except AudioCodecError as exc:
+            self._finish(job_id, "failed", exc.code, {"detail": exc.detail})
         except EngineNotConfigured as exc:
             self._finish(job_id, "failed", "engine_not_configured", {"params": {"what": exc.what}})
         except TaskError as exc:
@@ -548,20 +515,13 @@ class GenerationService:
 
     def _run_line_job(self, job: dict[str, Any], settings: dict[str, Any], runner: Runner) -> None:
         job_id = job["id"]
-        fmt = settings.get("take_audio_format", "wav")
-        bitrate = int(settings.get("take_mp3_bitrate_kbps", 192))
-        ffmpeg_path = settings.get("ffmpeg_path", "")
-        if fmt == "mp3":
-            try:
-                ensure_ffmpeg(ffmpeg_path)
-            except AudioCodecError as exc:
-                self._finish(job_id, "failed", exc.code, {"detail": exc.detail})
-                return None
+        audio = GenerationAudio.from_settings(settings)
+        audio.check_codec()
         options = loads_json(job["options_json"], {})
         prepared = self._prepare(job, settings, options)
         if prepared is None:
             return None
-        ctx, plan, fields, parts, fingerprint, base = prepared
+        ctx, plan = prepared.ctx, prepared.plan
         line = ctx.line
 
         folder = takes_dir(self.paths, ctx.project)
@@ -573,98 +533,57 @@ class GenerationService:
             size = next_chunk(requested - done, runner.chunk_size)
             names = take_file_names(self.db, self.paths, ctx, plan, settings, folder, size)
             final_names = [n for _, n in names]
-            if fmt == "mp3":
-                out_names = [f".{Path(n).stem[:40]}.{job_id[:8]}.{done + i}.raw.wav" for i, n in enumerate(final_names)]
-            else:
-                out_names = final_names
-            task = build_task(
-                line_id=line["id"], project_id=ctx.project["id"], fields=fields, plan=plan, data_dir=self.paths.data_dir,
-                fingerprint=fingerprint, fingerprint_parts=parts, model_kind=settings["model_kind"], base_seed=base,
-                first_index=done, count=size, out_names=out_names, job_id=job_id,
+            task = prepared.task(
+                job, self.paths.data_dir, settings["model_kind"], first_index=done,
+                count=size, out_names=audio.worker_names(final_names),
             )
             self._current.update({"stage": "generating", "step": None, "chunk": size, "done_in_job": done, "requested_in_job": requested})
             self._publish_status(force=True)
             if not self._can_run_local(job_id):
                 return
-            raw_paths = [folder / n for n in out_names] if fmt == "mp3" else []
-            for rp in raw_paths:
-                rp.unlink(missing_ok=True)
             started = time.monotonic()
             try:
-                try:
-                    result = runner.run(task, settings, folder, canceled=self._stop_current.is_set)
-                except WorkerReplyError as exc:
-                    smaller = halve(runner.chunk_size) if exc.code == "OOM" else None
-                    if smaller is None:
-                        raise
-                    log.info("Out of GPU memory with %d takes per call; trying %d", runner.chunk_size, smaller)
-                    runner.chunk_size = smaller
-                    continue
-                if fmt == "mp3":
-                    encoded_paths: list[Path] = []
-                    try:
-                        for take, final_name in zip(result.get("takes", []), final_names, strict=True):
-                            target = folder / final_name
-                            encode_wav_to_mp3(
-                                Path(take["path"]), target, bitrate_kbps=bitrate, ffmpeg_path=ffmpeg_path,
-                            )
-                            encoded_paths.append(target)
-                            take["path"] = str(target)
-                    except AudioCodecError as exc:
-                        for mp3 in encoded_paths:
-                            mp3.unlink(missing_ok=True)
-                        self._finish(job_id, "failed", exc.code, {"detail": exc.detail})
-                        return None
-                    except Exception:
-                        for mp3 in encoded_paths:
-                            mp3.unlink(missing_ok=True)
-                        raise
-            finally:
-                for rp in raw_paths:
-                    rp.unlink(missing_ok=True)
-            self._recent.append((size, time.monotonic() - started))
-            self._store_takes(job_id, ctx, plan, task, fields, names, result, settings)
-            done += size
+                result = audio.run_local(runner, task, settings, folder, final_names, self._stop_current.is_set)
+            except WorkerReplyError as exc:
+                smaller = halve(runner.chunk_size) if exc.code == "OOM" else None
+                if smaller is None:
+                    raise
+                log.info("Out of GPU memory with %d takes per call; trying %d", runner.chunk_size, smaller)
+                runner.chunk_size = smaller
+                continue
+            ids = take_files.store_local_takes(self.db, self.paths, prepared, task, names, result, audio)
+            if not ids:  # canceled or already queued for retry while the worker was finishing
+                return
+            self._recent.append((len(ids), time.monotonic() - started))
+            for take_id, (take_no, _) in zip(ids, names, strict=True):
+                self.bus.publish({"type": "take", "line_id": line["id"], "take_id": take_id, "take_no": take_no})
+            done += len(ids)
         self._finish(job_id, "done")
         return None
 
-    def _prepare(self, job: dict[str, Any], settings: dict[str, Any], options: dict[str, Any]) -> tuple[Any, ...] | None:
-        """Voice, text, fingerprint and base seed of a job. None when the job failed here."""
-        job_id = job["id"]
+    def _prepare(
+        self, job: dict[str, Any], settings: dict[str, Any], options: dict[str, Any],
+    ) -> Prepared[repo.LineContext] | None:
         with self.db.readonly() as conn:
             ctx = repo.line_context(conn, job["line_id"], self.paths.data_dir)
-            fixed_seed = repo.character_fixed_seed(conn, ctx.line["speaker"]) if ctx else None
+            fixed = repo.character_fixed_seed(conn, ctx.line["speaker"]) if ctx else None
         if ctx is None or ctx.line["deleted_at"]:
-            self._finish(job_id, "failed", "line_not_found")
+            self._finish(job["id"], "failed", "line_not_found")
             return None
-        line = ctx.line
-        plan = resolve_voice(
-            repo.line_input(line), ctx.character, model_kind=settings["model_kind"], use_lora=not options.get("no_lora")
-        )
-        if plan.error:
-            self._finish(job_id, "failed", plan.error, {"params": plan.error_params})
-            return None
-        # Stage 5 applies the dictionaries here. Tags stay as written (decision 10-6).
-        text = ctx.spoken.text
-        if not text:
-            self._finish(job_id, "failed", "empty_text")
-            return None
-        parts = fingerprint_parts(text, plan, model=model_fingerprint(settings), source_text=ctx.spoken.source)
-        if options.get("conditions_digest") and (
-            not generation_preview.assets_available(plan)
-            or options["conditions_digest"] != generation_preview.condition_digest(parts, line, fixed_seed, settings)
-        ):
-            self._finish(job_id, "failed", "preview_changed")
-            return None
-        base = options.get("resolved_base_seed")
-        if base is None:
-            line_seed = line["seed"] if line["seed"] is not None else fixed_seed
-            base = job_base_seed(explicit=options.get("base_seed"), line_seed=line_seed, first_generation=not ctx.has_takes)
-            self._save_base_seed(job_id, base)
-        return ctx, plan, sampling_fields(plan, text), parts, combine(parts), base
+        return self._resolve(job["id"], ctx, settings, options, fixed)
 
-    # ------------------------------------------------------------------------- batches
-    MAX_BATCH_JOBS = 500
+    def _resolve[Context: (repo.LineContext, TrialContext)](
+        self, job_id: str, ctx: Context, settings: dict[str, Any], options: dict[str, Any], fixed: int | None,
+    ) -> Prepared[Context] | None:
+        try:
+            prepared = prepare(ctx, settings, options, fixed)
+        except AppError as exc:
+            detail = None if exc.code in ("empty_text", "preview_changed") else {"params": exc.params}
+            self._finish(job_id, "failed", exc.code, detail)
+            return None
+        if options.get("resolved_base_seed") is None:
+            self._save_base_seed(job_id, prepared.base_seed)
+        return prepared
 
     def _save_base_seed(self, job_id: str, base: int) -> None:
         with self.db.transaction() as conn:
@@ -674,7 +593,7 @@ class GenerationService:
             )
 
     # ---------------------------------------------------------------------------- trials
-    def _prepare_trial(self, job: dict[str, Any], settings: dict[str, Any]) -> tuple[Any, ...] | None:
+    def _prepare_trial(self, job: dict[str, Any], settings: dict[str, Any]) -> Prepared[TrialContext] | None:
         """Voice, text, fingerprint and base seed of a trial job (K-1). None when the job failed here."""
         job_id = job["id"]
         try:
@@ -684,37 +603,10 @@ class GenerationService:
         except AppError as exc:
             self._finish(job_id, "failed", exc.code, {"params": exc.params})
             return None
-        plan = resolve_voice(repo.line_input(ctx.line), ctx.character, model_kind=settings["model_kind"])
-        if plan.error:
-            self._finish(job_id, "failed", plan.error, {"params": plan.error_params})
-            return None
-        text = ctx.spoken.text
-        if not text:
-            self._finish(job_id, "failed", "empty_text")
-            return None
-        parts = fingerprint_parts(text, plan, model=model_fingerprint(settings), source_text=ctx.spoken.source)
-        options = loads_json(job["options_json"], {})
-        base = options.get("resolved_base_seed")
-        if base is None:
-            seed = ctx.request.get("seed")
-            base = job_base_seed(explicit=None, line_seed=seed if seed is not None else fixed_seed, first_generation=True)
-            self._save_base_seed(job_id, base)
-        return ctx, plan, sampling_fields(plan, text), parts, combine(parts), base
-
-    def _trial_task(self, job: dict[str, Any], prepared: tuple[Any, ...], settings: dict[str, Any], *,
-                    first_index: int, count: int, out_names: list[str] | None = None) -> dict[str, Any]:
-        ctx, plan, fields, parts, fingerprint, base = prepared
-        task = build_task(
-            line_id=job["id"], project_id=ctx.request.get("project_id") or "", fields=fields, plan=plan,
-            data_dir=self.paths.data_dir, fingerprint=fingerprint, fingerprint_parts=parts,
-            model_kind=settings["model_kind"], base_seed=base, first_index=first_index, count=count,
-            out_names=out_names, job_id=job["id"],
-        )
-        task["trial"] = {"job_id": job["id"], "kind": job["kind"]}
-        return task
+        return self._resolve(job_id, ctx, settings, loads_json(job["options_json"], {}), fixed_seed)
 
     def trial_conditions(self, ctx: TrialContext, plan: Any, fields: dict[str, Any], runtime: dict[str, Any],
-                         settings: dict[str, Any]) -> dict[str, Any]:
+                         settings: dict[str, Any], audio: GenerationAudio | None = None) -> dict[str, Any]:
         return {
             "model": {"kind": settings["model_kind"], **(runtime.get("model") or {})},
             "request": dict(fields),
@@ -722,76 +614,43 @@ class GenerationService:
             "speed": plan.speed, "warnings": plan.warnings,
             "location": runtime.get("location", "local"), "gpu": runtime.get("gpu_name"),
             "dictionary_entries": sorted(ctx.spoken.applied), "source_text": ctx.spoken.source,
-            **_audio_conditions(settings),
+            **(audio or GenerationAudio.from_settings(settings)).conditions(),
         }
 
     def _run_trial_job(self, job: dict[str, Any], settings: dict[str, Any], runner: Runner) -> None:
         job_id = job["id"]
-        fmt = settings.get("take_audio_format", "wav")
-        bitrate = int(settings.get("take_mp3_bitrate_kbps", 192))
-        ffmpeg_path = settings.get("ffmpeg_path", "")
-        if fmt == "mp3":
-            try:
-                ensure_ffmpeg(ffmpeg_path)
-            except AudioCodecError as exc:
-                self._finish(job_id, "failed", exc.code, {"detail": exc.detail})
-                return None
+        audio = GenerationAudio.from_settings(settings)
+        audio.check_codec()
         prepared = self._prepare_trial(job, settings)
         if prepared is None:
             return None
-        ctx, plan, fields = prepared[0], prepared[1], prepared[2]
         folder = self.paths.trials_dir
         folder.mkdir(parents=True, exist_ok=True)
         done, requested = int(job["done_count"]), int(job["requested_count"])
-        final_names = trial_file_names(job_id, done, requested - done, folder, ext=audio_ext(fmt))
-        if fmt == "mp3":
-            out_names = [f".{Path(n).stem[:40]}.{job_id[:8]}.{done + i}.raw.wav" for i, n in enumerate(final_names)]
-        else:
-            out_names = final_names
-        task = self._trial_task(job, prepared, settings, first_index=done, count=requested - done, out_names=out_names)
+        final_names = trial_file_names(job_id, done, requested - done, folder, ext=audio.extension)
+        task = prepared.task(
+            job, self.paths.data_dir, settings["model_kind"], first_index=done,
+            count=requested - done, out_names=audio.worker_names(final_names),
+        )
         self._current.update({"stage": "generating", "chunk": requested - done})
         self._publish_status(force=True)
         if not self._can_run_local(job_id):
             return
-        raw_paths = [folder / n for n in out_names] if fmt == "mp3" else []
-        for rp in raw_paths:
-            rp.unlink(missing_ok=True)
-        try:
-            result = runner.run(task, settings, folder, canceled=self._stop_current.is_set)
-            if fmt == "mp3":
-                encoded_paths: list[Path] = []
-                try:
-                    for take, final_name in zip(result.get("takes", []), final_names, strict=True):
-                        target = folder / final_name
-                        encode_wav_to_mp3(
-                            Path(take["path"]), target, bitrate_kbps=bitrate, ffmpeg_path=ffmpeg_path,
-                        )
-                        encoded_paths.append(target)
-                        take["path"] = str(target)
-                except AudioCodecError as exc:
-                    for mp3 in encoded_paths:
-                        mp3.unlink(missing_ok=True)
-                    self._finish(job_id, "failed", exc.code, {"detail": exc.detail})
-                    return None
-                except Exception:
-                    for mp3 in encoded_paths:
-                        mp3.unlink(missing_ok=True)
-                    raise
-        finally:
-            for rp in raw_paths:
-                rp.unlink(missing_ok=True)
+        result = audio.run_local(runner, task, settings, folder, final_names, self._stop_current.is_set)
         runtime = result.get("runtime") or {}
-        conditions = self.trial_conditions(ctx, plan, fields, runtime, settings)
+        conditions = self.trial_conditions(prepared.ctx, prepared.plan, prepared.fields, runtime, settings, audio)
         files = [(Path(t["path"]), int(t["seed"]), float(t["duration_sec"]), int(t["sample_rate"])) for t in result.get("takes", [])]
         with self.db.transaction() as conn:
             if not repo.generation_job_running(conn, job_id):
                 return
-            ids = record_trials(conn, self.paths, ctx, files, conditions)
+            ids = record_trials(conn, self.paths, prepared.ctx, files, conditions)
             conn.execute("UPDATE generation_jobs SET done_count = ? WHERE id = ?", (done + len(ids), job_id))
         for trial_id in ids:
             self.bus.publish({"type": "trial", "job_id": job_id, "trial_id": trial_id})
         self._finish(job_id, "done")
         return None
+
+    MAX_BATCH_JOBS = 500
 
     def _run_batch(self, location: str, runner: Any) -> None:
         """All waiting jobs of a batch runner (Colab) in one go (D-46): one rented GPU, one package."""
@@ -815,21 +674,14 @@ class GenerationService:
             if left <= 0:
                 self._finish(job["id"], "done")
                 continue
-            if job["kind"] != "line":
-                trial = self._prepare_trial(job, settings)
-                if trial is None:
-                    continue
-                tasks.append(self._trial_task(job, trial, settings, first_index=int(job["done_count"]), count=left))
-                requested[job["id"]] = int(job["requested_count"])
-                continue
-            prepared = self._prepare(job, settings, options)
+            if job["kind"] == "line":
+                prepared = self._prepare(job, settings, options)
+            else:
+                prepared = self._prepare_trial(job, settings)
             if prepared is None:
                 continue
-            ctx, plan, fields, parts, fingerprint, base = prepared
-            tasks.append(build_task(
-                line_id=ctx.line["id"], project_id=ctx.project["id"], fields=fields, plan=plan, data_dir=self.paths.data_dir,
-                fingerprint=fingerprint, fingerprint_parts=parts, model_kind=settings["model_kind"], base_seed=base,
-                first_index=int(job["done_count"]), count=left, job_id=job["id"],
+            tasks.append(prepared.task(
+                job, self.paths.data_dir, settings["model_kind"], first_index=int(job["done_count"]), count=left,
             ))
             requested[job["id"]] = int(job["requested_count"])
         with self._cond:
@@ -870,13 +722,12 @@ class GenerationService:
             self._publish_status(force=True)
 
         outcome = {"tasks": {}}
-        if settings.get("take_audio_format", "wav") == "mp3":
-            try:
-                ensure_ffmpeg(settings.get("ffmpeg_path", ""))
-            except AudioCodecError as exc:
-                for task in ready:
-                    self._finish(task["job_id"], "failed", exc.code, {"detail": exc.detail})
-                return
+        try:
+            GenerationAudio.from_settings(settings).check_codec()
+        except AudioCodecError as exc:
+            for task in ready:
+                self._finish(task["job_id"], "failed", exc.code, {"detail": exc.detail})
+            return
         if not self._stop_current.is_set():
             outcome = runner.run_batch(
                 ready, settings, on_status=on_status, on_take=on_take, canceled=self._stop_current.is_set,
@@ -899,62 +750,6 @@ class GenerationService:
                     self._park(job_id, "queued")
                 else:
                     self._finish(job_id, "failed", error or outcome.get("error") or "colab_incomplete")
-
-    def _store_takes(
-        self, job_id: str, ctx: repo.LineContext, plan: Any, task: dict[str, Any], fields: dict[str, Any],
-        names: list[tuple[int, str]], result: dict[str, Any], settings: dict[str, Any],
-    ) -> None:
-        runtime = result.get("runtime") or {}
-        now = utc_now_iso()
-        done = task["first_index"]
-        with self.db.transaction() as conn:
-            if not repo.generation_job_running(conn, job_id):
-                return
-            for index, ((take_no, _), take) in enumerate(zip(names, result.get("takes", []), strict=True)):
-                path = Path(take["path"]).resolve()
-                expected = candidate_seed(task["base_seed"], done + index)
-                if int(take["seed"]) != expected:
-                    log.warning("Seed differs from the plan: %s != %s", take["seed"], expected)
-                conditions = {
-                    "model": {"kind": settings["model_kind"], **(runtime.get("model") or {})},
-                    "irodori_commit": (runtime.get("versions") or {}).get("irodori_commit"),
-                    "request": dict(fields),
-                    "voice": {
-                        "mode": plan.mode, "character": plan.character_slug, "ref_set": plan.ref_set_name,
-                        "ref_files": [{"path": str(p), "sha256": s} for p, s in zip(plan.ref_paths, plan.ref_sha256, strict=True)],
-                        "speaker_inversion_sha256": plan.si_sha256, "lora_sha256": plan.lora_sha256,
-                    },
-                    "speed": plan.speed,
-                    "warnings": plan.warnings,
-                    "messages": result.get("messages", []),
-                    "head_trim_sec": take.get("head_trim_sec"),
-                    "num_candidates_in_call": len(names),
-                    "location": runtime.get("location", "local"),
-                    "gpu": runtime.get("gpu_name"),
-                    "versions": runtime.get("versions") or {},
-                    **_audio_conditions(settings),
-                    "line_detail": {
-                        "reading": ctx.line["reading"],
-                        "style_caption": ctx.line["style_caption"],
-                        "ref_set_name": ctx.line["ref_set_name"],
-                        "voice_caption": ctx.line["voice_caption"],
-                        "speed": ctx.line["speed"],
-                        "seed": ctx.line["seed"],
-                        "cfg_override": loads_json(ctx.line["cfg_override_json"], {}),
-                    },
-                }
-                take_id = insert_take(
-                    conn, line_id=ctx.line["id"], take_no=take_no,
-                    file_rel_path=path.relative_to(self.paths.data_dir.resolve()).as_posix(),
-                    duration_sec=take["duration_sec"], sample_rate=take["sample_rate"], seed=take["seed"],
-                    base_seed=task["base_seed"], candidate_index=done + index, fingerprint=task["fingerprint"],
-                    fingerprint_parts=task["fingerprint_parts"], conditions=conditions, job_id=job_id, created_at=now,
-                    location=runtime.get("location", "local"), gpu_name=runtime.get("gpu_name"), task_id=task["task_id"],
-                )
-                self.bus.publish({"type": "take", "line_id": ctx.line["id"], "take_id": take_id, "take_no": take_no})
-            conn.execute(
-                "UPDATE generation_jobs SET done_count = ? WHERE id = ?", (done + len(names), job_id)
-            )
 
     # ---------------------------------------------------------------------------- events
     def _on_worker_event(self, event: dict[str, Any]) -> None:

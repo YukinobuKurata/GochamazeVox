@@ -87,7 +87,7 @@ uv は、Python（プログラムを動かすための仕組み）の準備を�
 
 **0.9系をお使いの方**は、[全体バックアップと更新手順](GETTING_STARTED.md#09系から更新する)から進めてください。
 
-1. [v0.10.0 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.0)を開き、`GochamazeVox-v0.10.0-win11.zip` をダウンロードします。画面はビルド済みなので、Node.js の準備は不要です。
+1. [v0.10.1 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1)を開き、`GochamazeVox-v0.10.1-win11.zip` をダウンロードします。画面はビルド済みなので、Node.js の準備は不要です。
 2. ダウンロードした ZIP のファイルを右クリックして、表示されたメニューの中の「**すべて展開**」を押します。
 3. 表示されたウィンドウの中にある「ファイルを下のフォルダーに展開する」の欄を、次のように書き換えてから、「展開」ボタンを押します。
 

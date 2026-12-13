@@ -10,13 +10,12 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import threading
 import wave
 import zlib
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkstemp
 from typing import Any, Literal, Protocol
 
 AudioFormat = Literal["wav", "mp3"]
@@ -59,7 +58,10 @@ def estimate_mp3_bytes(duration_sec: float, bitrate_kbps: int = DEFAULT_MP3_BITR
 
 
 def _temp_part(target: Path, ext: str) -> Path:
-    return target.with_name(f".{target.stem}.{os.getpid()}.{threading.get_ident()}.part{ext}")
+    # Reserve a short unique name. A part left by an earlier run is never ours to delete.
+    fd, path = mkstemp(dir=target.parent, prefix=".gv-", suffix=f".part{ext}")
+    os.close(fd)
+    return Path(path)
 
 
 def _commit_part(part: Path, target: Path, *, overwrite: bool) -> None:

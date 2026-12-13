@@ -1,6 +1,7 @@
 """D-54 (A-1..A-5): MP3 generation, task import, audio streaming, waveforms, ref clips, and batch WAV->MP3 conversion."""
 from __future__ import annotations
 
+import hashlib
 import math
 import struct
 import subprocess
@@ -17,7 +18,13 @@ from fastapi.testclient import TestClient
 
 from app.core.config import repo_root
 from app.db.database import loads_json
-from app.domain.audio_io import FakeMp3Codec, is_mp3_bytes, is_wav_bytes, use_codec_for_tests
+from app.domain.audio_io import (
+    AudioCodecError,
+    FakeMp3Codec,
+    is_mp3_bytes,
+    is_wav_bytes,
+    use_codec_for_tests,
+)
 from app.engine.engine import VERIFIED_V5_COMMIT, fake_worker_command
 from app.main import create_app
 from app.services import repo
@@ -170,6 +177,39 @@ def test_local_and_trial_mp3_generation_and_no_stale_on_format_switch(make_clien
     assert client.get(f"/api/v1/projects/{project_id}/lines").json()["lines"][0]["stale"] == []
 
 
+@pytest.mark.parametrize("kind", ["line", "trial"])
+def test_mp3_conversion_failure_only_cleans_own_outputs(make_client, kind):
+    class FailSecond(FakeMp3Codec):
+        calls = 0
+
+        def encode_wav_to_mp3(self, *args):
+            self.calls += 1
+            super().encode_wav_to_mp3(*args)
+            if self.calls == 2:
+                raise AudioCodecError("audio_encode_failed", "second take")
+
+    client = make_client()
+    pid, char, (line, _) = _setup_project(client)
+    c = _container(client)
+    client.patch("/api/v1/settings", json={"take_audio_format": "mp3"}).raise_for_status()
+    folder = c.paths.trials_dir if kind == "trial" else c.paths.projects_dir / "朝の公園" / "takes"
+    folder.mkdir(parents=True, exist_ok=True)
+    existing = folder / "prior.mp3"
+    existing.write_bytes(b"keep")
+    with use_codec_for_tests(FailSecond()):
+        if kind == "trial":
+            client.post("/api/v1/trials", json={"character_id": char, "text": "試し", "count": 2}).raise_for_status()
+        else:
+            c.generation.enqueue(pid, [line], 2)
+        _wait_idle(client)
+    assert list(folder.iterdir()) == [existing] and existing.read_bytes() == b"keep"
+    with c.db.readonly() as conn:
+        job = conn.execute("SELECT status, error_code, done_count FROM generation_jobs").fetchone()
+        assert tuple(job) == ("failed", "audio_encode_failed", 0)
+        assert conn.execute("SELECT COUNT(*) FROM trials").fetchone()[0] == 0
+    assert not _takes_of(client, line)
+
+
 def test_missing_ffmpeg_rejects_mp3_enqueue_and_keeps_env_check_ok(
     make_client: Callable[..., TestClient], tmp_path: Path,
 ) -> None:
@@ -261,6 +301,8 @@ def test_external_task_exchange_imports_as_mp3(make_client: Callable[..., TestCl
 
     client.patch("/api/v1/settings", json={"take_audio_format": "mp3", "take_mp3_bitrate_kbps": 192}).raise_for_status()
 
+    originals = {p: hashlib.sha256(p.read_bytes()).digest() for p in (work / "results").rglob("*.wav")}
+    assert len(originals) == 2
     with use_codec_for_tests(FakeMp3Codec(available=False)):
         failed_imp = client.post("/api/v1/generation/tasks/import", json={"path": str(work / "results")})
         assert failed_imp.status_code == 409
@@ -280,6 +322,9 @@ def test_external_task_exchange_imports_as_mp3(make_client: Callable[..., TestCl
         cond = loads_json(take["conditions_json"], {})
         assert cond["audio_format"] == "mp3" and cond["mp3_bitrate_kbps"] == 192
 
+        assert cond["line_detail"]["cfg_override"] == {} and cond["imported"]["file"]
+    assert all(hashlib.sha256(p.read_bytes()).digest() == digest for p, digest in originals.items())
+
     # Trial registration through TaskExchange.register (Colab batch path) also encodes to MP3.
     client.post("/api/v1/generation/pause").raise_for_status()
     with use_codec_for_tests(FakeMp3Codec()):
@@ -289,7 +334,7 @@ def test_external_task_exchange_imports_as_mp3(make_client: Callable[..., TestCl
             job = dict(conn.execute("SELECT * FROM generation_jobs WHERE id = ?", (t_job_id,)).fetchone())
         settings = c.settings.get_all()
         prepared = c.generation._prepare_trial(job, settings)  # noqa: SLF001
-        task = c.generation._trial_task(job, prepared, settings, first_index=0, count=1)  # noqa: SLF001
+        task = prepared.task(job, c.generation.paths.data_dir, settings["model_kind"], first_index=0, count=1)
         staged_wav = _sine_wav(tmp_path / "colab_trial.wav", seconds=0.5)
         trial_ids = c.exchange.register(
             task,

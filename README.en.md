@@ -2,8 +2,8 @@
 
 # GochamazeVox
 
-> **Updating from 0.9**
-> Under Settings → Backup and restore, create a **full backup that includes audio**, then follow the [update instructions](docs/GETTING_STARTED.md#update-from-09). The first launch upgrades a schema 8 database to schema 9. See the [recovery instructions](docs/TROUBLESHOOTING.md#returning-to-an-older-version-after-a-schema-9-upgrade) if you need to return to an earlier version.
+> **Updating from 0.9 or v0.10.0**
+> Under Settings → Backup and restore, create a **full backup that includes audio**, then follow the instructions for [updating from 0.9](docs/GETTING_STARTED.md#update-from-09) or [updating from v0.10.0](docs/GETTING_STARTED.md#update-from-v0100). The first launch upgrades a schema 8 database to schema 9. A v0.10.0 database stays at schema 9.
 
 <p align="center">
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
@@ -120,7 +120,7 @@ Instead of this PC's GPU, you can also generate with Google Colab on your own Go
 
 **Updating from 0.9?** Start by creating a full backup, then follow the [update instructions](docs/GETTING_STARTED.md#update-from-09) to keep your existing `user-data`.
 
-1. Download `GochamazeVox-v0.10.0-win11.zip` from the [v0.10.0 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.0). The ZIP includes the built interface and can start without Node.js. Right-click the ZIP, choose **Extract All**, and extract it into an `app` folder at a short path, such as `C:\Tools\GochamazeVox\app`. Scripts and takes are saved in the neighboring `user-data` folder.
+1. Download `GochamazeVox-v0.10.1-win11.zip` from the [v0.10.1 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1). The ZIP includes the built interface and can start without Node.js. Right-click the ZIP, choose **Extract All**, and extract it into an `app` folder at a short path, such as `C:\Tools\GochamazeVox\app`. Scripts and takes are saved in the neighboring `user-data` folder.
 2. Prepare the Irodori-TTS v5 inference environment and the models.
 3. Double-click `start.bat` in the extracted folder. The first time, setup runs automatically.
 4. In **Settings** → **Irodori-TTS and model**, enter the v5 folder and model locations, and run the **Environment check**.

@@ -1,6 +1,7 @@
 """Take file names and take records, shared by the generation queue and the result import (D-43)."""
 from __future__ import annotations
 
+import logging
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -8,10 +9,15 @@ from typing import Any
 
 from app.core.config import AppPaths
 from app.core.security import MAX_PATH_LENGTH
-from app.db.database import Database, dumps_json, new_id
+from app.db.database import Database, dumps_json, new_id, utc_now_iso
 from app.domain.audio_io import audio_ext
 from app.domain.filenames import NameContext, fit_to_folder, with_suffix
+from app.domain.seeds import candidate_seed
 from app.services import repo
+from app.services.generation_audio import GenerationAudio, line_detail
+from app.services.generation_prepare import Prepared
+
+log = logging.getLogger(__name__)
 
 
 def takes_dir(paths: AppPaths, project: dict[str, Any]) -> Path:
@@ -88,3 +94,57 @@ def insert_take(
         ),
     )
     return take_id
+
+
+def store_local_takes(
+    db: Database, paths: AppPaths, prepared: Prepared[repo.LineContext], task: dict[str, Any],
+    names: list[tuple[int, str]], result: dict[str, Any], audio: GenerationAudio,
+) -> list[str]:
+    """Commit the complete chunk and progress together. Preserve late files without registering them."""
+    ctx, plan, fields = prepared.ctx, prepared.plan, prepared.fields
+    job_id = task["job_id"]
+    runtime = result.get("runtime") or {}
+    now = utc_now_iso()
+    ids = []
+    done = task["first_index"]
+    with db.transaction() as conn:
+        if not repo.generation_job_running(conn, job_id):
+            return []
+        for index, ((take_no, _), take) in enumerate(zip(names, result.get("takes", []), strict=True)):
+            path = Path(take["path"]).resolve()
+            expected = candidate_seed(task["base_seed"], done + index)
+            if int(take["seed"]) != expected:
+                log.warning("Seed differs from the plan: %s != %s", take["seed"], expected)
+            conditions = {
+                "model": {"kind": task["model_kind"], **(runtime.get("model") or {})},
+                "irodori_commit": (runtime.get("versions") or {}).get("irodori_commit"),
+                "request": dict(fields),
+                "voice": {
+                    "mode": plan.mode, "character": plan.character_slug, "ref_set": plan.ref_set_name,
+                    "ref_files": [{"path": str(p), "sha256": s} for p, s in zip(plan.ref_paths, plan.ref_sha256, strict=True)],
+                    "speaker_inversion_sha256": plan.si_sha256, "lora_sha256": plan.lora_sha256,
+                },
+                "speed": plan.speed,
+                "warnings": plan.warnings,
+                "messages": result.get("messages", []),
+                "head_trim_sec": take.get("head_trim_sec"),
+                "num_candidates_in_call": len(names),
+                "location": runtime.get("location", "local"),
+                "gpu": runtime.get("gpu_name"),
+                "versions": runtime.get("versions") or {},
+                **audio.conditions(),
+                "line_detail": line_detail(ctx.line),
+            }
+            take_id = insert_take(
+                conn, line_id=ctx.line["id"], take_no=take_no,
+                file_rel_path=path.relative_to(paths.data_dir.resolve()).as_posix(),
+                duration_sec=take["duration_sec"], sample_rate=take["sample_rate"], seed=take["seed"],
+                base_seed=task["base_seed"], candidate_index=done + index, fingerprint=task["fingerprint"],
+                fingerprint_parts=task["fingerprint_parts"], conditions=conditions, job_id=job_id, created_at=now,
+                location=runtime.get("location", "local"), gpu_name=runtime.get("gpu_name"), task_id=task["task_id"],
+            )
+            ids.append(take_id)
+        conn.execute(
+            "UPDATE generation_jobs SET done_count = ? WHERE id = ?", (done + len(ids), job_id)
+        )
+    return ids

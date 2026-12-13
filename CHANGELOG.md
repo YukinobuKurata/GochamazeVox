@@ -4,6 +4,13 @@
 
 All notable public releases of **GochamazeVox** will be documented in this file.
 
+## [0.10.1]
+
+- MP3 generation uses a separate directory for temporary WAV files on each run. Existing temporary files with the same name are preserved.
+- The app reports a new take after the database commit succeeds.
+- Local takes, trial audio and imported results share the same audio-saving logic. Job preparation is separated from queue management.
+- v0.10.0 data stays at schema 9. Create a full backup that includes audio before updating.
+
 ## [0.10.0]
 
 **Create a full backup that includes audio before updating from 0.9.** The first launch upgrades schema 8 to schema 9. See [Getting Started](docs/GETTING_STARTED.md) and [Troubleshooting](docs/TROUBLESHOOTING.md) for recovery steps with a version that supports schema 8.
