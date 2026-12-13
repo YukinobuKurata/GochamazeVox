@@ -77,9 +77,9 @@ If you use another place or another folder name, replace `C:\Tools` in the comma
 
 ## 4. Download and extract this app
 
-**Updating from 0.9?** Create a full backup that includes audio, then follow the [update instructions](GETTING_STARTED.md#4-extract-this-app).
+**Updating from 0.9?** Start with the [backup and update instructions](GETTING_STARTED.md#update-from-09).
 
-1. Open [the GochamazeVox download page](https://github.com/YukinobuKurata/GochamazeVox/releases) and click `GochamazeVox-v0.10.0-win11.zip` to download it.
+1. Open the [v0.10.0 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.0) and download `GochamazeVox-v0.10.0-win11.zip`. Its interface is ready to use without Node.js.
 2. Right-click the downloaded ZIP → **Extract All**.
 3. Change the destination field to the following, then press **Extract**.
 

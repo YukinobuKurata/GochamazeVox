@@ -143,37 +143,37 @@ While notifications are not allowed, you are notified with a sound only.
 
 ### My 0.8 projects and characters are missing
 
-0.9 works only with Irodori-TTS v5, and data from 0.8 cannot be carried over. 0.9 saves its data anew in the `user-data` folder next to the 0.9 app folder. You can keep using 0.8 in its own folder.
+0.10 works only with Irodori-TTS v5, and data from 0.8 cannot be carried over. 0.10 saves its data anew in the `user-data` folder next to the 0.10 app folder. You can keep using 0.8 in its own folder.
 
 ### "is a GochamazeVox 0.8 data folder" appears and the app does not start
 
-Version 0.8 also made a `user-data` folder next to its app folder. If the `user-data` next to the 0.9 app folder is a version 0.8 data folder, 0.9 does not use it; it shows this message and stops, so that 0.9 data never mixes with 0.8 data.
+Version 0.8 also made a `user-data` folder next to its app folder. If the `user-data` next to the 0.10 app folder is a version 0.8 data folder, 0.10 does not use it; it shows this message and stops, so that 0.10 data never mixes with 0.8 data.
 
 Fix it in one of these ways:
-- Put the 0.9 app somewhere else from 0.8. For example, extract it into a folder named `app` inside a new folder outside the 0.8 folder, such as `C:\Apps\GochamazeVox\app`.
+- Put the 0.10 app somewhere else from 0.8. For example, extract it into a folder named `app` inside a new folder outside the 0.8 folder, such as `C:\Apps\GochamazeVox\app`.
 - If you no longer use 0.8, rename the 0.8 data folder (for example to `user-data-v0.8-itts-v4`).
 
 ### "is inside a GochamazeVox 0.8 app folder" appears and the app does not start
 
-This message appears in the black window when you double-click the 0.9 `start.bat`. The 0.9 app folder is inside a version 0.8 app folder: for example, 0.8 is in `C:\Tools\GochamazeVox` and 0.9 was extracted into `C:\Tools\GochamazeVox\app`.
+This message appears in the black window when you double-click the 0.10 `start.bat`. The 0.10 app folder is inside a version 0.8 app folder: for example, 0.8 is in `C:\Tools\GochamazeVox` and 0.10 was extracted into `C:\Tools\GochamazeVox\app`.
 
-Nothing of 0.8 is broken. But if you later delete the 0.8 folder because you no longer use 0.8, the 0.9 app and its data inside it would be deleted too. To prevent that, 0.9 stops without writing anything.
+Nothing of 0.8 is broken. But if you later delete the 0.8 folder because you no longer use 0.8, the 0.10 app and its data inside it would be deleted too. To prevent that, 0.10 stops without writing anything.
 
 To fix it:
 1. Close the black window with the ✕ (close button) at its top right.
-2. Move the 0.9 `app` folder out of the 0.8 folder. For example, make a new folder `C:\Apps\GochamazeVox` and move the whole `app` folder into it, so it becomes `C:\Apps\GochamazeVox\app` (0.9 wrote nothing before stopping, so moving it is enough).
-3. Double-click `start.bat` in the moved `app` folder. The 0.9 data is created next to it, in `C:\Apps\GochamazeVox\user-data`.
+2. Move the 0.10 `app` folder out of the 0.8 folder. For example, make a new folder `C:\Apps\GochamazeVox` and move the whole `app` folder into it, so it becomes `C:\Apps\GochamazeVox\app` (0.10 wrote nothing before stopping, so moving it is enough).
+3. Double-click `start.bat` in the moved `app` folder. The 0.10 data is created next to it, in `C:\Apps\GochamazeVox\user-data`.
 
 ### "contains GochamazeVox 0.8 files" appears and the app does not start
 
-This message appears in the black window when you double-click the 0.9 `start.bat`. It happens when the 0.9 release ZIP was extracted over a version 0.8 app folder.
+This message appears in the black window when you double-click the 0.10 `start.bat`. It happens when the 0.10 release ZIP was extracted over a version 0.8 app folder.
 
-- **Your 0.8 data** (the `user-data` folder next to the 0.8 app folder) is untouched. 0.9 stops without writing anything.
-- **The 0.8 app** had some of its files replaced by 0.9 files, so the folder works as neither 0.8 nor 0.9.
+- **Your 0.8 data** (the `user-data` folder next to the 0.8 app folder) is untouched. 0.10 stops without writing anything.
+- **The 0.8 app** had some of its files replaced by 0.10 files, so the folder works as neither 0.8 nor 0.10.
 
 To fix it:
 1. Close the black window with the ✕ (close button) at its top right.
-2. Extract the 0.9 release ZIP again into a new, empty folder outside the 0.8 folder (for example `C:\Apps\GochamazeVox\app`).
+2. Extract the 0.10 release ZIP again into a new, empty folder outside the 0.8 folder (for example `C:\Apps\GochamazeVox\app`).
 3. To keep using 0.8 as well:
    1. Rename the mixed folder (for example `C:\Tools\GochamazeVox`) to another name (for example `GochamazeVox-mixed`). Renaming instead of deleting is just to be safe.
    2. Download `GochamazeVox-v0.8.5-win11.zip` from the [0.8 release](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.8.5).
@@ -183,13 +183,15 @@ To fix it:
 
 ### Returning to an older version after a schema 9 upgrade
 
+An older app limited to schema 8 stops when it opens a schema 9 data folder. To return to v0.9.0 or the public v0.9.1 release, use the schema 8 backup you made before upgrading.
+
 1. Stop the app and copy the upgraded `user-data` folder, including its audio, to a separate location. Open this copy in a version that supports schema 9 to access edits and takes added after the upgrade.
 2. Use the full backup you made before updating. If you use the automatic database snapshot in `backups/pre-migrate`, also get the matching scripts, takes and reference recordings from before the upgrade.
 3. Set up the old `app` in a separate folder. For a full backup, copy the pre-upgrade ZIP to the location shown in Backup and restore (by default, `user-data-backups` next to `app`). Schedule the restore, restart the old app and check your scripts and adopted audio. If you use the database snapshot, place it and the matching files in the old app's `user-data` before launching.
 
 ### FFmpeg is missing when saving or exporting MP3
 
-Put FFmpeg on PATH or point Settings → File names → FFmpeg location at the executable. FFmpeg is also used when an export converts the source audio to another format.
+Put FFmpeg on PATH or point Settings → File names → FFmpeg location (full path) at the executable. FFmpeg is also used when an export converts the source audio to another format.
 
 ### I want to go back to an earlier state
 

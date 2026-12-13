@@ -3,7 +3,7 @@
 # GochamazeVox
 
 > **Updating from 0.9**
-> Before updating from 0.9, create a **full backup that includes audio** under Settings → Backup and restore. The first launch upgrades a schema 8 database to schema 9. An older version limited to schema 8 cannot open it. See the [update instructions](docs/GETTING_STARTED.md#4-extract-this-app).
+> Under Settings → Backup and restore, create a **full backup that includes audio**, then follow the [update instructions](docs/GETTING_STARTED.md#update-from-09). The first launch upgrades a schema 8 database to schema 9. See the [recovery instructions](docs/TROUBLESHOOTING.md#returning-to-an-older-version-after-a-schema-9-upgrade) if you need to return to an earlier version.
 
 <p align="center">
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
@@ -11,15 +11,17 @@
 
 **Minutes to Curtain (28 seconds, Japanese audio and captions)**
 
-https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
+<a href="https://www.youtube.com/watch?v=rsKDuvqAJFE"><img src="docs/media/gochamazevox-curtain-poster.jpg" alt="Watch Minutes to Curtain on YouTube" width="480" /></a>
 
 [Watch on YouTube](https://www.youtube.com/watch?v=rsKDuvqAJFE) · [Download MP4 (24 MB)](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-curtain.mp4)
 
-https://github.com/user-attachments/assets/34414de3-31c2-4fd0-b1b1-d78ba0178620
+**Introducing GochamazeVox (v0.9.0 interface, about 1 minute, Japanese audio and captions)**
+
+[Introduction video (MP4, about 9 MB)](docs/media/gochamazevox-intro.mp4)
 
 **How do you say that station name? Set pronunciations with ruby and the dictionary (34 seconds, Japanese audio and captions)**
 
-https://github.com/user-attachments/assets/efd5193a-482e-440c-ac30-ac21c581a519
+<a href="docs/media/gochamazevox-unasaka.mp4"><img src="docs/media/gochamazevox-unasaka-poster.jpg" alt="Open the station-pronunciation demo" width="480" /></a>
 
 [Download the full-quality MP4 (26 MB)](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-unasaka.mp4)
 
@@ -116,9 +118,9 @@ Instead of this PC's GPU, you can also generate with Google Colab on your own Go
 
 ## Getting started
 
-**Updating from 0.9?** Start by creating a full backup, then follow the [update instructions](docs/GETTING_STARTED.md#4-extract-this-app) to keep your existing `user-data`.
+**Updating from 0.9?** Start by creating a full backup, then follow the [update instructions](docs/GETTING_STARTED.md#update-from-09) to keep your existing `user-data`.
 
-1. Download `GochamazeVox-v0.10.0-win11.zip` from [Releases](https://github.com/YukinobuKurata/GochamazeVox/releases), right-click it → **Extract All**, and extract it into a folder named `app` at a short path (for example `C:\Tools\GochamazeVox\app`). Your data is saved in the `user-data` folder next to it (for example `C:\Tools\GochamazeVox\user-data`).
+1. Download `GochamazeVox-v0.10.0-win11.zip` from the [v0.10.0 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.0). The ZIP includes the built interface and can start without Node.js. Right-click the ZIP, choose **Extract All**, and extract it into an `app` folder at a short path, such as `C:\Tools\GochamazeVox\app`. Scripts and takes are saved in the neighboring `user-data` folder.
 2. Prepare the Irodori-TTS v5 inference environment and the models.
 3. Double-click `start.bat` in the extracted folder. The first time, setup runs automatically.
 4. In **Settings** → **Irodori-TTS and model**, enter the v5 folder and model locations, and run the **Environment check**.
@@ -147,7 +149,7 @@ For the detailed steps, see **[Google Sheets setup](docs/GOOGLE_SHEETS_SETUP.md)
 |---|---|
 | [Getting Started (for beginners)](docs/EASY_GUIDE.md) | For people new to computers. From setup to your first voice |
 | [Getting Started](docs/GETTING_STARTED.md) | From setup to your first project, with every option and setting |
-| [For version 0.8 users](docs/FOR_V08_USERS.md) | What 0.8 users should know before starting 0.9 |
+| [For version 0.8 users](docs/FOR_V08_USERS.md) | Set up the Irodori-TTS v5 edition in a separate folder and keep using 0.8 |
 | [User Guide](docs/USER_GUIDE.md) | Every feature |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | What to do when something goes wrong |
 | [Google Sheets setup](docs/GOOGLE_SHEETS_SETUP.md) | Creating the OAuth client and signing in |
@@ -170,7 +172,7 @@ For developers: [architecture](docs/ARCHITECTURE.md) and [data schema](docs/DATA
 
 ## 0.8 introduction videos
 
-These videos are from 0.8 (Irodori-TTS v4 series). The screens differ from 0.9.
+These videos show version 0.8, which uses Irodori-TTS v4.
 
 - [About 1-minute introduction](https://www.youtube.com/watch?v=b0We6P-fTb8) (YouTube)
 - [Example 1](https://www.youtube.com/watch?v=0PuhykBU84U), [Example 2](https://www.youtube.com/watch?v=PnP5_04TuH8), [Example 3](https://www.youtube.com/watch?v=cePBa1-XAPc) (YouTube)

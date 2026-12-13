@@ -2,7 +2,7 @@
 
 # PowerShell から生成と書き出しを行う
 
-GochamazeVox では、起動中の GochamazeVox 0.9 または 0.10 を同じ PC から操作できます。GUI で話者を準備し、プロジェクトにセリフを用意しておきます。音声の確認と採用には GUI を使います。[AI アプリから操作する場合](MCP.md)も同じデータを使います。
+この手順では、同じ PC で起動している GochamazeVox 0.9 系または 0.10 系のうち、DB 9 に対応した版に接続します。GUI で話者とセリフを準備し、生成後は GUI で聞き比べて採用します。[AI アプリから操作する場合](MCP.md)も同じプロジェクトを使います。
 
 制作用 [MCP](MCP.md) の確認画面は CLI には適用されません。承認待ち、拒否、接続エラー時に CLI から変更を代行しないでください。診断では同じ URL と保存先を明示します。
 
@@ -12,14 +12,17 @@ GochamazeVox では、起動中の GochamazeVox 0.9 または 0.10 を同じ PC 
 
 ```powershell
 $data = Join-Path (Split-Path -Parent $PWD.Path) 'user-data'
-.\gochamazevox.cmd health --url http://127.0.0.1:8766 --expect-data-dir $data --json
+$target = @('--url', 'http://127.0.0.1:8766', '--expect-data-dir', $data)
+.\gochamazevox.cmd health @target --json
+if ($LASTEXITCODE -ne 0) { throw 'Wrong server or data' }
+.\gochamazevox.cmd project list @target --json
 ```
 
 `port` が 8766、`data_dir_verified` が true、DB 9 であることを確認します。照合はコマンド単位です。後続のコマンドでも `--url` と `--expect-data-dir` の両方を指定してください。MCP の照会専用設定は CLI には及びません。制限された操作を CLI で代行しないでください。
 
 ## 試験用の独立コピーを起動する
 
-DB 8 を開くと 9 に更新され、旧版では開けません。セットアップ済みの独立コピーで新しい PowerShell を開き、未使用の保存先と空きポートを使います。既設の 8876 試用版には専用の起動手順を使ってください。以下は独立コピーの例です。
+次は、セットアップ済みの独立コピーを、空の保存先と試験用ポートで起動する例です。新しい PowerShell を開いて実行します。既存データを移行する場合は、[全体バックアップと更新手順](GETTING_STARTED.md#09系から更新する)を参照してください。
 
 ```powershell
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)

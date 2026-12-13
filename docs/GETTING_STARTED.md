@@ -32,14 +32,15 @@ GochamazeVox makes voice audio for each line of a script (for videos and similar
 | Internet | Needed for the first setup, to download the Python parts and the models |
 | Disk space | About 15 GB for the models and Python environments, plus room for the audio you make |
 | Git | Used to get Irodori-TTS v5 ([Git for Windows](https://gitforwindows.org/)) |
-| uv | A tool that creates Python environments. This app's setup installs it if it is missing. It is also used to set up Irodori-TTS v5 ([installing uv](https://docs.astral.sh/uv/getting-started/installation/)) |
+| uv | A tool that creates Python environments. The app's first setup tries to install it with WinGet if missing. If you prepare Irodori-TTS v5 first using the steps below, [install uv](https://docs.astral.sh/uv/getting-started/installation/) beforehand |
+| FFmpeg | Used to save and convert MP3 takes and to export audio involving MP3. Put it on PATH or set its location under Settings → File names |
+
+The Windows ZIP includes the built interface and can start without Node.js or Corepack.
 
 > [!NOTE]
 > Instead of this PC's GPU, you can also generate with the **Google Colab** GPU of your own Google account. See [Generate with Google Colab](USER_GUIDE.md#8-generate-with-google-colab) in the User Guide.
 
 ---
-
-Put FFmpeg on PATH or set its location under Settings → File names to save, convert or export MP3 audio.
 
 ## 3. Overview of the setup
 
@@ -56,15 +57,22 @@ Put FFmpeg on PATH or set its location under Settings → File names to save, co
 
 ## 4. Extract this app
 
-- **Updating from 0.9** — Before updating from 0.9, create a **full backup that includes audio** under Settings → Backup and restore. The first launch upgrades a schema 8 database to schema 9. An older version limited to schema 8 cannot open it. Run `stop.bat`, rename the existing `app` folder to a name such as `app-0.9.0`, then extract the ZIP into a new `app` folder in the same location. Leave the neighboring `user-data` in place. Run `start.bat` in the new `app` folder and check your scripts and adopted audio.
-- If you already use schema 9, make a full backup and follow the same app replacement steps. See [Returning to an older version after a schema 9 upgrade](TROUBLESHOOTING.md#returning-to-an-older-version-after-a-schema-9-upgrade) if you need to go back.
-- If you use version 0.8, take care where you extract (for example, if 0.8 is in `C:\Tools\GochamazeVox`). See "3. Where to extract 0.9" in "[For version 0.8 users](FOR_V08_USERS.md)".
+To carry over an existing installation, start with “Update from 0.9” below. If you use 0.8, read the [instructions for setting up in a separate folder](FOR_V08_USERS.md#3-where-to-extract-09) first.
 
-1. Download `GochamazeVox-v0.10.0-win11.zip` from [Releases](https://github.com/YukinobuKurata/GochamazeVox/releases) on GitHub.
+### New installation
+
+1. Download `GochamazeVox-v0.10.0-win11.zip` from the [v0.10.0 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.0).
 2. Right-click the ZIP → **Extract All**, and extract it into a folder named `app` at a short path (for example `C:\Tools\GochamazeVox\app`).
    - Do not run files from inside the ZIP without extracting it.
    - Avoid folders synced by OneDrive and very long paths.
 3. Your data goes into the `user-data` folder **next to** the extracted folder (for example `C:\Tools\GochamazeVox\user-data`). This way, everything for this app stays together in the `C:\Tools\GochamazeVox` folder.
+
+### Update from 0.9
+
+1. In the old app, open Settings → Backup and restore, create a **full backup that includes audio**, and check where the ZIP was saved.
+2. Run `stop.bat` and rename the old `app` folder to something like `app-0.9.1`.
+3. Download the [v0.10.0 release ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.0). Create a new `app` folder in the same location, extract the ZIP into it and leave the neighboring `user-data` in place. Run `start.bat` from the new folder.
+4. Check your scripts and adopted audio. The first launch upgrades a schema 8 database to schema 9. If you already use schema 9, follow the same update steps starting with the full backup. See the [recovery instructions](TROUBLESHOOTING.md#returning-to-an-older-version-after-a-schema-9-upgrade) if you need to return to an older version.
 
 ---
 

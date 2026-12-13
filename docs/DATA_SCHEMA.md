@@ -1,7 +1,7 @@
-# データの作り（GochamazeVox 0.9）
+# データの作り（GochamazeVox 0.10）
 
 作成：2026-12-09（段階0）。0.8 系の同名の文書は `main` ブランチにあります。
-関連：[ARCHITECTURE.md](ARCHITECTURE.md)、[SYNC_DESIGN.md](SYNC_DESIGN.md)。
+関連文書は [全体の作り](ARCHITECTURE.md) と [使い方](ja/USER_GUIDE.md) です。
 
 ---
 
@@ -32,8 +32,8 @@ user-data\
 ```
 
 - 全体のバックアップ（決定 12-2）は、利用者が選んだ保存先に ZIP で作る。既定は、データフォルダと同じ階層の `<データフォルダの名前>-backups\`（ふだんは `user-data-itts-v5-backups\`。確認用データ `user-data-itts-v5-check` なら `user-data-itts-v5-check-backups\` になり、混ざらない）。ZIP の形と復元は [5章](#5-バックアップのファイル) を参照。
-- 採用した音声は既定で `exports\` に書き出す。保存先を変更した場合も、選んだフォルダに日時付きの新しいフォルダを作る（[STAGE6.md](STAGE6.md) A-1）。
-- 波形のキャッシュには元の音声ファイル（WAV／MP3）のサイズと更新時刻を記録する。ファイルが変わった時や、「診断と整理」でキャッシュを消した後は、次に波形を表示する時に作り直す（[STAGE_U.md](STAGE_U.md) U-8、[D-54](DECISIONS.md)）。
+- 採用した音声は既定で `exports\` に書き出す。保存先を変更した場合も、選んだフォルダに日時付きの新しいフォルダを作る。[書き出しの説明](ja/USER_GUIDE.md#11-書き出し)を参照。
+- 波形のキャッシュには元の音声ファイル（WAV／MP3）のサイズと更新時刻を記録する。ファイルが変わった時や、「診断と整理」でキャッシュを消した後は、次に波形を表示する時に作り直す。
 
 ---
 
@@ -184,7 +184,7 @@ user-data\
 |---|---|
 | `id` | UUID |
 | `slug` | ID（英数字。`{character}`。一意。G03） |
-| `display_name` | 表示名。**セリフの「話者」と照合する名前**（→ [DECISIONS.md](DECISIONS.md) D-4） |
+| `display_name` | 表示名。**セリフの「話者」と照合する名前** |
 | `sort_order` | 並び（決定 25-14） |
 | `image_rel_path` | 画像 |
 | `voice_mode` | `reference`／`speaker_inversion`／`voice_caption`／`none`（決定 6-1） |
@@ -194,7 +194,7 @@ user-data\
 | `cfg_json` | 5つの強さ（決定 23 章） |
 | `si_rel_path`、`si_base_model`、`si_sha256` | Speaker Inversion（決定 6-7） |
 | `lora_rel_path`、`lora_base_model`、`lora_sha256` | LoRA（決定 6-6） |
-| `speaker_group_id` | 話者グループ（`speaker_groups.id`）。NULL は「話者グループなし」（更新 7、[STAGE_S.md](STAGE_S.md) S-3） |
+| `speaker_group_id` | 話者グループ（`speaker_groups.id`）。NULL は「話者グループなし」（更新 7） |
 | `created_at`、`updated_at`、`deleted_at` | |
 
 **`speaker_groups`**：`id`、`name`（一意）、`sort_order`、`created_at`。話者をまとめる箱。1人の話者は1つにだけ入る。消すと、中の話者は話者グループなしに移る（更新 7）。参照音声グループ（`ref_sets`）とは別のもの。

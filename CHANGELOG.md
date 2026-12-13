@@ -80,7 +80,7 @@ All notable public releases of **GochamazeVox** will be documented in this file.
   - Built directly on top of the local REST API (`/api/v1/*`), exposing **13 safe core operations** (`health`, `diagnostics`, `list_characters`, `quick_synthesize`, `list_projects`, `create_project`, `add_dialogues`, `generate_and_wait`, `list_takes`, `adopt_take`, `export_audio`, `preview_dictionary`, `add_dictionary_entry`) while excluding blocking Windows GUI dialog endpoints and high-risk destructive restore endpoints.
   - Supports character `slug` resolution, automatic fallback to the built-in unassigned slot when no character is specified, and structured `SERVER_NOT_RUNNING` guidance without silently auto-starting background processes.
 - **Non-Interactive JSON CLI (`gochamazevox-cli`)**:
-  - Zero extra dependencies. Command results use UTF-8 JSON. See the [API reference](docs/API.md) for exit codes and argument parsing output.
+  - Zero extra dependencies. Command results use UTF-8 JSON.
 - **stdio MCP Server (`gochamazevox-mcp`)**:
   - Optional dependency (`cd backend && uv sync --extra mcp`) exposing all 13 core tools to MCP-compatible AI agents.
 - **Official Agent Skill (`skills/gochamazevox/SKILL.md`)**:

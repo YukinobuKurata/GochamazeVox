@@ -1,8 +1,8 @@
 **日本語** | [English](../USER_GUIDE.md)
 
-# 使い方（GochamazeVox 0.9）
+# 使い方（GochamazeVox 0.10）
 
-このガイドでは、GochamazeVox 0.9 のすべての機能を、画面ごとに説明します。まだ準備が済んでいない方は、先に [利用開始の手引き（初心者向け）](EASY_GUIDE.md) か [利用開始の手引き（標準版）](GETTING_STARTED.md) をご覧ください。
+このガイドでは、GochamazeVox 0.10 の使い方を画面ごとに説明します。新しく導入する方は [利用開始の手引き（初心者向け）](EASY_GUIDE.md)、0.9系から移行する方は [更新手順](GETTING_STARTED.md#09系から更新する)をご覧ください。AI アプリから操作する場合は [MCP の使い方](MCP.md)、コマンドで操作する場合は [PowerShell CLI の使い方](CLI.md)を参照してください。
 
 ## 目次
 

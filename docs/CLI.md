@@ -2,7 +2,7 @@
 
 # Generate and export from PowerShell
 
-The CLI connects to a running GochamazeVox 0.9 or 0.10 server on this PC. Set up speakers and lines in the GUI, listen to takes and adopt the ones you want there. [MCP](MCP.md) uses the same projects.
+These examples connect to a running GochamazeVox 0.9 or 0.10 server on this PC with database schema 9. Set up speakers and lines in the GUI, listen to takes and adopt the ones you want there. [MCP](MCP.md) uses the same projects.
 
 The production [MCP](MCP.md) confirmation form applies only to that registration. Do not use CLI writes to bypass pending, declined or failed requests. Pin the same URL and data folder for diagnostics.
 
@@ -12,14 +12,17 @@ Run this from the app root for a regular installation. If you use a different da
 
 ```powershell
 $data = Join-Path (Split-Path -Parent $PWD.Path) 'user-data'
-.\gochamazevox.cmd health --url http://127.0.0.1:8766 --expect-data-dir $data --json
+$target = @('--url', 'http://127.0.0.1:8766', '--expect-data-dir', $data)
+.\gochamazevox.cmd health @target --json
+if ($LASTEXITCODE -ne 0) { throw 'Wrong server or data' }
+.\gochamazevox.cmd project list @target --json
 ```
 
 Check port 8766, data_dir_verified true and schema 9. Supply both `--url` and `--expect-data-dir` on each subsequent command. MCP read-only restrictions apply to that registration only. Do not use the CLI to bypass them.
 
 ## Start an isolated test copy
 
-Opening schema 8 upgrades it to 9. Older versions cannot reopen it. Use a fresh PowerShell in a prepared, separate copy with an unused folder and port. The dedicated 8876 trial has its own launcher.
+This example starts a set-up copy with an empty data folder and a free port. Run it in a fresh PowerShell session. To upgrade an existing data folder, follow the [backup and update instructions](GETTING_STARTED.md#update-from-09).
 
 ```powershell
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)

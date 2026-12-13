@@ -43,7 +43,7 @@ When importing from the source script, the MCP server tells the AI to show you t
 
 ### Twenty additional tools and server compatibility
 
-A full registration offers 31 tools. Read-only registrations expose 11. Inspect both MCP `tools/list` and the running app's `get_app_info`. The version number 0.9.1 alone does not establish support. An older schema 8 backend lacks request tracking and activity. **[Start with a separate data directory](CLI.md) for trials. Earlier versions cannot open schema 9.**
+The table describes full access for an isolated test installation. A full registration offers 31 tools and a read-only registration offers 11. Start daily use with a read-only registration. Add a separate production registration for actions you intend to approve in a confirmation form. Verify both `tools/list` and `get_app_info`. Data-folder verification for read-only and production registrations requires a supported version and schema 9. [Start with a separate data directory](CLI.md#start-an-isolated-test-copy) for trials.
 
 When switching the app from 0.9 to 0.10, restart the MCP connection with the updated files. Recheck the port, schema and data directory, then request a fresh estimate. Production export writes individual WAV files and management files, including when the adopted take is MP3.
 
@@ -82,7 +82,7 @@ Choose **View activity…** in the project menu to filter events by time, origin
 
 ### Register a read-only connection
 
-For Codex in Orca, add a separate entry to the active configuration. Replace the two example directories with verified absolute paths. Keep the existing trial registration.
+Use a client that supports local `stdio` connections. The TOML entry below is an example for Codex in Orca. Substitute the verified absolute paths to your app and data folder. For a test copy, register the test port and data folder under a separate name.
 
 ```toml
 [mcp_servers.gochamazevox-main]
@@ -90,7 +90,7 @@ command = 'C:/Tools/GochamazeVox/app/backend/.venv/Scripts/python.exe'
 args = ['C:/Tools/GochamazeVox/app/backend/mcp_server.py', '--url', 'http://127.0.0.1:8766', '--expect-data-dir', 'C:/Tools/GochamazeVox/user-data', '--read-only']
 ```
 
-After reloading, call `get_app_info` first. Check port, data_dir_verified, read_only and schema 9. A different data folder stops the call with wrong_data_directory. Pinning requires an explicit URL and an existing absolute path. Read-only mode permits queries and local previews. Direct calls to generate, adopt or export return read_only. This applies per registration. Do not switch to the CLI or a different registration to bypass it.
+After reloading, call `get_app_info` first. Verify `version`, `port`, `schema_version=9`, `data_dir_verified=true` and `read_only=true`. If you receive `wrong_data_directory`, check the running app version, schema and data folder along with the port and the absolute path in the registration. Read-only mode offers queries and local previews. Other connections use their own settings.
 
 ### Confirm individual production actions
 
@@ -118,7 +118,7 @@ claude mcp add --scope local --transport stdio gochamazevox-test-production -- "
 
 For a single session, put both entries in a dedicated JSON file under `mcpServers` and launch `claude --strict-mcp-config --mcp-config "<absolute test config path>"`. Use `/mcp` to check that both connections are ready before sending the first request. A production action uses a form showing the proposed change. Answer that form yourself when it appears, in addition to any separate tool permission prompt. To approve, toggle the required field on before selecting **Accept**. If the keys don't work in an embedded terminal, try an interactive session in Windows Terminal.
 
-Orca is one example of a client tested with both queries and production confirmation. Other editors need local `stdio` for queries, plus the MCP [elicitation form](https://modelcontextprotocol.io/specification/2025-06-18/client/elicitation) and a human response for production. The appearance of the form depends on the client.
+Clients need local `stdio` for queries and an MCP [elicitation form](https://modelcontextprotocol.io/specification/2025-06-18/client/elicitation) for production. In the Orca tests, the form showed the action and its target, with Yes and No choices. Labels and controls vary by client. Respond to the form that shows the action details in addition to any tool permission prompt.
 
 | Tested client | Verified behavior |
 | --- | --- |
@@ -156,7 +156,7 @@ For a pinned connection, specify both the port and folder explicitly and verify 
 
 ### When version 0.8 is also connected to an AI app
 
-The version 0.8 instructions (`skills\gochamazevox\SKILL.md`) also registered it under the name `gochamazevox`. To keep the 0.8 registration and use 0.9 as well, register 0.9 under **another name** (for example `gochamazevox-test`). The examples above already use a separate name. Registering under the same name replaces the 0.8 registration with 0.9, and the AI app can no longer use 0.8 (the 0.8 app and data stay as they are).
+If you registered 0.8 as `gochamazevox`, give the 0.9 or 0.10 connection a separate name, such as `gochamazevox-main` or `gochamazevox-test`. Check the launcher, URL and data folder for each registration.
 
 ---
 

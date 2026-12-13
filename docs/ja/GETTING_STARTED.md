@@ -35,7 +35,9 @@ GochamazeVox は、動画などの台本のセリフごとに、[Irodori-TTS](ht
 | FFmpeg | MP3 の保存、変換、MP3 を含む書き出しに使います。PATH に追加するか、設定の「ファイル名」で場所を指定します |
 | 空き容量 | モデルと Python の環境のために、15 GB くらい必要です。そのほかに、作った音声を保存する分の容量も必要です |
 | Git | Irodori-TTS v5 を、インターネットから取ってくるために使います（[Git for Windows](https://gitforwindows.org/)） |
-| uv | Python の環境を作るための道具です。このアプリの準備の時に、uv が入っていなければ、自動で入れます。Irodori-TTS v5 の準備にも使います（[uv の入れ方](https://docs.astral.sh/uv/getting-started/installation/)） |
+| uv | Python の環境を作るための道具です。アプリの初回準備では、uv が見つからない場合に WinGet で導入を試みます。次の手順で Irodori-TTS v5 を先に準備する場合は、[uv をインストール](https://docs.astral.sh/uv/getting-started/installation/)してください |
+
+Windows 用の配布 ZIP はビルド済みの画面を同梱しているため、Node.js や Corepack の準備は不要です。
 
 > [!NOTE]
 > このパソコンの GPU で生成する代わりに、ご自分の Google アカウントの **Google Colab** の GPU を使って生成することもできます。くわしくは、[使い方の「Google Colab で生成する」](USER_GUIDE.md#8-google-colab-で生成する) をご覧ください。
@@ -57,15 +59,22 @@ GochamazeVox は、動画などの台本のセリフごとに、[Irodori-TTS](ht
 
 ## 4. このアプリを展開する
 
-- **0.9系から更新する場合**は、0.9系から更新する前に、設定の「バックアップと復元」で**音声を含む全体バックアップ**を作成してください。DB 8 は初回起動時に DB 9 に更新され、DB 8 まで対応する旧版では開けなくなります。 次に `stop.bat` で停止し、今の `app` を `app-0.9.0` などの名前で残します。同じ場所に新しい `app` を作って配布ZIPを展開します。隣の `user-data` は引き継ぎます。新しい `app` の `start.bat` で起動し、台本と採用音声を確認してください。
-- すでにDB 9を使っている場合も、更新前に全体バックアップを作ってから同じ手順でアプリを差し替えます。旧版に戻す必要があるときは、[DB 9 に更新したあとで旧版に戻したい](TROUBLESHOOTING.md#db-9-に更新したあとで旧版に戻したい)を参照してください。
-- バージョン 0.8 を使っている方は、展開する場所に気をつける必要があります（例えば、0.8 を `C:\Tools\GochamazeVox` に置いている場合）。「[バージョン 0.8 を使っている方へ](FOR_V08_USERS.md)」の「3. 0.9 を展開する場所」を見てください。
+既存の環境を引き継ぐ場合は、先に「0.9系から更新する」へ進んでください。0.8 を使っている場合は、[0.8 と別フォルダに導入する手順](FOR_V08_USERS.md#3-09-を展開する場所)を確認してから進んでください。
 
-1. GitHub の [Releases のページ](https://github.com/YukinobuKurata/GochamazeVox/releases) から、`GochamazeVox-v0.10.0-win11.zip` をダウンロードします。
+### 新規導入
+
+1. GitHub の [v0.10.0 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.0)から、`GochamazeVox-v0.10.0-win11.zip` をダウンロードします。
 2. ダウンロードした ZIP のファイルを右クリックして、表示されたメニューの中の「すべて展開」を押し、短いフルパスの場所にある、`app` という名前のフォルダに展開します（例：`C:\Tools\GochamazeVox\app`）。
    - ZIP のファイルを開いたまま、その中のファイルを実行しないでください。
    - OneDrive で同期しているフォルダや、とても長いフルパスの場所は、避けてください。
 3. このアプリで作ったデータは、展開したフォルダの**隣**にできる `user-data` というフォルダに保存されます（例：`C:\Tools\GochamazeVox\user-data`）。こうすると、このアプリに関係するものが、すべて `C:\Tools\GochamazeVox` のフォルダの中にまとまります。
+
+### 0.9系から更新する
+
+1. 旧版の「設定」→「バックアップと復元」で**音声を含む全体バックアップ**を作り、ZIP の保存先を確認します。
+2. `stop.bat` で旧版を停止し、今の `app` を `app-0.9.1` などに改名して残します。
+3. [v0.10.0 の配布 ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.0) をダウンロードし、同じ場所に新しい `app` を作って展開します。隣の `user-data` を引き継いで、新しい `app` の `start.bat` で起動します。
+4. 台本と採用音声を確認します。DB 8 からは初回起動時に DB 9 へ移行します。すでに DB 9 を使っている場合も、全体バックアップから始める同じ更新手順を使います。旧版へ戻す場合は[復旧手順](TROUBLESHOOTING.md#db-9-に更新したあとで旧版に戻したい)に進んでください。
 
 ---
 

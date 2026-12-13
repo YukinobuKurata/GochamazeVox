@@ -3,7 +3,7 @@
 # GochamazeVox（ごちゃまぜボックス）
 
 > **0.9系から更新する方へ**
-> 0.9系から更新する前に、設定の「バックアップと復元」で**音声を含む全体バックアップ**を作成してください。DB 8 は初回起動時に DB 9 に更新され、DB 8 まで対応する旧版では開けなくなります。 [更新手順](docs/ja/GETTING_STARTED.md#4-このアプリを展開する)をご確認ください。
+> 設定の「バックアップと復元」で**音声を含む全体バックアップ**を作成してから、[更新手順](docs/ja/GETTING_STARTED.md#09系から更新する)に進んでください。DB 8 は初回起動時に DB 9 に更新されます。旧版へ戻す場合は[復旧手順](docs/ja/TROUBLESHOOTING.md#db-9-に更新したあとで旧版に戻したい)を参照してください。
 
 <p align="center">
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
@@ -11,15 +11,17 @@
 
 **紹介動画「開演まで、あと少し」（28秒）**
 
-https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
+<a href="https://www.youtube.com/watch?v=rsKDuvqAJFE"><img src="docs/media/gochamazevox-curtain-poster.jpg" alt="「開演まで、あと少し」をYouTubeで見る" width="480" /></a>
 
 [YouTubeで見る](https://www.youtube.com/watch?v=rsKDuvqAJFE) · [MP4をダウンロード（24 MB）](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-curtain.mp4)
 
-https://github.com/user-attachments/assets/34414de3-31c2-4fd0-b1b1-d78ba0178620
+**GochamazeVox の紹介（v0.9.0 の画面、約1分）**
+
+[紹介動画（MP4、約9 MB）](docs/media/gochamazevox-intro.mp4)
 
 **紹介動画「その駅、なんて読む？」ルビと辞書で読み方を指定する（34秒・音声あり）**
 
-https://github.com/user-attachments/assets/efd5193a-482e-440c-ac30-ac21c581a519
+<a href="docs/media/gochamazevox-unasaka.mp4"><img src="docs/media/gochamazevox-unasaka-poster.jpg" alt="「その駅、なんて読む？」の動画を開く" width="480" /></a>
 
 [高画質版MP4をダウンロード（26 MB）](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-unasaka.mp4)
 
@@ -120,9 +122,9 @@ GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの�
 
 おおまかな流れは、次のとおりです。
 
-**0.9系をお使いの方**は、先に全体バックアップを作り、[更新手順](docs/ja/GETTING_STARTED.md#4-このアプリを展開する)に沿って隣の `user-data` を引き継いでください。
+**0.9系をお使いの方**は、先に全体バックアップを作り、[更新手順](docs/ja/GETTING_STARTED.md#09系から更新する)に沿って隣の `user-data` を引き継いでください。
 
-1. [Releases のページ](https://github.com/YukinobuKurata/GochamazeVox/releases) から、`GochamazeVox-v0.10.0-win11.zip` をダウンロードします。ダウンロードした ZIP のファイルを右クリックして、表示されたメニューの中の「すべて展開」を押し、短いフルパスの場所にある `app` という名前のフォルダ（例：`C:\Tools\GochamazeVox\app`）に展開します。このアプリで作ったデータは、その隣の `user-data` のフォルダ（例：`C:\Tools\GochamazeVox\user-data`）に保存されます。
+1. [v0.10.0 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.0)から、`GochamazeVox-v0.10.0-win11.zip` をダウンロードします。この ZIP は画面をビルド済みで、Node.js を用意せずに起動できます。ZIP を右クリックして「すべて展開」を選び、短いパスの `app` フォルダ（例：`C:\Tools\GochamazeVox\app`）に展開します。台本やテイクは、その隣の `user-data` に保存されます。
 2. Irodori-TTS v5 の推論環境とモデルを用意します。
 3. 展開したフォルダの中にある `start.bat` のファイルを、ダブルクリックします。最初の1回だけ、このアプリの準備が自動で行われます。
 4. このアプリのウィンドウの上部にある「設定」タブを押し、設定の画面の「Irodori-TTS とモデル」の所で、v5 のフォルダとモデルの場所を入力して、「環境の確認」をします。
@@ -151,7 +153,7 @@ Google スプレッドシートで書いた台本を使う場合は、ご自分�
 |---|---|
 | [利用開始の手引き（初心者向け）](docs/ja/EASY_GUIDE.md) | パソコンにあまり詳しくない方に向けて、準備から、最初の声を作るまでを説明しています |
 | [利用開始の手引き（標準版）](docs/ja/GETTING_STARTED.md) | 準備から、最初のプロジェクトを作るまでを、くわしく説明しています |
-| [バージョン 0.8 を使っている方へ](docs/ja/FOR_V08_USERS.md) | バージョン 0.8 を使っている方が、0.9 を使い始める前に知っておいてほしいことです |
+| [バージョン 0.8 を使っている方へ](docs/ja/FOR_V08_USERS.md) | 0.8 を使い続けながら、Irodori-TTS v5 対応版を別フォルダに導入する方法です |
 | [使い方](docs/ja/USER_GUIDE.md) | このアプリのすべての機能を説明しています |
 | [困った時](docs/ja/TROUBLESHOOTING.md) | うまく動かない時の、原因と直し方を説明しています |
 | [Google スプレッドシートの準備](docs/ja/GOOGLE_SHEETS_SETUP.md) | OAuth クライアントの作り方と、ログインの方法を説明しています |
@@ -174,7 +176,7 @@ Google スプレッドシートで書いた台本を使う場合は、ご自分�
 
 ## バージョン 0.8 の紹介動画
 
-バージョン 0.8（Irodori-TTS v4 系）の時に作った紹介動画です。動画の中の画面は、バージョン 0.9 の画面とは違います。
+バージョン 0.8（Irodori-TTS v4 系）の画面で作った紹介動画です。
 
 - [約1分の紹介動画](https://www.youtube.com/watch?v=b0We6P-fTb8)（YouTube）
 - [使い方の例 1](https://www.youtube.com/watch?v=0PuhykBU84U)・[使い方の例 2](https://www.youtube.com/watch?v=PnP5_04TuH8)・[使い方の例 3](https://www.youtube.com/watch?v=cePBa1-XAPc)（YouTube）

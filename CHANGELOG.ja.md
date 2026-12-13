@@ -80,7 +80,7 @@
   - 既存のローカル REST API（`/api/v1/*`）の上に構築し、Windows GUI ダイアログをブロック起動する API や高リスクな破壊的復元 API を除外した **安全なコア 13 機能**（`health`, `diagnostics`, `list_characters`, `quick_synthesize`, `list_projects`, `create_project`, `add_dialogues`, `generate_and_wait`, `list_takes`, `adopt_take`, `export_audio`, `preview_dictionary`, `add_dictionary_entry`）を公開しました。
   - キャラクター `slug` による指定、キャラ未指定時の組み込み未割当枠への自動フォールバック、およびサーバー未起動時に無断起動せず構造化エラー（`SERVER_NOT_RUNNING`）と起動手順を返す安全設計に対応しています。
 - **非対話 JSON CLI（`gochamazevox-cli`）**：
-  - 追加依存ゼロで動作し、コマンド実行結果は UTF-8 JSON です。終了コードと引数解析時の出力は [API リファレンス](docs/ja/API.md) を参照してください。
+  - 追加依存ゼロで動作し、コマンド実行結果は UTF-8 JSON です。
 - **stdio MCP サーバー（`gochamazevox-mcp`）**：
   - オプション依存（`cd backend && uv sync --extra mcp`）として導入でき、MCP 対応 AI エージェントから上記 13 ツールを直接呼び出せます。
 - **公式 Agent Skill（`skills/gochamazevox/SKILL.md`）**：

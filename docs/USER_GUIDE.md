@@ -1,8 +1,8 @@
 [日本語](ja/USER_GUIDE.md) | **English**
 
-# User Guide (GochamazeVox 0.9)
+# User Guide (GochamazeVox 0.10)
 
-This guide explains every feature of GochamazeVox 0.9, screen by screen. If you have not set it up yet, see [Getting Started](GETTING_STARTED.md) first.
+This guide covers the GochamazeVox 0.10 interface. See [Getting Started](EASY_GUIDE.md) for a new installation or the [update instructions](GETTING_STARTED.md#update-from-09) if you use 0.9. For automation, see [Using MCP](MCP.md) or the [PowerShell CLI guide](CLI.md).
 
 ## Contents
 
