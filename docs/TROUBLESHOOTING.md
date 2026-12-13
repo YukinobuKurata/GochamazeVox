@@ -1,6 +1,6 @@
 [日本語](ja/TROUBLESHOOTING.md) | **English**
 
-# Troubleshooting (GochamazeVox 0.9)
+# Troubleshooting (GochamazeVox 0.10)
 
 Common causes and fixes when something does not work. If this does not solve it, ask for help with the information in [the last section](#8-asking-for-help).
 
@@ -180,6 +180,16 @@ To fix it:
    3. Make a new folder with the same name in the same place as the original 0.8 folder (for example `C:\Tools\GochamazeVox`) and extract it there.
    4. Double-click `start.bat` in that folder. 0.8 uses your existing 0.8 data in the `user-data` next to it.
    5. Once 0.8 works as before, you can delete the renamed mixed folder (for example `GochamazeVox-mixed`).
+
+### Returning to an older version after a schema 9 upgrade
+
+1. Stop the app and copy the upgraded `user-data` folder, including its audio, to a separate location. Open this copy in a version that supports schema 9 to access edits and takes added after the upgrade.
+2. Use the full backup you made before updating. If you use the automatic database snapshot in `backups/pre-migrate`, also get the matching scripts, takes and reference recordings from before the upgrade.
+3. Set up the old `app` in a separate folder. For a full backup, copy the pre-upgrade ZIP to the location shown in Backup and restore (by default, `user-data-backups` next to `app`). Schedule the restore, restart the old app and check your scripts and adopted audio. If you use the database snapshot, place it and the matching files in the old app's `user-data` before launching.
+
+### FFmpeg is missing when saving or exporting MP3
+
+Put FFmpeg on PATH or point Settings → File names → FFmpeg location at the executable. FFmpeg is also used when an export converts the source audio to another format.
 
 ### I want to go back to an earlier state
 

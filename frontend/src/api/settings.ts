@@ -7,6 +7,8 @@ export type ModelKind = 'normal' | 'int8'
 export type GenerationLocation = 'local' | 'colab'
 export type NotifyMethod = 'sound' | 'windows' | 'both'
 export type ColabGpu = 'A100' | 'L4' | 'T4' | 'G4' | 'H100'
+export type AudioFormat = 'wav' | 'mp3'
+export type Mp3BitrateKbps = 128 | 192
 
 export const COLAB_GPUS: readonly ColabGpu[] = ['A100', 'L4', 'T4', 'G4', 'H100']
 
@@ -33,6 +35,9 @@ export type Settings = {
   notify_enabled?: boolean
   notify_method?: NotifyMethod
   notify_on_stop?: boolean
+  take_audio_format?: AudioFormat
+  take_mp3_bitrate_kbps?: Mp3BitrateKbps
+  ffmpeg_path?: string
 }
 
 export type AppInfo = {
@@ -56,6 +61,7 @@ export type EnvCheckResult = {
   verified_commit: string
   items: EnvCheckItem[]
   worker: { versions?: Record<string, string | null> } | null
+  ffmpeg?: { available: boolean; path: string | null }
 }
 
 export const getSettings = () => api<Settings>('/settings')

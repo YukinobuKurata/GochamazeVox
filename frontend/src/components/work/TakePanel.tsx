@@ -411,7 +411,7 @@ export function TakePanel({ line, saveDetail, onLineChanged }: {
         <dl className="kv"><dt>Space</dt><dd>{t('work.kbd.play')}</dd><dt>↑ ↓</dt><dd>{t('work.kbd.move')}</dd><dt>J / K</dt><dd>{t('work.kbd.line')}</dd><dt>1–5</dt><dd>{t('work.kbd.star')}</dd>
           <dt>0 / X</dt><dd>{t('work.take.reject')}</dd><dt>Enter</dt><dd>{t('work.kbd.adopt')}</dd><dt>?</dt><dd>{t('work.kbd.title')}</dd></dl>
         <h3>{t('work.kbd.line_list')}</h3>
-        <dl className="kv"><dt>↑ ↓</dt><dd>{t('work.kbd.line')}</dd><dt>Alt + ↑ ↓</dt><dd>{t('work.kbd.reorder_script')}</dd></dl>
+        <dl className="kv"><dt>Space</dt><dd>{t('work.kbd.line_play')}</dd><dt>↑ ↓</dt><dd>{t('work.kbd.line')}</dd><dt>Alt + ↑ ↓</dt><dd>{t('work.kbd.reorder_script')}</dd></dl>
       </Dialog>
       <Dialog open={confirmingMore} onClose={() => setConfirmMore(null)} title={t('work.take.confirm_title')}
         footer={<><span className="spacer" /><button className="btn" type="button" onClick={() => setConfirmMore(null)}>{t('common.cancel')}</button>

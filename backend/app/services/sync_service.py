@@ -20,6 +20,7 @@ from app.core.config import AppPaths
 from app.core.errors import AppError
 from app.db.database import Database, dumps_json, new_id, utc_now_iso
 from app.services import repo
+from app.services.review import Review
 from app.services.settings_service import SettingsService
 from app.sources import csv_source, google_source, ods_source, xlsx_source
 from app.sources.csv_source import SourceReadError
@@ -37,7 +38,14 @@ from app.sync.diff import (
     template_row,
     writeback_diff,
 )
-from app.sync.values import cell_value, clean_text, line_fields, number_text, parse_number
+from app.sync.values import (
+    cell_value,
+    clean_text,
+    generate_flag,
+    line_fields,
+    number_text,
+    parse_number,
+)
 
 log = logging.getLogger(__name__)
 
@@ -154,10 +162,31 @@ class SyncService:
             "last_imported_at": None,
         }
 
-    def connect(self, project_id: str, kind: str, locator: str, tab_name: str = "", id_prefix: str = "") -> dict[str, Any]:
+    def connect(self, project_id: str, kind: str, locator: str, tab_name: str = "", id_prefix: str = "", *, review: Review | None = None) -> dict[str, Any]:
         resolved = self._resolve_source(kind, locator, tab_name, id_prefix)
-        with self.source_change(project_id) as conn:
+        if review:
+            table = self._read(resolved)
+            columns = map_header(table.header)
+            if columns.missing_required or columns.duplicates:
+                raise AppError("columns_invalid", status=422)
+        guard = self.db.readonly() if review and review.token is None else self.source_change(project_id)
+        with guard as conn:
             self._project(conn, project_id)
+            if review:
+                row = conn.execute("SELECT * FROM sources WHERE project_id=?", (project_id,)).fetchone()
+                lines, baselines, app_hash = self._app_state(conn, project_id)
+                parsed = checks.parse(table, columns, id_prefix)
+                diff = import_diff(parsed, columns, lines, baselines)
+                preview = review.preview({
+                    "project_id": project_id, "old": row["display_name"] if row else None,
+                    "new": resolved["display_name"], "tab_name": tab_name, "rows": len(table.rows),
+                    "columns": {key: table.header[index] for key, index in columns.known.items()},
+                    "issues": [issue.as_dict() for issue in parsed.issues + diff.issues],
+                    "if_imported": {"new": len(diff.new), "changed": len(diff.changes),
+                                    "conflicts": len(diff.conflicts), "gone": len(diff.gone)},
+                }, [resolved, dict(row) if row else None, app_hash, table.header, repr(table.rows)])
+                if preview:
+                    return preview
             existing = conn.execute("SELECT id FROM sources WHERE project_id = ?", (project_id,)).fetchone()
             if existing:
                 # Switching keeps the baselines: lines are matched by ID (decision 5-6, SYNC_DESIGN 3-3).
@@ -243,7 +272,7 @@ class SyncService:
 
     # ----------------------------------------------------------------------------- state
     def _app_state(self, conn: Any, project_id: str) -> tuple[list[dict[str, Any]], dict[str, dict[str, str]], str]:
-        lines = [dict(r) for r in conn.execute("SELECT * FROM lines WHERE project_id = ? ORDER BY order_value, created_at", (project_id,))]
+        lines = [dict(r) for r in conn.execute("SELECT * FROM lines WHERE project_id = ? ORDER BY order_value, created_at, rowid", (project_id,))]
         baselines: dict[str, dict[str, str]] = {}
         digest = hashlib.sha256()
         for line in lines:
@@ -345,9 +374,15 @@ class SyncService:
                 item["takes"] = conn.execute("SELECT COUNT(*) FROM takes WHERE line_id = ? AND file_deleted_at IS NULL", (item["line_id"],)).fetchone()[0]
         return gone
 
-    def import_apply(self, project_id: str, preview_id: str, choices: dict[str, str]) -> dict[str, Any]:
+    def import_apply(self, project_id: str, preview_id: str, choices: dict[str, str], *, verify: bool = False) -> dict[str, Any]:
         preview = self._claim(preview_id, "import", project_id)
         diff: ImportDiff = preview.diff
+        if verify:
+            if set(choices) != {c["conflict_id"] for c in diff.conflicts}:
+                raise AppError("validation_error", status=422)
+            latest = self._read(preview.extra["source"])
+            if latest.header != preview.table.header or latest.rows != preview.table.rows:
+                raise AppError("source_changed", status=409)
         now = utc_now_iso()
         connection = self._connection(project_id)
         with connection.lock, self.db.transaction() as conn:
@@ -407,7 +442,8 @@ class SyncService:
                 "passthrough": [name for _, name in header.passthrough],
             },
             "new": [{"id": s.id_text, "row": s.row_number, "speaker": s.values.get("speaker", ""), "text": s.values.get("text", ""),
-                     "order": s.values.get("order", "")} for s in diff.new],
+                     "order": s.values.get("order", ""), "reading": s.values.get("reading", ""),
+                     "generate": generate_flag(s.values.get("generate"))} for s in diff.new],
             "changes": [],
             "passthrough_only": [],
             "gone": [],
@@ -417,7 +453,7 @@ class SyncService:
             "next_id": max(parsed.next_id, 1),
         }
 
-    def create_project_from_preview(self, name: str, preview_id: str) -> dict[str, Any]:
+    def create_project_from_preview(self, name: str, preview_id: str, *, verify_csv: Path | None = None) -> dict[str, Any]:
         """Create the project, connect the source and import the previewed lines in one transaction (P-1)."""
         clean_name = name.strip()
         if not clean_name:
@@ -428,6 +464,18 @@ class SyncService:
         now = utc_now_iso()
         with self.db.transaction() as conn:
             self._check_age(preview)
+            if verify_csv is not None:
+                blocked = {"id_empty", "id_duplicate", "id_formula", "generate_value_unknown", "number_invalid"}
+                if (not diff.new or any(i.code in blocked for i in preview.parsed.issues)
+                        or source["kind"] != "csv" or Path(source["locator"]) != verify_csv):
+                    raise AppError("validation_error", status=422)
+                if conn.execute(
+                    "SELECT 1 FROM projects WHERE name=? AND deleted_at IS NULL", (clean_name,)
+                ).fetchone():
+                    raise AppError("preview_changed", status=409)
+                current = self._read(source)
+                if current.header != preview.table.header or current.rows != preview.table.rows:
+                    raise AppError("source_changed", status=409)
             project = repo.create_project(conn, clean_name)
             project_id = project["id"]
             conn.execute(

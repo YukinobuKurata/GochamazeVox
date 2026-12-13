@@ -80,7 +80,8 @@ export function ProgressBar() {
             <tbody>{jobs.map((j) => (
               <tr key={j.id}><td className="num">{j.source_id_text}</td><td>{j.speaker}</td><td className="text">{j.text}</td><td className="num">{j.done_count}/{j.requested_count}</td>
                 <td>{t(`work.job.${j.status}` as MessageKey)}{j.error_code && <span style={{ color: 'var(--bad)' }}> {t(`error.gen.${j.error_code}` as MessageKey)}</span>}</td>
-                <td>{j.status === 'failed' && <button className="btn small" type="button" onClick={() => { void generation.retry(j.id).then(() => generation.jobs().then(setJobs)) }}>{t('work.prog.retry')}</button>}
+                <td>{j.status === 'failed' && j.can_retry !== false && j.error_code !== 'preview_changed' &&
+                  <button className="btn small" type="button" onClick={() => { void generation.retry(j.id).then(() => generation.jobs().then(setJobs)) }}>{t('work.prog.retry')}</button>}
                   {(j.status === 'queued' || j.status === 'paused') && <button className="btn small" type="button" onClick={() => { void generation.remove(j.id).then(() => generation.jobs().then(setJobs)) }}>{t('work.prog.remove')}</button>}</td></tr>
             ))}</tbody></table>
         )}

@@ -190,7 +190,7 @@ def export_project_script(
         lines = [
             dict(r)
             for r in conn.execute(
-                "SELECT * FROM lines WHERE project_id = ? AND deleted_at IS NULL ORDER BY order_value, created_at",
+                "SELECT * FROM lines WHERE project_id = ? AND deleted_at IS NULL ORDER BY order_value, created_at, rowid",
                 (project_id,),
             )
         ]

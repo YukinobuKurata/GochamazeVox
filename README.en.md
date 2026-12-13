@@ -2,6 +2,9 @@
 
 # GochamazeVox
 
+> **Updating from 0.9**
+> Before updating from 0.9, create a **full backup that includes audio** under Settings → Backup and restore. The first launch upgrades a schema 8 database to schema 9. An older version limited to schema 8 cannot open it. See the [update instructions](docs/GETTING_STARTED.md#4-extract-this-app).
+
 <p align="center">
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
 </p>
@@ -12,7 +15,7 @@ https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
 
 [Watch on YouTube](https://www.youtube.com/watch?v=rsKDuvqAJFE) · [Download MP4 (24 MB)](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-curtain.mp4)
 
-https://github.com/user-attachments/assets/59e3cb7b-1ae0-4b36-96b1-7ed8f853c986
+https://github.com/user-attachments/assets/34414de3-31c2-4fd0-b1b1-d78ba0178620
 
 **How do you say that station name? Set pronunciations with ruby and the dictionary (34 seconds, Japanese audio and captions)**
 
@@ -27,7 +30,7 @@ You can register a particular voice as a "speaker" (character), generate several
 Note: this is an app for Windows 11. It uses the voice generation AI model [**Irodori-TTS**](https://github.com/Aratako/Irodori-TTS) v5.
 
 > [!IMPORTANT]
-> **GochamazeVox version 0.9 works only with Irodori-TTS v5.** It is not an update of version 0.8, but a separate app. If you use 0.8, read "[For version 0.8 users](docs/FOR_V08_USERS.md)" before extracting.
+> **GochamazeVox version 0.10 works only with Irodori-TTS v5.** It is not an update of version 0.8, but a separate app. If you use 0.8, read "[For version 0.8 users](docs/FOR_V08_USERS.md)" before extracting.
 
 ---
 
@@ -45,7 +48,7 @@ Note: this is an app for Windows 11. It uses the voice generation AI model [**Ir
 | Choose | Compare takes with waveforms, rate them with ★, and "adopt" the one to use. Actions can be undone with Ctrl+Z |
 | Export | Put the adopted audio into one folder with export file names, plus one combined audio file (WAV), subtitles (SRT), and a manifest (CSV and JSON) |
 | Protect | Daily automatic backups, full backup and restore, and project ZIPs |
-| Use from AI | Ask AI apps such as Claude Code to generate, rate, adopt, and export through MCP |
+| Use from AI | Query scripts and takes and preview generation through MCP. Clients that support human confirmation can also request generation and export adopted audio |
 
 ---
 
@@ -113,9 +116,9 @@ Instead of this PC's GPU, you can also generate with Google Colab on your own Go
 
 ## Getting started
 
-**Updating from 0.9.0?** Before extracting, see section 4 of [Getting Started](docs/GETTING_STARTED.md) to keep your old `app` folder under a different name and reuse the neighboring `user-data` folder.
+**Updating from 0.9?** Start by creating a full backup, then follow the [update instructions](docs/GETTING_STARTED.md#4-extract-this-app) to keep your existing `user-data`.
 
-1. Download `GochamazeVox-v0.9.1-win11.zip` from [Releases](https://github.com/YukinobuKurata/GochamazeVox/releases), right-click it → **Extract All**, and extract it into a folder named `app` at a short path (for example `C:\Tools\GochamazeVox\app`). Your data is saved in the `user-data` folder next to it (for example `C:\Tools\GochamazeVox\user-data`).
+1. Download `GochamazeVox-v0.10.0-win11.zip` from [Releases](https://github.com/YukinobuKurata/GochamazeVox/releases), right-click it → **Extract All**, and extract it into a folder named `app` at a short path (for example `C:\Tools\GochamazeVox\app`). Your data is saved in the `user-data` folder next to it (for example `C:\Tools\GochamazeVox\user-data`).
 2. Prepare the Irodori-TTS v5 inference environment and the models.
 3. Double-click `start.bat` in the extracted folder. The first time, setup runs automatically.
 4. In **Settings** → **Irodori-TTS and model**, enter the v5 folder and model locations, and run the **Environment check**.
@@ -148,6 +151,7 @@ For the detailed steps, see **[Google Sheets setup](docs/GOOGLE_SHEETS_SETUP.md)
 | [User Guide](docs/USER_GUIDE.md) | Every feature |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | What to do when something goes wrong |
 | [Google Sheets setup](docs/GOOGLE_SHEETS_SETUP.md) | Creating the OAuth client and signing in |
+| [PowerShell CLI](docs/CLI.md) | Verify the connection, query the app, preview generation, generate and export |
 | [Using MCP](docs/MCP.md) | Control this app from AI apps |
 | [Changelog](CHANGELOG.md) | Changes in each version |
 

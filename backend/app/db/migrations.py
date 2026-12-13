@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.core.errors import AppError
+from app.db import activity
 from app.db.database import Database
 
 log = logging.getLogger(__name__)
@@ -348,6 +349,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(6, "trial voices and dictionary try-reads", _m006_trials),
     Migration(7, "speaker groups", _m007_speaker_groups),
     Migration(8, "audio export preferences", _m008_export_preferences),
+    Migration(9, "generation requests and activity", activity.install),
 )
 
 

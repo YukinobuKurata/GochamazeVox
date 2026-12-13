@@ -110,13 +110,14 @@ def trial_context(conn: sqlite3.Connection, job: dict[str, Any], data_dir: Path)
     )
 
 
-def trial_file_names(job_id: str, first_index: int, count: int, folder: Path) -> list[str]:
+def trial_file_names(job_id: str, first_index: int, count: int, folder: Path, *, ext: str = ".wav") -> list[str]:
+    suffix = ".mp3" if ext.lower().lstrip(".") == "mp3" else ".wav"
     names = []
     for i in range(count):
-        base = f"trial_{job_id[:12]}_{first_index + i + 1:02d}.wav"
-        name, suffix = base, 2
-        while (folder / name).exists():
-            name, suffix = with_suffix(base, suffix), suffix + 1
+        base = f"trial_{job_id[:12]}_{first_index + i + 1:02d}{suffix}"
+        name, n = base, 2
+        while (folder / name).exists() or name in names:
+            name, n = with_suffix(base, n), n + 1
         names.append(name)
     return names
 

@@ -109,8 +109,8 @@ describe('Work screen', () => {
     location = 'local'
     projectList = [{ id: 'p1', name: '朝の公園', folder_name: '朝の公園', folder_path: 'X:\\user-data-itts-v5\\projects\\朝の公園', project_code: 'p001', description: '', last_opened_at: null, source_kind: null, source_name: null }]
     lines = [
-      line({ id: 'l1', source_id: '1', takes: 2, unrated: 2, adopted_take_id: 't1', adopted_take_no: 1, duration: 3.2, playback: { id: 't1', take_no: 1, kind: 'adopted' } }),
-      line({ id: 'l2', source_id: '2', order: 20, speaker: 'うき', text: 'ねえ', stale: ['text'], takes: 1, unrated: 1, playback: { id: 't2', take_no: 2, kind: 'latest' } }),
+      line({ id: 'l1', source_id: '1', takes: 2, unrated: 2, adopted_take_id: 't1', adopted_take_no: 1, duration: 3.2, playback: { id: 't1', take_no: 1, kind: 'adopted', rejected: false } }),
+      line({ id: 'l2', source_id: '2', order: 20, speaker: 'うき', text: 'ねえ', stale: ['text'], takes: 1, unrated: 1, playback: { id: 't2', take_no: 2, kind: 'latest', rejected: false } }),
       line({ id: 'l3', source_id: '3', order: 30, speaker: 'SE', text: '（鳥）', generate: false, character: null }),
     ]
     takes = [take({ id: 't2', take_no: 2, rating: 3 }), take({ id: 't1', take_no: 1, adopted: true })]
@@ -173,9 +173,10 @@ describe('Work screen', () => {
             lines = hide ? lines.filter((item) => item !== moved) : [...lines, moved]
             removed = hide ? [...removed, moved] : removed.filter((item) => item !== moved)
           }
-          if ('adopted_take_id' in set) setAdopted(adopted as string | null)
+          if ('adopted_take_id' in set && id === 'l1') setAdopted(adopted as string | null)
           lines = lines.map((item) => item.id !== id ? item : {
             ...item, ...fields, order: typeof order === 'number' ? order : item.order,
+            ...('adopted_take_id' in set && { adopted_take_id: adopted as string | null }),
             cfg_override: (cfg as Line['cfg_override'] | undefined) ?? item.cfg_override,
           }).sort((a, b) => a.order - b.order)
         }
@@ -294,6 +295,45 @@ describe('Work screen', () => {
     return screen.getAllByRole('row')
   }
   const sent = (method: string, part: string) => calls.filter((c) => c.method === method && c.url.includes(part))
+  it('filters activity, follows a request and opens the matching line without changing undo history', async () => {
+    const fetchWork = globalThis.fetch
+    const params: URLSearchParams[] = []
+    const item = { at: '2026-12-12T00:00:00.000Z', action: 'job', line_id: 'l2', target_id: 'job-7', origin: 'CLI',
+      request_id: 'sample', result: 'failed', details: { count: 2, error: 'worker_crashed' } }
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+      if (!input.includes('/projects/p1/activity?')) return fetchWork(input, init)
+      const query = new URL(input, 'http://127.0.0.1').searchParams
+      params.push(query)
+      if (query.has('before')) return Response.json([])
+      if (query.get('origin') === 'MCP') return Response.json({}, { status: 500 })
+      if (query.has('request_id') || query.has('failed')) return Response.json([{ ...item, seq: 2 }])
+      return Response.json(Array.from({ length: 51 }, (_, i) => ({ ...item, seq: 51 - i })))
+    })
+    await open()
+    fireEvent.click(screen.getByText('操作履歴を開く…'))
+    const dialog = within(await screen.findByRole('dialog', { name: '操作履歴' }))
+    await dialog.findByText('1〜50 件目')
+    fireEvent.click(dialog.getByText('古い操作を見る'))
+    await dialog.findByText('該当する操作はありません')
+    expect(params.at(-1)?.get('before')).toBe('2')
+    fireEvent.change(dialog.getByLabelText('操作元'), { target: { value: 'MCP' } })
+    await dialog.findByRole('alert')
+    fireEvent.change(dialog.getByLabelText('操作元'), { target: { value: 'CLI' } })
+    fireEvent.change(dialog.getByLabelText('期間'), { target: { value: '7' } })
+    fireEvent.click(dialog.getByLabelText('失敗のみ'))
+    await dialog.findByText('1〜1 件目')
+    expect(params.at(-1)?.has('since')).toBe(true)
+    expect(params.at(-1)?.get('failed')).toBe('true')
+    expect(params.at(-1)?.get('origin')).toBe('CLI')
+    fireEvent.click(dialog.getByText('同じ依頼の操作を見る'))
+    await waitFor(() => expect(params.at(-1)?.get('request_id')).toBe('sample'))
+    expect(params.at(-1)?.has('failed')).toBe(false)
+    fireEvent.click(await dialog.findByText('セリフを表示する'))
+    await waitFor(() => expect(document.querySelector('.lrow.focus')?.getAttribute('data-line-id')).toBe('l2'))
+    expect(screen.queryByRole('dialog', { name: '操作履歴' })).toBeNull()
+    expect(sent('POST', '/history/apply')).toHaveLength(0)
+  })
+
   const historyButton = (direction: 'undo' | 'redo') => screen.getByRole<HTMLButtonElement>('button', {
     name: direction === 'undo' ? '元に戻す（Ctrl＋Z）' : 'やり直す（Ctrl＋Shift＋Z または Ctrl＋Y）',
   })
@@ -652,8 +692,8 @@ describe('Work screen', () => {
       paused = true
       ended = false
       heldLineTakes = undefined
-      lines[1] = { ...lines[1], adopted_take_id: 'b4', playback: { id: 'b4', take_no: 4, kind: 'adopted' } }
-      lines[2] = { ...lines[2], adopted_take_id: 'c1' }
+      lines[1] = { ...lines[1], adopted_take_id: 'b4', playback: { id: 'b4', take_no: 4, kind: 'adopted', rejected: false } }
+      lines[2] = { ...lines[2], adopted_take_id: 'c1', playback: { id: 'c1', take_no: 1, kind: 'adopted', rejected: false } }
       const bTakes = [
         take({ id: 'b1', take_no: 1, rating: 3 }),
         take({ id: 'b2', take_no: 2, rating: 2 }),
@@ -665,7 +705,7 @@ describe('Work screen', () => {
       fetchMock.mockImplementation(async (url, init) => {
         if (String(url).endsWith('/lines/l1/takes') && heldLineTakes) return Response.json(await heldLineTakes)
         if (String(url).endsWith('/lines/l2/takes')) return Response.json(bTakes)
-        if (String(url).endsWith('/lines/l3/takes')) return Response.json([])
+        if (/\/lines\/[^/]+\/takes$/.test(String(url)) && !String(url).endsWith('/lines/l1/takes')) return Response.json([])
         return fallback(url, init)
       })
       vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockImplementation(() => paused)
@@ -772,9 +812,402 @@ describe('Work screen', () => {
       expect(started.at(-1)).toBe('b3')
     })
 
+    const dock = () => within(screen.getByRole('group', { name: '試聴' }))
+    const dockMain = (name: '台本を通して聞く' | '一時停止する' | '続きから聞く' | 'もう一度聞く') =>
+      dock().getByRole<HTMLButtonElement>('button', { name })
+    const dockStatus = () => dock().getByRole('status')
+    const dockMenuItem = (name: string | RegExp) => dock().getByRole<HTMLButtonElement>('menuitem', { name })
+    const expectPlaybackMenu = () => {
+      expect(dock().getAllByRole('menuitem')).toEqual([
+        dockMenuItem('台本をここから聞き直す'),
+        dockMenuItem(/表示中の採用済み/),
+      ])
+    }
+    const row = (id: string) => document.querySelector<HTMLElement>(`[data-line-id="${id}"]`)!
+    const checkBox = (n: number) => screen.getByRole<HTMLInputElement>('checkbox', { name: `選択 ${n}` })
+    const through = () => dockMain('台本を通して聞く')
+    const check = (n: number) => fireEvent.click(checkBox(n))
+    const addFourthLine = () => {
+      lines.push(line({
+        id: 'l4', source_id: '4', order: 40, speaker: 'あかり', text: 'またね',
+        adopted_take_id: 'd1', adopted_take_no: 1, duration: 2.5,
+        playback: { id: 'd1', take_no: 1, kind: 'adopted', rejected: false },
+      }))
+    }
+
+    it('plays unadopted row previews, skipping empty lines even at the starting position', async () => {
+      lines[0] = { ...lines[0], adopted_take_id: null, playback: { id: 't2', take_no: 2, kind: 'best', rejected: false } }
+      lines[1] = { ...lines[1], adopted_take_id: null, playback: null }
+      lines[2] = { ...lines[2], adopted_take_id: null, playback: { id: 'c1', take_no: 1, kind: 'latest', rejected: false } }
+      await open()
+      fireEvent.click(through())
+      await act(async () => { finish() })
+      finish()
+      expect(started).toEqual(['t2', 'c1'])
+      fireEvent.click(screen.getByText('ねえ'))
+      await act(async () => { fireEvent.click(through()) })
+      finish()
+      expect(started).toEqual(['t2', 'c1', 'c1'])
+      expect(sent('POST', '/adopt')).toHaveLength(0)
+      expect(historyRequests()).toHaveLength(0)
+    })
+
+    it('starts at focus inside checked lines or falls back to the first checked line when focus is outside', async () => {
+      addFourthLine()
+      await open()
+      fireEvent.click(row('l2'))
+      await act(async () => { fireEvent.click(through()) })
+      await act(async () => { finish() })
+      await act(async () => { finish() })
+      finish()
+      expect(started).toEqual(['b4', 'c1', 'd1'])
+      // Check lines 1, 2, 4 (leaving 3 unchecked); move blue focus to 2 inside the checks.
+      check(4)
+      check(2)
+      check(1)
+      fireEvent.click(row('l2'))
+      expect(dockStatus().textContent).toBe('チェック済み · ID 2 から 2 件')
+      expect(through().title).toBe('チェック済み · ID 2 から 2 件')
+      await act(async () => { fireEvent.click(through()) })
+      await act(async () => { finish() })
+      finish()
+      expect(started).toEqual(['b4', 'c1', 'd1', 'b4', 'd1'])
+      expect([checkBox(1).checked, checkBox(2).checked, checkBox(3).checked, checkBox(4).checked]).toEqual([true, true, false, true])
+      // Blue focus on unchecked line 3 falls back to the first checked line in display order without playing 3.
+      fireEvent.click(row('l3'))
+      expect(dockStatus().textContent).toBe('チェック済み · ID 1 から 3 件')
+      await act(async () => { fireEvent.click(through()) })
+      await act(async () => { finish() })
+      await act(async () => { finish() })
+      finish()
+      expect(started).toEqual(['b4', 'c1', 'd1', 'b4', 'd1', 't1', 'b4', 'd1'])
+      // Unchecking 4 and 2 while focus stays on 4 leaves only line 1 checked, so playback starts at line 1.
+      check(4)
+      check(2)
+      await act(async () => { fireEvent.click(through()) })
+      finish()
+      expect(started).toEqual(['b4', 'c1', 'd1', 'b4', 'd1', 't1', 'b4', 'd1', 't1'])
+    })
+
+    it('uses the top of the sorted list when focus is filtered out and never plays hidden checks', async () => {
+      lines[0].generate = false
+      lines[1].duration = 1
+      lines[2].generate = true
+      lines[2].duration = 2
+      await open()
+      check(1)
+      fireEvent.change(screen.getByRole('combobox', { name: '状態' }), { target: { value: 'hide_skip' } })
+      fireEvent.change(screen.getByRole('combobox', { name: '並べ替え' }), { target: { value: 'duration' } })
+      expect(through().disabled).toBe(true)
+      fireEvent.click(screen.getByRole('checkbox', { name: '選択' }))
+      await act(async () => { fireEvent.click(through()) })
+      await act(async () => { finish() })
+      finish()
+      expect(started).toEqual(['c1', 'b4'])
+    })
+
+    it('excludes hidden and ungenerated lines from checked focus onward in sorted order without wrapping', async () => {
+      addFourthLine()
+      lines[0].generate = false
+      lines[1].duration = 1
+      lines[2] = { ...lines[2], generate: true, duration: 2, adopted_take_id: null, playback: null }
+      lines[3].duration = 3
+      await open()
+      check(1)
+      check(2)
+      check(3)
+      check(4)
+      fireEvent.change(screen.getByRole('combobox', { name: '状態' }), { target: { value: 'hide_skip' } })
+      fireEvent.change(screen.getByRole('combobox', { name: '並べ替え' }), { target: { value: 'duration' } })
+      // Visible display order is l4 (3s) -> l3 (2s, ungenerated) -> l2 (1s); l1 is hidden.
+      fireEvent.click(row('l3'))
+      expect(dockStatus().textContent).toBe('チェック済み · ID 2 から 1 件')
+      await act(async () => { fireEvent.click(through()) })
+      finish()
+      expect(started).toEqual(['b4'])
+      // Starting at l4 skips ungenerated l3 and hidden l1, playing l4 -> l2 in sorted display order.
+      fireEvent.click(row('l4'))
+      expect(dockStatus().textContent).toBe('チェック済み · ID 4 から 2 件')
+      await act(async () => { fireEvent.click(through()) })
+      await act(async () => { finish() })
+      finish()
+      expect(started).toEqual(['b4', 'd1', 'b4'])
+      // When nothing playable remains from the focused checked line onward, start is disabled without falling back to l4.
+      check(2)
+      await act(async () => { fireEvent.click(row('l3')) })
+      expect(through().disabled).toBe(true)
+      expect(dockMenuItem('台本をここから聞き直す').disabled).toBe(true)
+      expect(dockStatus().textContent).toBe('再生範囲に音声がありません')
+    })
+
+    it('cycles the main dock button through play, pause, resume and replay without reloading on resume', async () => {
+      addFourthLine()
+      await open()
+      check(1)
+      check(2)
+      check(4)
+      fireEvent.click(row('l2'))
+      const main = dockMain('台本を通して聞く')
+      expectPlaybackMenu()
+      expect(main.getAttribute('aria-describedby')).toBe(dockStatus().id)
+      expect(dockStatus().textContent).toBe('チェック済み · ID 2 から 2 件')
+      expect(main.title).toBe('チェック済み · ID 2 から 2 件')
+      main.focus()
+
+      await act(async () => { fireEvent.click(main) })
+      expect(started).toEqual(['b4'])
+      expect(dockMain('一時停止する')).toBe(main)
+      expectPlaybackMenu()
+      expect(document.activeElement).toBe(main)
+      expect(dockStatus().textContent).toBe('連続再生 · 再生中　ID 2 うき t004')
+      const slider = dock().getByRole<HTMLInputElement>('slider', { name: '再生位置（秒）' })
+      fireEvent.loadedMetadata(audio)
+      expect(slider.disabled).toBe(false)
+
+      // Pause and resume keep the playback position without reloading the take.
+      audio.currentTime = 1.5
+      fireEvent(audio, new Event('timeupdate'))
+      fireEvent.click(main)
+      expect(paused).toBe(true)
+      expect(dockMain('続きから聞く')).toBe(main)
+      expectPlaybackMenu()
+      expect(document.activeElement).toBe(main)
+      expect(dockStatus().textContent).toBe('連続再生 · 一時停止中　ID 2 うき t004')
+      // Seeking while paused updates only the resume position without clearing paused state.
+      fireEvent.keyDown(slider, { key: 'ArrowRight' })
+      expect(audio.currentTime).toBe(2.5)
+      expect(paused).toBe(true)
+      expect(dockMain('続きから聞く')).toBe(main)
+      fireEvent.click(main)
+      expect(paused).toBe(false)
+      expect(audio.currentTime).toBe(2.5)
+      expect(started).toEqual(['b4'])
+      expect(dockMain('一時停止する')).toBe(main)
+
+      // Space on the dock waveform stays in sync with the main button.
+      fireEvent.keyDown(slider, { key: ' ' })
+      expect(paused).toBe(true)
+      expect(dockMain('続きから聞く')).toBe(main)
+      fireEvent.keyDown(slider, { key: ' ' })
+      expect(paused).toBe(false)
+      expect(dockMain('一時停止する')).toBe(main)
+
+      // Auto-advancing moves focus to l4; pausing and resuming there continues l4, then natural end offers replay of 2 -> 4.
+      await act(async () => { finish() })
+      expect(started).toEqual(['b4', 'd1'])
+      expect(document.querySelector('.lrow.focus')?.getAttribute('data-line-id')).toBe('l4')
+      audio.currentTime = 2.2
+      fireEvent.click(main)
+      expect(paused).toBe(true)
+      expect(dockMain('続きから聞く')).toBe(main)
+      expect(dockStatus().textContent).toBe('連続再生 · 一時停止中　ID 4 あかり t001')
+      fireEvent.click(main)
+      expect(paused).toBe(false)
+      expect(audio.currentTime).toBe(2.2)
+      expect(started).toEqual(['b4', 'd1'])
+
+      finish()
+      expect(dockMain('もう一度聞く')).toBe(main)
+      expectPlaybackMenu()
+      expect(dock().queryByRole('slider', { name: '再生位置（秒）' })).toBeNull()
+      expect(dockStatus().textContent).toBe('チェック済み · ID 2 から 2 件')
+      expect(main.title).toBe('チェック済み · ID 2 から 2 件')
+
+      await act(async () => { fireEvent.click(main) })
+      await act(async () => { finish() })
+      finish()
+      expect(started).toEqual(['b4', 'd1', 'b4', 'd1'])
+      // An explicit click on the last, already outlined line overrides replay.
+      fireEvent.click(row('l4'))
+      expect(through().title).toBe('チェック済み · ID 4 から 1 件')
+      await act(async () => { fireEvent.click(through()) })
+      finish()
+      expect(started.slice(4)).toEqual(['d1'])
+    })
+
+    it('finishes the running script but uses changed checks for the next run, and stops on project switch', async () => {
+      projectList.push({ ...projectList[0], id: 'p2', name: '別のプロジェクト' })
+      await open()
+      check(1)
+      check(2)
+      await act(async () => { fireEvent.click(through()) })
+      check(2)
+      await act(async () => { finish() })
+      finish()
+      expect(started).toEqual(['t1', 'b4'])
+      expect(through().title).toBe('チェック済み · ID 1 から 1 件')
+      await act(async () => { fireEvent.click(through()) })
+      expect(started.at(-1)).toBe('t1')
+      await act(async () => { fireEvent.click(screen.getByRole('menuitemradio', { name: '別のプロジェクト' })) })
+      expect(paused).toBe(true)
+      expect(through()).toBeTruthy()
+      expect(dock().queryByRole('slider', { name: '再生位置（秒）' })).toBeNull()
+    })
+
+    it('keeps the running queue during playback and switches back to a new run when selection changes while paused or ended', async () => {
+      addFourthLine()
+      await open()
+      check(1)
+      check(2)
+      check(4)
+      fireEvent.click(row('l2'))
+
+      // Clicking another line while playing does not stop or rebuild the running sequence.
+      await act(async () => { fireEvent.click(through()) })
+      fireEvent.click(row('l1'))
+      expect(paused).toBe(false)
+      expect(started).toEqual(['b4'])
+      expect(dockMain('一時停止する')).toBeTruthy()
+      await act(async () => { finish() })
+      expect(started).toEqual(['b4', 'd1'])
+      finish()
+      expect(dockMain('もう一度聞く')).toBeTruthy()
+
+      // Moving blue focus while paused clears pause without auto-playing; one click starts from the newly focused line.
+      fireEvent.click(row('l2'))
+      await act(async () => { fireEvent.click(through()) })
+      audio.currentTime = 1.5
+      fireEvent.click(dockMain('一時停止する'))
+      expect(dockMain('続きから聞く')).toBeTruthy()
+      fireEvent.click(row('l1'))
+      expect(paused).toBe(true)
+      expect(started).toEqual(['b4', 'd1', 'b4'])
+      expect(dock().queryByRole('slider', { name: '再生位置（秒）' })).toBeNull()
+      expect(dockStatus().textContent).toBe('チェック済み · ID 1 から 3 件')
+      await act(async () => { fireEvent.click(through()) })
+      await act(async () => { finish() })
+      await act(async () => { finish() })
+      finish()
+      expect(started).toEqual(['b4', 'd1', 'b4', 't1', 'b4', 'd1'])
+
+      // Toggling a checkbox while paused resets to a fresh run for the updated checks.
+      fireEvent.click(row('l1'))
+      await act(async () => { fireEvent.click(through()) })
+      fireEvent.click(dockMain('一時停止する'))
+      check(4)
+      expect(paused).toBe(true)
+      expect(dockStatus().textContent).toBe('チェック済み · ID 1 から 2 件')
+      await act(async () => { fireEvent.click(through()) })
+      await act(async () => { finish() })
+      finish()
+      expect(started).toEqual(['b4', 'd1', 'b4', 't1', 'b4', 'd1', 't1', 't1', 'b4'])
+
+      // Changing focus after natural end clears replay, and changing filters while paused resets to a fresh run.
+      expect(dockMain('もう一度聞く')).toBeTruthy()
+      fireEvent.click(row('l1'))
+      expect(dockMain('台本を通して聞く')).toBeTruthy()
+      await act(async () => { fireEvent.click(through()) })
+      fireEvent.click(dockMain('一時停止する'))
+      fireEvent.change(screen.getByRole('combobox', { name: '状態' }), { target: { value: 'hide_skip' } })
+      expect(dockMain('台本を通して聞く')).toBeTruthy()
+    })
+
+    it('separates single preview from script playback, supports menu restart, and handles empty range or errors', async () => {
+      addFourthLine()
+      lines[2] = { ...lines[2], adopted_take_id: null, playback: null }
+      await open()
+      check(1)
+      check(2)
+      check(4)
+      fireEvent.click(row('l2'))
+
+      // Single preview via row ▶ pauses and resumes only that line and returns to script start after natural end.
+      await act(async () => { fireEvent.click(within(row('l2')).getByRole('button', { name: '採用のテイク t004 を再生' })) })
+      expect(started).toEqual(['b4'])
+      expect(dockMain('一時停止する')).toBeTruthy()
+      expect(dockStatus().textContent).toBe('単独試聴 · 再生中　ID 2 うき t004')
+      audio.currentTime = 1.2
+      fireEvent.click(dockMain('一時停止する'))
+      expect(dockMain('続きから聞く')).toBeTruthy()
+      expect(dockStatus().textContent).toBe('単独試聴 · 一時停止中　ID 2 うき t004')
+      fireEvent.click(dockMain('続きから聞く'))
+      expect(audio.currentTime).toBe(1.2)
+      expect(started).toEqual(['b4'])
+      finish()
+      expect(started).toEqual(['b4'])
+      expect(dockMain('台本を通して聞く').title).toBe('チェック済み · ID 2 から 2 件')
+      expect(dockStatus().textContent).toBe('チェック済み · ID 2 から 2 件')
+
+      // Switching from paused single preview via "▾ -> 台本をここから聞き直す" starts 2 -> 4 from the beginning.
+      await act(async () => { fireEvent.click(within(row('l2')).getByRole('button', { name: '採用のテイク t004 を再生' })) })
+      audio.currentTime = 1.8
+      fireEvent.click(dockMain('一時停止する'))
+      await act(async () => { fireEvent.click(dockMenuItem('台本をここから聞き直す')) })
+      expect(audio.currentTime).toBe(0)
+      expect(dockStatus().textContent).toBe('連続再生 · 再生中　ID 2 うき t004')
+      await act(async () => { finish() })
+      finish()
+      expect(started).toEqual(['b4', 'b4', 'b4', 'd1'])
+      expect(dockMain('もう一度聞く').title).toBe('チェック済み · ID 2 から 2 件')
+      expect(dockStatus().textContent).toBe('チェック済み · ID 2 から 2 件')
+
+      // Restarting a paused replay keeps the checks and starts at the outlined line.
+      await act(async () => { fireEvent.click(dockMain('もう一度聞く')) })
+      audio.currentTime = 1.5
+      fireEvent.click(dockMain('一時停止する'))
+      expect(paused).toBe(true)
+      await act(async () => { fireEvent.click(dockMenuItem('台本をここから聞き直す')) })
+      expect(paused).toBe(false)
+      expect(document.querySelector('.lrow.focus')?.getAttribute('data-line-id')).toBe('l2')
+      expect([checkBox(1).checked, checkBox(2).checked, checkBox(4).checked]).toEqual([true, true, true])
+      expect(audio.currentTime).toBe(0)
+
+      // Playback error clears state, reports the error, and lets the user start again.
+      fireEvent(audio, new Event('error'))
+      expect(dockStatus().textContent).toBe('再生できませんでした。もう一度お試しください。 チェック済み · ID 2 から 2 件')
+      expect(through().disabled).toBe(false)
+      await act(async () => { fireEvent.click(through()) })
+      expect(dockMain('一時停止する')).toBeTruthy()
+      await act(async () => { finish() })
+      finish()
+
+      // Even when the script range is empty, a single preview can still be paused and resumed.
+      check(1)
+      check(2)
+      check(4)
+      check(3)
+      expect(through().disabled).toBe(true)
+      expect(dockMenuItem('台本をここから聞き直す').disabled).toBe(true)
+      await act(async () => { fireEvent.click(within(row('l1')).getByRole('button', { name: '採用のテイク t001 を再生' })) })
+      expect(dockMain('一時停止する').disabled).toBe(false)
+      fireEvent.click(dockMain('一時停止する'))
+      expect(dockMain('続きから聞く').disabled).toBe(false)
+      fireEvent.click(dockMain('続きから聞く'))
+      expect(paused).toBe(false)
+      finish()
+      expect(through().disabled).toBe(true)
+    })
+
+    it('does not fall back to unchecked lines and keeps adopted-only playback available', async () => {
+      lines[1] = { ...lines[1], adopted_take_id: null, playback: null }
+      await open()
+      check(2)
+      expect(through().disabled).toBe(true)
+      await act(async () => { fireEvent.click(dockMenuItem(/表示中の採用済み/)) })
+      expect(dockMain('一時停止する')).toBeTruthy()
+      expect(dockStatus().textContent).toBe('採用済みのみ · 再生中　ID 1 あかり t001')
+      fireEvent.click(dockMain('一時停止する'))
+      expect(dockMain('続きから聞く')).toBeTruthy()
+      expect(dockStatus().textContent).toBe('採用済みのみ · 一時停止中　ID 1 あかり t001')
+      fireEvent.click(dockMain('続きから聞く'))
+      await act(async () => { finish() })
+      finish()
+      expect(started).toEqual(['t1', 'c1'])
+      expect(dockMain('もう一度聞く')).toBeTruthy()
+      expect(dockStatus().textContent).toBe('採用済み · ID 1 から 2 件')
+      await act(async () => { fireEvent.click(dockMain('もう一度聞く')) })
+      await act(async () => { finish() })
+      finish()
+      expect(started).toEqual(['t1', 'c1', 't1', 'c1'])
+      expect(sent('POST', '/adopt')).toHaveLength(0)
+      expect(historyRequests()).toHaveLength(0)
+    })
+
     it('plays the adopted script sequence independently of take auto-next', async () => {
       await playA()
-      fireEvent.click(screen.getByRole('button', { name: '台本を通して聞く' }))
+      expect(dockMain('一時停止する')).toBeTruthy()
+      expect(dockStatus().textContent).toBe('テイクの聴き比べ · 再生中　ID 1 あかり・t002')
+      fireEvent.click(dockMenuItem('台本をここから聞き直す'))
       fireEvent.click(autoNext())
       fireEvent.click(playButton('t001'))
       expect(paused).toBe(true)
@@ -786,6 +1219,183 @@ describe('Work screen', () => {
       expect(started).toEqual(['t2', 't1', 'b4', 'c1'])
       finish()
       expect(started).toHaveLength(4)
+      expect(dockMain('もう一度聞く')).toBeTruthy()
+    })
+
+    it('returns the main dock button to script playback after take comparison finishes naturally', async () => {
+      await playA()
+      expect(dockStatus().textContent).toBe('テイクの聴き比べ · 再生中　ID 1 あかり・t002')
+      finish()
+      expect(started).toEqual(['t2', 't1'])
+      finish()
+      expect(started).toEqual(['t2', 't1'])
+      expect(dockMain('台本を通して聞く')).toBeTruthy()
+      expect(dockStatus().textContent).toBe('ID 1 から 3 件')
+    })
+
+    describe('line list Space key playback (D-53)', () => {
+      const pressSpace = (target: Element, init: KeyboardEventInit = {}) => {
+        const event = createEvent.keyDown(target, { key: ' ', ...init })
+        fireEvent(target, event)
+        return event
+      }
+
+      it('plays the same target take as row ▶ on Space for adopted, best, and all-rejected latest takes', async () => {
+        lines[0] = { ...lines[0], adopted_take_id: 't1', playback: { id: 't1', take_no: 1, kind: 'adopted', rejected: false } }
+        lines[1] = { ...lines[1], adopted_take_id: null, playback: { id: 'b2', take_no: 2, kind: 'best', rejected: false } }
+        lines[2] = { ...lines[2], adopted_take_id: null, playback: { id: 'c1', take_no: 1, kind: 'latest', rejected: true } }
+        await open()
+
+        fireEvent.click(row('l1'))
+        expect(pressSpace(row('l1')).defaultPrevented).toBe(true)
+        expect(started).toEqual(['t1'])
+        expect(paused).toBe(false)
+
+        await act(async () => { fireEvent.keyDown(row('l1'), { key: 'ArrowDown' }) })
+        expect(document.activeElement).toBe(row('l2'))
+        expect(pressSpace(row('l2')).defaultPrevented).toBe(true)
+        expect(started).toEqual(['t1', 'b2'])
+        expect(paused).toBe(false)
+
+        await act(async () => { fireEvent.keyDown(row('l2'), { key: 'ArrowDown' }) })
+        expect(document.activeElement).toBe(row('l3'))
+        expect(pressSpace(row('l3')).defaultPrevented).toBe(true)
+        expect(started).toEqual(['t1', 'b2', 'c1'])
+        expect(paused).toBe(false)
+      })
+
+      it('pauses and resumes the same line on repeated Space presses without reloading', async () => {
+        await open()
+        fireEvent.click(row('l1'))
+
+        expect(pressSpace(row('l1')).defaultPrevented).toBe(true)
+        expect(started).toEqual(['t1'])
+        expect(paused).toBe(false)
+
+        audio.currentTime = 1.4
+        expect(pressSpace(row('l1')).defaultPrevented).toBe(true)
+        expect(paused).toBe(true)
+        expect(dockStatus().textContent).toBe('単独試聴 · 一時停止中　ID 1 あかり t001')
+        expect(started).toEqual(['t1'])
+
+        expect(pressSpace(row('l1')).defaultPrevented).toBe(true)
+        expect(paused).toBe(false)
+        expect(audio.currentTime).toBe(1.4)
+        expect(started).toEqual(['t1'])
+      })
+
+      it('keeps the continuous playback queue when toggling the current row, and switches to single preview on another row', async () => {
+        await open()
+        await act(async () => { fireEvent.click(through()) })
+        expect(started).toEqual(['t1'])
+        expect(dockStatus().textContent).toBe('連続再生 · 再生中　ID 1 あかり t001')
+
+        fireEvent.click(row('l1'))
+        expect(pressSpace(row('l1')).defaultPrevented).toBe(true)
+        expect(paused).toBe(true)
+        expect(dockMain('続きから聞く')).toBeTruthy()
+        expect(dockStatus().textContent).toBe('連続再生 · 一時停止中　ID 1 あかり t001')
+
+        expect(pressSpace(row('l1')).defaultPrevented).toBe(true)
+        expect(paused).toBe(false)
+        expect(dockStatus().textContent).toBe('連続再生 · 再生中　ID 1 あかり t001')
+        expect(started).toEqual(['t1'])
+
+        await act(async () => { finish() })
+        expect(started).toEqual(['t1', 'b4'])
+
+        await act(async () => { fireEvent.click(row('l3')) })
+        expect(pressSpace(row('l3')).defaultPrevented).toBe(true)
+        expect(started).toEqual(['t1', 'b4', 'c1'])
+        expect(dockStatus().textContent).toBe('単独試聴 · 再生中　ID 3 SE t001')
+        finish()
+        expect(started).toEqual(['t1', 'b4', 'c1'])
+      })
+
+      it('restarts from the beginning when pressing Space on an ended line', async () => {
+        await open()
+        fireEvent.click(row('l1'))
+        pressSpace(row('l1'))
+        audio.currentTime = 3.2
+        finish()
+        expect(ended).toBe(true)
+        expect(paused).toBe(true)
+
+        expect(pressSpace(row('l1')).defaultPrevented).toBe(true)
+        expect(started).toEqual(['t1', 't1'])
+        expect(audio.currentTime).toBe(0)
+        expect(paused).toBe(false)
+      })
+
+      it('prevents default scroll without starting playback on an ungenerated line', async () => {
+        lines[2] = { ...lines[2], takes: 0, adopted_take_id: null, playback: null }
+        await open()
+        await act(async () => { fireEvent.click(row('l3')) })
+
+        const event = pressSpace(row('l3'))
+        expect(event.defaultPrevented).toBe(true)
+        expect(started).toEqual([])
+        expect(paused).toBe(true)
+      })
+
+      it('ignores Space on interactive row children, modifiers, repeat, IME, right-pane inputs, popovers, and dialogs', async () => {
+        lines[0] = { ...lines[0], failed: true, unsynced: ['speaker'], stale: ['text'], voice: { mode: 'none', error: null, warnings: ['no_voice'] } }
+        await open()
+        const l1 = row('l1')
+        const checkbox = within(l1).getByRole('checkbox')
+        const rowPlay = within(l1).getByRole('button', { name: '採用のテイク t001 を再生' })
+        const rowGen = within(l1).getByRole('button', { name: '生成' })
+
+        expect(pressSpace(checkbox).defaultPrevented).toBe(false)
+        expect(pressSpace(rowPlay).defaultPrevented).toBe(false)
+        expect(pressSpace(rowGen).defaultPrevented).toBe(false)
+
+        for (const mod of [{ ctrlKey: true }, { altKey: true }, { shiftKey: true }, { metaKey: true }]) {
+          expect(pressSpace(l1, mod).defaultPrevented).toBe(false)
+        }
+        const composing = createEvent.keyDown(l1, { key: ' ' })
+        Object.defineProperty(composing, 'isComposing', { value: true })
+        fireEvent(l1, composing)
+        expect(composing.defaultPrevented).toBe(false)
+        expect(started).toEqual([])
+
+        // Key repeat suppresses scroll but does not start or toggle playback.
+        expect(pressSpace(l1, { repeat: true }).defaultPrevented).toBe(true)
+        expect(started).toEqual([])
+        expect(pressSpace(l1).defaultPrevented).toBe(true)
+        expect(started).toEqual(['t1'])
+        expect(paused).toBe(false)
+        expect(pressSpace(l1, { repeat: true }).defaultPrevented).toBe(true)
+        expect(paused).toBe(false)
+
+        // Popover inside the row does not toggle playback.
+        const popover = l1.querySelector<HTMLElement>('[popover]')
+        expect(popover).toBeTruthy()
+        expect(pressSpace(popover!).defaultPrevented).toBe(false)
+        expect(paused).toBe(false)
+
+        // Right-pane textarea does not toggle playback.
+        const textarea = await screen.findByLabelText('セリフ', { selector: 'textarea' })
+        expect(pressSpace(textarea).defaultPrevented).toBe(false)
+        expect(paused).toBe(false)
+
+        // Dialog does not trigger line list playback.
+        fireEvent.click(screen.getByRole('button', { name: 'キーボードショートカット' }))
+        const dialog = screen.getByRole('dialog', { name: 'キーボードショートカット' })
+        expect(pressSpace(dialog).defaultPrevented).toBe(false)
+        expect(paused).toBe(false)
+      })
+
+      it('lists Space playback in the keyboard shortcuts dialog for line list', async () => {
+        await open()
+        fireEvent.click(screen.getByRole('button', { name: 'キーボードショートカット' }))
+        const dialog = screen.getByRole('dialog', { name: 'キーボードショートカット' })
+        const heading = within(dialog).getByRole('heading', { name: 'セリフの一覧' })
+        const dl = heading.nextElementSibling as HTMLElement
+        expect(dl.tagName).toBe('DL')
+        expect(within(dl).getByText('Space')).toBeTruthy()
+        expect(within(dl).getByText('セリフを再生・一時停止')).toBeTruthy()
+      })
     })
   })
 
@@ -1183,6 +1793,38 @@ describe('Work screen', () => {
     expect(header.indeterminate).toBe(false)
     fireEvent.click(header)
     await waitFor(() => expect(header.checked).toBe(false))
+  })
+
+  it('adopts checked previews and clears adoptions as undoable groups, excluding rejected and empty previews', async () => {
+    lines.push(line({ id: 'l4', source_id: '4', order: 40, playback: { id: 'd1', take_no: 1, kind: 'best', rejected: false } }),
+      line({ id: 'l5', source_id: '5', order: 50, playback: { id: 'e1', take_no: 1, kind: 'latest', rejected: true } }))
+    await open()
+    fireEvent.click(screen.getByRole('checkbox', { name: '選択' }))
+    const ids = () => lines.map((l) => l.adopted_take_id)
+    fireEvent.click(screen.getByRole('menuitem', { name: /未採用の 2 件を採用する/ }))
+    await screen.findByText('2 件のテイクを採用しました')
+    expect(ids()).toEqual(['t1', 't2', null, 'd1', null])
+    expect(historyRequests()[0].map((c) => c.id)).toEqual(['l2', 'l4'])
+    await historyClick('undo')
+    expect(ids()).toEqual(['t1', null, null, null, null])
+    await historyClick('redo')
+    fireEvent.click(screen.getByRole('checkbox', { name: '選択 1' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '2 件の採用を外す' }))
+    await screen.findByText('2 件の採用を外しました')
+    expect(ids()).toEqual(['t1', null, null, null, null])
+    await historyClick('undo')
+    expect(ids()).toEqual(['t1', 't2', null, 'd1', null])
+  })
+
+  it('keeps a concurrent adoption and refreshes without recording an undo on conflict', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('checkbox', { name: '選択 2' }))
+    lines = lines.map((l) => l.id === 'l2' ? { ...l, adopted_take_id: 'other' } : l)
+    fireEvent.click(screen.getByRole('menuitem', { name: /未採用の 1 件を採用する/ }))
+    await screen.findByText(/採用状態が変わった/)
+    expect(lines[1].adopted_take_id).toBe('other')
+    expect(historyButton('undo').disabled).toBe(true)
+    expect(screen.getByRole('menuitem', { name: '1 件の採用を外す' })).toBeTruthy()
   })
 
   it('stores multi-line edits and both generation flags as single entries', async () => {

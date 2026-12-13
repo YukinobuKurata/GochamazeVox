@@ -200,14 +200,17 @@ def add_voice(character_id: str, body: AddVoice, speakers: Characters, c: C) -> 
         table, row_id, folder, what = "takes", body.take_id, c.paths.data_dir, "take"
     with c.db.readonly() as conn:
         deleted = ", file_deleted_at" if table == "takes" else ""
-        row = conn.execute(f"SELECT file_rel_path{deleted} FROM {table} WHERE id = ?", (row_id,)).fetchone()
+        row = conn.execute(f"SELECT file_rel_path, duration_sec{deleted} FROM {table} WHERE id = ?", (row_id,)).fetchone()
     if row is None or (table == "takes" and row["file_deleted_at"]):
         raise AppError("not_found", status=404, params={"what": what})
     path = (c.paths.data_dir / row["file_rel_path"]).resolve()
     if not is_within(path, folder) or not path.is_file():
         raise AppError("not_found", status=404, params={"what": f"{what}_file"})
+    raw_duration = row["duration_sec"]
+    duration = float(raw_duration) if raw_duration is not None and float(raw_duration) > 0 else None
     return speakers.add_voice(
         character_id, path.name, path.read_bytes(),
+        duration=duration, ffmpeg_path=c.settings.get_all().get("ffmpeg_path", ""),
         group_id=body.group_id, new_group=body.new_group, use_reference=body.use_reference,
     )
 

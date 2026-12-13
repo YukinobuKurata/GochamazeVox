@@ -2,6 +2,9 @@
 
 # GochamazeVox（ごちゃまぜボックス）
 
+> **0.9系から更新する方へ**
+> 0.9系から更新する前に、設定の「バックアップと復元」で**音声を含む全体バックアップ**を作成してください。DB 8 は初回起動時に DB 9 に更新され、DB 8 まで対応する旧版では開けなくなります。 [更新手順](docs/ja/GETTING_STARTED.md#4-このアプリを展開する)をご確認ください。
+
 <p align="center">
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
 </p>
@@ -12,7 +15,7 @@ https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
 
 [YouTubeで見る](https://www.youtube.com/watch?v=rsKDuvqAJFE) · [MP4をダウンロード（24 MB）](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-curtain.mp4)
 
-https://github.com/user-attachments/assets/59e3cb7b-1ae0-4b36-96b1-7ed8f853c986
+https://github.com/user-attachments/assets/34414de3-31c2-4fd0-b1b1-d78ba0178620
 
 **紹介動画「その駅、なんて読む？」ルビと辞書で読み方を指定する（34秒・音声あり）**
 
@@ -27,7 +30,7 @@ GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの�
 ※Windows 11 向けアプリです。音声生成AIモデルの [**Irodori-TTS**](https://github.com/Aratako/Irodori-TTS) v5 を使用します。
 
 > [!IMPORTANT]
-> **GochamazeVox バージョン 0.9 は、Irodori-TTS v5 専用です。** バージョン 0.8 を更新したものではなく、別のアプリです。0.8 を使っている方は、展開する前に「[バージョン 0.8 を使っている方へ](docs/ja/FOR_V08_USERS.md)」を読んでください。
+> **GochamazeVox バージョン 0.10 は、Irodori-TTS v5 専用です。** バージョン 0.8 を更新したものではなく、別のアプリです。0.8 を使っている方は、展開する前に「[バージョン 0.8 を使っている方へ](docs/ja/FOR_V08_USERS.md)」を読んでください。
 
 ---
 
@@ -45,7 +48,7 @@ GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの�
 | 選ぶ | 波形を見ながらテイクを聞き比べて、★（星）で評価し、実際に使う1本を「採用」します。操作は、キーボードの Ctrl キー＋Z キーで、元に戻すことができます |
 | 書き出す | 採用したテイクを、書き出し用のファイル名を付けて、1つのフォルダに書き出します。すべてのセリフを1つにつないだ音声（WAV）、字幕（SRT）、manifest（CSV・JSON）のファイルも、一緒に書き出せます |
 | データを守る | 毎日の自動バックアップ、全体のバックアップと復元、プロジェクトの ZIP での保存ができます |
-| AI から使う | Claude Code などの AI アプリから、MCP という仕組みを使って、生成・評価・採用・書き出しを頼むことができます |
+| AI から使う | MCP 対応クライアントで台本とテイクを照会し、生成を見積もれます。本人確認に対応するクライアントでは、生成や採用済み音声の書き出しも依頼できます |
 
 ---
 
@@ -117,9 +120,9 @@ GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの�
 
 おおまかな流れは、次のとおりです。
 
-**0.9.0 をお使いの方**は、展開する前に[標準版の手引き](docs/ja/GETTING_STARTED.md)の第4章をご確認ください。今の `app` を別名で残し、隣の `user-data` を引き継げます。
+**0.9系をお使いの方**は、先に全体バックアップを作り、[更新手順](docs/ja/GETTING_STARTED.md#4-このアプリを展開する)に沿って隣の `user-data` を引き継いでください。
 
-1. [Releases のページ](https://github.com/YukinobuKurata/GochamazeVox/releases) から、`GochamazeVox-v0.9.1-win11.zip` をダウンロードします。ダウンロードした ZIP のファイルを右クリックして、表示されたメニューの中の「すべて展開」を押し、短いフルパスの場所にある `app` という名前のフォルダ（例：`C:\Tools\GochamazeVox\app`）に展開します。このアプリで作ったデータは、その隣の `user-data` のフォルダ（例：`C:\Tools\GochamazeVox\user-data`）に保存されます。
+1. [Releases のページ](https://github.com/YukinobuKurata/GochamazeVox/releases) から、`GochamazeVox-v0.10.0-win11.zip` をダウンロードします。ダウンロードした ZIP のファイルを右クリックして、表示されたメニューの中の「すべて展開」を押し、短いフルパスの場所にある `app` という名前のフォルダ（例：`C:\Tools\GochamazeVox\app`）に展開します。このアプリで作ったデータは、その隣の `user-data` のフォルダ（例：`C:\Tools\GochamazeVox\user-data`）に保存されます。
 2. Irodori-TTS v5 の推論環境とモデルを用意します。
 3. 展開したフォルダの中にある `start.bat` のファイルを、ダブルクリックします。最初の1回だけ、このアプリの準備が自動で行われます。
 4. このアプリのウィンドウの上部にある「設定」タブを押し、設定の画面の「Irodori-TTS とモデル」の所で、v5 のフォルダとモデルの場所を入力して、「環境の確認」をします。
@@ -152,6 +155,7 @@ Google スプレッドシートで書いた台本を使う場合は、ご自分�
 | [使い方](docs/ja/USER_GUIDE.md) | このアプリのすべての機能を説明しています |
 | [困った時](docs/ja/TROUBLESHOOTING.md) | うまく動かない時の、原因と直し方を説明しています |
 | [Google スプレッドシートの準備](docs/ja/GOOGLE_SHEETS_SETUP.md) | OAuth クライアントの作り方と、ログインの方法を説明しています |
+| [PowerShell での操作](docs/ja/CLI.md) | 接続先を確認し、照会・見積もり・生成・書き出しを行います |
 | [MCP の使い方](docs/ja/MCP.md) | AI アプリから、このアプリを操作する方法を説明しています |
 | [変更履歴](CHANGELOG.ja.md) | バージョンごとの変更点です |
 

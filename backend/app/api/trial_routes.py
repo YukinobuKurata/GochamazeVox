@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 
 from app.api import work_routes
 from app.api.deps import Container, get_container
+from app.domain.audio_io import audio_media_type
 from app.services.trial_service import TrialRequest, TrialService
 
 router = APIRouter(prefix="/api/v1")
@@ -37,7 +38,8 @@ def list_trials(
 
 @router.get("/trials/{trial_id}/audio")
 def trial_audio(trial_id: str, c: App) -> FileResponse:
-    return FileResponse(_service(c).audio_path(trial_id), media_type="audio/wav")
+    path = _service(c).audio_path(trial_id)
+    return FileResponse(path, media_type=audio_media_type(path))
 
 
 @router.delete("/trials/{trial_id}")

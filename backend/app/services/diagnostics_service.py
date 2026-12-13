@@ -10,15 +10,28 @@ import json
 import os
 import platform
 import shutil
+import sqlite3
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict
 
 from app.core.config import APP_VERSION, AppPaths
+from app.core.errors import AppError
+from app.core.security import is_within
 from app.db.database import Database
 from app.db.migrations import latest_version
+from app.domain.audio_io import (
+    AudioCodecError,
+    encode_wav_to_mp3,
+    ensure_ffmpeg,
+    estimate_mp3_bytes,
+    probe_ffmpeg,
+)
+from app.domain.filenames import with_suffix
 from app.services import outputs
 from app.services.env_service import check_environment
 from app.services.settings_service import SettingsService
@@ -27,6 +40,19 @@ USAGE_FOLDERS = ("projects", "characters", "trials", "exports", "cache", "logs",
 CACHE_MIN_AGE_SEC = 3600  # an import may be unpacking into cache\ right now: leave recent entries alone
 MAX_EXAMPLES = 20
 LOG_FILE = "backend.log"
+
+
+class ConvertMp3Request(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: str | None = None
+    keep_adopted_wav: bool = True
+    bitrate_kbps: Literal[128, 192] | None = None
+
+
+def _is_temp_audio_name(name: str) -> bool:
+    lower = name.lower()
+    return name.startswith(".") or ".part." in lower or lower.endswith(".raw.wav")
 
 
 def folder_size(path: Path) -> tuple[int, int]:
@@ -53,10 +79,11 @@ def folder_size(path: Path) -> tuple[int, int]:
 
 
 class DiagnosticsService:
-    def __init__(self, db: Database, paths: AppPaths, settings: SettingsService) -> None:
+    def __init__(self, db: Database, paths: AppPaths, settings: SettingsService, generation: Any = None) -> None:
         self.db = db
         self.paths = paths
         self.settings = settings
+        self.generation = generation
 
     def usage(self) -> dict[str, Any]:
         folders = []
@@ -99,7 +126,11 @@ class DiagnosticsService:
             takes = self.paths.projects_dir / folder / "takes"
             if not takes.is_dir():
                 continue
-            for path in takes.glob("*.wav"):
+            for path in takes.iterdir():
+                if not path.is_file() or path.is_symlink():
+                    continue
+                if path.suffix.lower() not in (".wav", ".mp3") or _is_temp_audio_name(path.name):
+                    continue
                 if os.path.normcase(str(path.resolve())) not in known:
                     unknown_files += 1
                     unknown_bytes += path.stat().st_size
@@ -165,3 +196,148 @@ class DiagnosticsService:
             f.write("\n")
         outputs.remember(path)
         return {"path": str(path)}
+
+    def _wav_take_candidates(self, project_id: str | None) -> list[dict[str, Any]]:
+        with self.db.readonly() as conn:
+            if project_id:
+                exists = conn.execute(
+                    "SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL", (project_id,),
+                ).fetchone()
+                if exists is None:
+                    raise AppError("not_found", status=404, params={"what": "project"})
+                rows = conn.execute(
+                    "SELECT t.id, t.line_id, t.file_rel_path, t.duration_sec, l.adopted_take_id "
+                    "FROM takes t JOIN lines l ON l.id = t.line_id JOIN projects p ON p.id = l.project_id "
+                    "WHERE p.deleted_at IS NULL AND p.id = ? AND t.file_deleted_at IS NULL "
+                    "ORDER BY l.order_value, t.take_no, t.id",
+                    (project_id,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT t.id, t.line_id, t.file_rel_path, t.duration_sec, l.adopted_take_id "
+                    "FROM takes t JOIN lines l ON l.id = t.line_id JOIN projects p ON p.id = l.project_id "
+                    "WHERE p.deleted_at IS NULL AND t.file_deleted_at IS NULL "
+                    "ORDER BY p.created_at, l.order_value, t.take_no, t.id",
+                ).fetchall()
+        candidates: list[dict[str, Any]] = []
+        for row in rows:
+            rel = row["file_rel_path"]
+            if Path(rel).suffix.lower() != ".wav":
+                continue
+            wav_path = (self.paths.data_dir / rel).resolve()
+            if not is_within(wav_path, self.paths.data_dir) or not wav_path.is_file():
+                continue
+            candidates.append({
+                "id": row["id"],
+                "line_id": row["line_id"],
+                "file_rel_path": rel,
+                "duration_sec": float(row["duration_sec"]),
+                "adopted": row["adopted_take_id"] == row["id"],
+                "wav_path": wav_path,
+            })
+        return candidates
+
+    def preview_convert_mp3(self, body: ConvertMp3Request) -> dict[str, Any]:
+        settings = self.settings.get_all()
+        bitrate = int(body.bitrate_kbps if body.bitrate_kbps is not None else settings.get("take_mp3_bitrate_kbps", 192))
+        ffmpeg_available = bool(probe_ffmpeg(settings.get("ffmpeg_path", ""))["available"])
+        candidates = self._wav_take_candidates(body.project_id)
+        wav_count = skipped_adopted_count = current_bytes = estimated_mp3_bytes = 0
+        for item in candidates:
+            try:
+                st_size = item["wav_path"].stat().st_size
+            except OSError:
+                continue
+            if body.keep_adopted_wav and item["adopted"]:
+                skipped_adopted_count += 1
+                continue
+            wav_count += 1
+            current_bytes += st_size
+            estimated_mp3_bytes += min(st_size, estimate_mp3_bytes(item["duration_sec"], bitrate))
+        return {
+            "ffmpeg_available": ffmpeg_available,
+            "bitrate_kbps": bitrate,
+            "wav_count": wav_count,
+            "skipped_adopted_count": skipped_adopted_count,
+            "current_bytes": current_bytes,
+            "estimated_mp3_bytes": estimated_mp3_bytes,
+            "estimated_saved_bytes": max(0, current_bytes - estimated_mp3_bytes),
+        }
+
+    def convert_mp3(self, body: ConvertMp3Request) -> dict[str, Any]:
+        if self.generation is not None and self.generation.status().get("current") is not None:
+            raise AppError("generation_running", status=409)
+        settings = self.settings.get_all()
+        bitrate = int(body.bitrate_kbps if body.bitrate_kbps is not None else settings.get("take_mp3_bitrate_kbps", 192))
+        ffmpeg_path = settings.get("ffmpeg_path", "")
+        try:
+            ensure_ffmpeg(ffmpeg_path)
+        except AudioCodecError as exc:
+            raise AppError("ffmpeg_not_found", status=409) from exc
+        candidates = self._wav_take_candidates(body.project_id)
+        with self.db.readonly() as conn:
+            used = {r[0] for r in conn.execute("SELECT file_rel_path FROM takes")}
+        converted_count = skipped_adopted_count = before_bytes = after_bytes = 0
+        data_root = self.paths.data_dir.resolve()
+        for item in candidates:
+            if body.keep_adopted_wav and item["adopted"]:
+                skipped_adopted_count += 1
+                continue
+            wav_path: Path = item["wav_path"]
+            try:
+                if not wav_path.is_file():
+                    continue
+                wav_size = wav_path.stat().st_size
+            except OSError:
+                continue
+            folder = wav_path.parent
+            rel_folder = folder.relative_to(data_root).as_posix()
+            base_name = wav_path.with_suffix(".mp3").name
+            mp3_name, n = base_name, 2
+            while (folder / mp3_name).exists() or f"{rel_folder}/{mp3_name}" in used:
+                mp3_name, n = with_suffix(base_name, n), n + 1
+            mp3_path = folder / mp3_name
+            new_rel_path = f"{rel_folder}/{mp3_name}"
+            try:
+                encode_wav_to_mp3(wav_path, mp3_path, bitrate_kbps=bitrate, ffmpeg_path=ffmpeg_path)
+                mp3_size = mp3_path.stat().st_size
+            except AudioCodecError as exc:
+                mp3_path.unlink(missing_ok=True)
+                raise AppError(exc.code, status=409) from exc
+            sql = "UPDATE takes SET file_rel_path = ? WHERE id = ? AND file_rel_path = ? AND file_deleted_at IS NULL"
+            if body.keep_adopted_wav:
+                sql += (
+                    " AND NOT EXISTS ("
+                    "SELECT 1 FROM lines l WHERE l.id = takes.line_id AND l.adopted_take_id = takes.id)"
+                )
+            try:
+                with self.db.transaction() as conn:
+                    changed = conn.execute(sql, (new_rel_path, item["id"], item["file_rel_path"])).rowcount
+            except sqlite3.IntegrityError:
+                changed = 0
+            if changed == 0:
+                mp3_path.unlink(missing_ok=True)
+                if body.keep_adopted_wav:
+                    with self.db.readonly() as conn:
+                        now_adopted = conn.execute(
+                            "SELECT 1 FROM takes t JOIN lines l ON l.id = t.line_id "
+                            "WHERE t.id = ? AND t.file_deleted_at IS NULL AND l.adopted_take_id = t.id",
+                            (item["id"],),
+                        ).fetchone()
+                    if now_adopted is not None:
+                        skipped_adopted_count += 1
+                continue
+            used.discard(item["file_rel_path"])
+            used.add(new_rel_path)
+            wav_path.unlink(missing_ok=True)
+            (self.paths.cache_dir / "waveforms" / f"{item['id']}.json").unlink(missing_ok=True)
+            converted_count += 1
+            before_bytes += wav_size
+            after_bytes += mp3_size
+        return {
+            "converted_count": converted_count,
+            "skipped_adopted_count": skipped_adopted_count,
+            "before_bytes": before_bytes,
+            "after_bytes": after_bytes,
+            "saved_bytes": max(0, before_bytes - after_bytes),
+        }

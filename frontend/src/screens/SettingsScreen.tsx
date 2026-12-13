@@ -33,6 +33,8 @@ const ENGINE_KEYS: (keyof Settings)[] = [
   'model_kind',
   'model_normal_path',
   'model_int8_path',
+  'take_audio_format',
+  'ffmpeg_path',
 ]
 
 export function SettingsScreen({ settings, onChange }: Props) {
@@ -164,6 +166,7 @@ export function SettingsScreen({ settings, onChange }: Props) {
   const issues: Partial<Record<SettingsSectionId, boolean>> = {
     's-general': notifyEnabled && notifyMethod !== 'sound' && permission !== 'granted',
     's-engine': envCheck !== null && !envCheck.ok,
+    's-files': settings.take_audio_format === 'mp3' && envCheck?.ffmpeg?.available === false,
     's-google': Boolean(googleStatus?.error),
   }
 
@@ -210,7 +213,7 @@ export function SettingsScreen({ settings, onChange }: Props) {
             onChange={change}
           />
 
-          <FileNameSection settings={settings} onChange={change} />
+          <FileNameSection settings={settings} envCheck={envCheck} onChange={change} />
 
           <GoogleSection
             settings={settings}

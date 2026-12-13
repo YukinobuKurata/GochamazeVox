@@ -179,13 +179,16 @@ def test_selected_export_persists_options_per_project(client: TestClient, export
     assert manifest["lines"][0]["file"] == "0004_take007_おしまい.wav"
     assert manifest["lines"][0]["combined_end_sec"] == 0.05
     remembered = client.post(url + "/preview", json={}).json()["preferences"]
-    assert remembered == {key: value for key, value in options.items() if key not in {"scope", "line_ids"}}
+    assert remembered == {
+        "audio_format": "wav",
+        **{key: value for key, value in options.items() if key not in {"scope", "line_ids"}},
+    }
     second = client.post(url, json=options)
     assert second.status_code == 200, second.text
     assert second.json()["folder"] != str(folder)
     other = client.post(f"/api/v1/projects/{export_setup['other']['id']}/exports/audio/preview", json={})
     assert other.json()["preferences"] == {
-        "folder": "", "combined_srt": True, "combined_wav": True, "gap_sec": 0.5,
+        "folder": "", "audio_format": "wav", "combined_srt": True, "combined_wav": True, "gap_sec": 0.5,
         "speaker_names": False, "per_line_srt": False,
     }
 
@@ -216,3 +219,175 @@ def test_failed_export_leaves_no_files_or_history(client: TestClient, export_set
     with c.db.readonly() as conn:
         assert conn.execute("SELECT COUNT(*) FROM exports").fetchone()[0] == 0
         assert conn.execute("SELECT export_prefs_json FROM projects WHERE id = ?", (export_setup["project"]["id"],)).fetchone()[0] == "{}"
+
+
+def test_private_export_verifier(client, export_setup):
+    import runpy
+
+    skills = Path(__file__).resolve().parents[2] / "skills"
+    if not skills.is_dir():
+        pytest.skip("Private-only handoff scripts")
+    verifier = skills / "gochamazevox-v09/scripts/verify_export.py"
+    verify = runpy.run_path(str(verifier))["verify"]
+    response = client.post(export_setup["url"], json={
+        "include_verification": True, "per_line_srt": True, "speaker_names": True, "gap_sec": .125,
+    })
+    response.raise_for_status()
+    receipt = response.json()
+    info = receipt["verification"]
+    folder = Path(receipt["folder"])
+    lines = client.get(f"/api/v1/projects/{info['project_id']}/lines").json()["lines"]
+    assert verify(receipt, lines=lines) == {
+        "verified": True, "lines": 3, "adopted": 2, "unadopted": 1, "wave_files": 3,
+        "srt_files": 3, "snapshot_checked": True,
+    }
+    assert info["items"][0]["take_id"] == lines[0]["adopted_take_id"]
+    wrong = [{**lines[0], "adopted_take_id": "wrong"}, *lines[1:]]
+    with pytest.raises(ValueError, match="adoption_snapshot"):
+        verify(receipt, lines=wrong)
+
+    manifest = json.loads((folder / "manifest.json").read_bytes())
+    first, _, _ = manifest["lines"]
+
+    def corrupt(path, change, reason):
+        initial = path.read_bytes()
+        path.write_bytes(change(initial))
+        with pytest.raises(ValueError, match=reason):
+            verify(receipt)
+        path.write_bytes(initial)
+
+    corrupt(folder / "manifest.csv", lambda b: b.replace(b"0004", b"0005"), "csv_row")
+    corrupt(folder / first["srt_file"], lambda b: b.replace(b",000", b",100"), "individual_cue")
+    corrupt(folder / manifest["combined_srt"], lambda b: b + b"?", "combined_cues")
+    wav = folder / first["file"]
+    corrupt(wav, lambda b: b[:-1] + bytes([b[-1] ^ 1]), "wav_changed")
+    corrupt(wav, lambda b: b[:-2], "truncated_wav")
+    extra = folder / "unadopted.wav"
+    extra.write_bytes(wav.read_bytes())
+    with pytest.raises(ValueError, match="unexpected_or_missing_media"):
+        verify(receipt)
+    extra.rename(folder / "extra.bak")
+    wav.rename(folder / "missing.bak")
+    with pytest.raises(ValueError, match="unexpected_or_missing_media"):
+        verify(receipt)
+
+
+def test_equal_order_and_timestamp_matches_line_list_order_despite_reverse_uuids(client: TestClient) -> None:
+    import runpy
+
+    c = client.app.state.container
+    same_ts = "2026-12-13T04:00:00.000+00:00"
+    with c.db.transaction() as conn:
+        project = repo.create_project(conn, "同順一致試験")
+        first = repo.create_line(
+            conn, project["id"], id="ffffffff-0000-4000-8000-000000000001", source_id_text="001",
+            order_value=10.0, speaker="あかり", text="先に挿入", created_at=same_ts, updated_at=same_ts,
+        )
+        second = repo.create_line(
+            conn, project["id"], id="00000000-0000-4000-8000-000000000002", source_id_text="002",
+            order_value=10.0, speaker="うき", text="後に挿入", created_at=same_ts, updated_at=same_ts,
+        )
+        p1 = _add_take(conn, c.paths, project, first, frames=4800)
+        p2 = _add_take(conn, c.paths, project, second, frames=2400)
+
+    url = f"/api/v1/projects/{project['id']}/exports/audio"
+    lines = client.get(f"/api/v1/projects/{project['id']}/lines").json()["lines"]
+    assert [row["id"] for row in lines] == [first["id"], second["id"]]
+
+    preview = client.post(url + "/preview", json={})
+    assert preview.status_code == 200, preview.text
+    assert [name.split("_")[0] for name in preview.json()["examples"]] == ["0001", "0002"]
+    assert "先に挿入" in preview.json()["examples"][0]
+    assert "後に挿入" in preview.json()["examples"][1]
+
+    response = client.post(url, json={"include_verification": True, "per_line_srt": True})
+    assert response.status_code == 200, response.text
+    receipt = response.json()
+    folder = Path(receipt["folder"])
+    manifest = json.loads((folder / "manifest.json").read_bytes())
+    assert [(row["order"], row["line_id"], row["text"]) for row in manifest["lines"]] == [
+        (1, "001", "先に挿入"),
+        (2, "002", "後に挿入"),
+    ]
+    assert [item["line_id"] for item in receipt["verification"]["items"]] == [first["id"], second["id"]]
+    assert [item["take_id"] for item in receipt["verification"]["items"]] == [
+        lines[0]["adopted_take_id"],
+        lines[1]["adopted_take_id"],
+    ]
+    assert (folder / manifest["lines"][0]["file"]).read_bytes() == p1.read_bytes()
+    assert (folder / manifest["lines"][1]["file"]).read_bytes() == p2.read_bytes()
+    with (folder / "manifest.csv").open(encoding="utf-8-sig", newline="") as csv_file:
+        rows = list(csv.reader(csv_file))
+        assert [row[0] for row in rows[1:]] == ["001", "002"]
+        assert [row[1] for row in rows[1:]] == ["1", "2"]
+    combined_srt = (folder / manifest["combined_srt"]).read_text(encoding="utf-8")
+    assert combined_srt.index("先に挿入") < combined_srt.index("後に挿入")
+
+    verifier = Path(__file__).resolve().parents[2] / "skills/gochamazevox-v09/scripts/verify_export.py"
+    if verifier.is_file():
+        verify = runpy.run_path(str(verifier))["verify"]
+        assert verify(receipt, lines=lines)["verified"] is True
+
+
+def test_vanished_remembered_destination_stops_without_fallback_or_partial_output(
+    client: TestClient, export_setup, tmp_path: Path,
+) -> None:
+    url = export_setup["url"]
+    c = export_setup["container"]
+    project_id = export_setup["project"]["id"]
+    chosen = tmp_path / "gui-chosen"
+    chosen.mkdir()
+    sentinel = chosen / "keep.txt"
+    sentinel.write_text("original", encoding="utf-8")
+
+    # Initial export remembers the GUI-chosen destination without overwriting existing files.
+    first = client.post(url, json={"folder": str(chosen)})
+    assert first.status_code == 200, first.text
+    assert sentinel.read_text(encoding="utf-8") == "original"
+    with c.db.readonly() as conn:
+        before_prefs = json.loads(
+            conn.execute("SELECT export_prefs_json FROM projects WHERE id = ?", (project_id,)).fetchone()[0]
+        )
+    assert before_prefs["folder"] == str(chosen)
+
+    # Simulate the remembered folder disappearing outside the app.
+    import shutil
+
+    shutil.rmtree(chosen)
+    assert not chosen.exists()
+    existing_default = list(c.paths.exports_dir.iterdir())
+    with c.db.readonly() as conn:
+        exports_before = conn.execute("SELECT COUNT(*) FROM exports").fetchone()[0]
+        items_before = conn.execute("SELECT COUNT(*) FROM export_items").fetchone()[0]
+        activity_before = conn.execute("SELECT COUNT(*) FROM activity").fetchone()[0]
+
+    for endpoint in (url + "/preview", url):
+        resp = client.post(endpoint, json={})
+        assert resp.status_code == 400
+        assert resp.json()["error"]["code"] == "export_path_invalid"
+
+    assert not chosen.exists()
+    assert list(c.paths.exports_dir.iterdir()) == existing_default
+    with c.db.readonly() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM exports").fetchone()[0] == exports_before
+        assert conn.execute("SELECT COUNT(*) FROM export_items").fetchone()[0] == items_before
+        assert conn.execute("SELECT COUNT(*) FROM activity").fetchone()[0] == activity_before
+        after_prefs = json.loads(
+            conn.execute("SELECT export_prefs_json FROM projects WHERE id = ?", (project_id,)).fetchone()[0]
+        )
+        assert after_prefs == before_prefs
+
+    # Choosing a new valid folder in the GUI lets preview and export succeed and updates the saved destination.
+    replacement = tmp_path / "gui-rechosen"
+    replacement.mkdir()
+    repreview = client.post(url + "/preview", json={"folder": str(replacement)})
+    assert repreview.status_code == 200, repreview.text
+    assert Path(repreview.json()["folder"]).parent == replacement
+    reexport = client.post(url, json={"folder": str(replacement)})
+    assert reexport.status_code == 200, reexport.text
+    assert Path(reexport.json()["folder"]).parent == replacement
+    with c.db.readonly() as conn:
+        updated_prefs = json.loads(
+            conn.execute("SELECT export_prefs_json FROM projects WHERE id = ?", (project_id,)).fetchone()[0]
+        )
+        assert updated_prefs["folder"] == str(replacement)

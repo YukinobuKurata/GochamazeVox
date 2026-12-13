@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from app.db.activity import origin
+
 
 def utc_now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="milliseconds")
@@ -42,6 +44,7 @@ class Database:
         conn = sqlite3.connect(
             str(self.db_path), timeout=30.0, isolation_level=None, check_same_thread=False
         )
+        conn.create_function("gv_origin", 0, origin.get)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode = WAL;")
         conn.execute("PRAGMA synchronous = NORMAL;")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+import secrets
+from dataclasses import dataclass, field
 
 from fastapi import Request
 
@@ -26,6 +27,7 @@ class Container:
     lines: LineService
     exchange: TaskExchange
     colab: ColabRunner
+    production_instance: str = field(default_factory=lambda: secrets.token_hex(16))
 
 
 def get_container(request: Request) -> Container:

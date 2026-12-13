@@ -182,9 +182,9 @@ def test_list_playback_falls_back_from_adopted_to_best_to_latest(c: TestClient) 
     generate(c, project_id, [line_id], 4)
     takes = {take["take_no"]: take["id"] for take in takes_of(c, line_id)}
 
-    def playback(number: int, kind: str) -> None:
+    def playback(number: int, kind: str, *, rejected: bool = False) -> None:
         lines = listing(c, project_id)
-        assert lines["1"]["playback"] == {"id": takes[number], "take_no": number, "kind": kind}
+        assert lines["1"]["playback"] == {"id": takes[number], "take_no": number, "kind": kind, "rejected": rejected}
         assert lines["2"]["id"] == empty_id and lines["2"]["playback"] is None
 
     playback(4, "latest")
@@ -197,7 +197,7 @@ def test_list_playback_falls_back_from_adopted_to_best_to_latest(c: TestClient) 
     playback(1, "adopted")
     for number in (1, 2, 4):
         assert c.patch(f"/api/v1/takes/{takes[number]}", json={"rejected": True}).status_code == 200
-    playback(4, "latest")
+    playback(4, "latest", rejected=True)
     assert c.post(f"/api/v1/lines/{line_id}/takes/delete-rejected").json() == {"removed": 4}
     assert listing(c, project_id)["1"]["playback"] is None
 

@@ -1055,11 +1055,52 @@ dialog.tag-sheet:popover-open {
 .take-waveform-dock:has(.take-waveform-slider:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* --- /U-B --- */
 
-/* --- UF --- */
-/* Q-13b: ▶ and ❚❚ have different widths; keep the button the same size so the waveform beside it does not move. */
-.dock .dock-toggle { inline-size: 2.75rem; padding-inline: 0; text-align: center; }
-/* --- /UF --- */
+/* --- D-51: keep the main action and menu in place when the label changes. --- */
+.dock .dock-main { display: inline-flex; align-items: center; justify-content: center; gap: .45em; min-inline-size: 11.5em; }
+.dock .dock-main:lang(en) { min-inline-size: 13em; }
+.dock .dock-main svg { flex: none; }
+/* --- /D-51 --- */
 
 /* --- RF-D --- */
 .speaker-clip-reveal { flex: none; min-inline-size: 24px; min-block-size: 24px; }
 /* --- /RF-D --- */
+
+/* --- 操作履歴 --- */
+.activity-filters {
+  position: sticky; inset-block-start: -.8rem; z-index: 1; background: var(--panel);
+  display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.25rem;
+  padding-block: .8rem; margin-block-start: -.8rem; border-block-end: 1px solid var(--line);
+}
+.activity-filters label, .activity-request { display: flex; align-items: center; gap: .45rem; }
+.activity-request { flex-basis: 100%; flex-wrap: wrap; overflow-wrap: anywhere; }
+.activity-list { list-style: none; margin: 0; padding: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.activity-list li { border-block-end: 1px solid var(--line); }
+.activity-list summary {
+  display: grid; grid-template-columns: .6rem 10rem 4rem 1.3fr 1fr .6fr minmax(6rem, auto);
+  align-items: center; gap: .65rem; padding: .7rem .45rem; cursor: pointer; overflow-wrap: anywhere;
+}
+.activity-list summary::before {
+  content: ''; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; width: .4rem; height: .4rem;
+  transform: rotate(-45deg);
+}
+.activity-list details[open] summary::before { transform: rotate(45deg); }
+.activity-list summary:hover, .activity-list details[open] { background: var(--sunken); }
+.activity-list summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.activity-list time, .activity-detail dt { color: var(--muted); }
+.activity-origin { color: var(--accent); font-weight: 600; }
+.activity-result { justify-self: end; }
+.activity-result.done { color: var(--ok); }
+.activity-result.failed { color: var(--bad); font-weight: 600; }
+.activity-result.paused, .activity-result.started { color: var(--warn); }
+.activity-detail { padding: .3rem 1.7rem .9rem; }
+.activity-detail dl { margin: 0 0 .5rem; display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
+.activity-detail dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
+.activity-detail .btn { margin-inline-end: .5rem; }
+@media (width < 840px) {
+  .activity-list summary { grid-template-columns: .6rem 1fr .6fr 1fr; }
+  .activity-list summary::before { grid-row: span 2; }
+  .activity-list time { grid-column: 2; }
+  .activity-list strong { grid-column: 2; }
+  .activity-list .activity-result { grid-column: 4; grid-row: 1; }
+  dialog:has(.activity-filters) .dfoot { flex-wrap: wrap; }
+}

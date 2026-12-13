@@ -19,6 +19,9 @@ export const TRANSFERABLE_KEYS = [
   'model_int8_path',
   'take_filename_template',
   'export_filename_template',
+  'take_audio_format',
+  'take_mp3_bitrate_kbps',
+  'ffmpeg_path',
   'writeback_enabled',
   'generation_location',
   'colab_cli_path',
@@ -62,7 +65,12 @@ export function isValidSettingValue(key: TransferableKey, value: unknown): boole
     case 'model_normal_path':
     case 'model_int8_path':
     case 'colab_cli_path':
+    case 'ffmpeg_path':
       return isText(value, 1024)
+    case 'take_audio_format':
+      return value === 'wav' || value === 'mp3'
+    case 'take_mp3_bitrate_kbps':
+      return value === 128 || value === 192
     case 'model_kind':
       return value === 'normal' || value === 'int8'
     case 'take_filename_template':
@@ -183,6 +191,9 @@ const KEY_LABELS: Record<TransferableKey, MessageKey> = {
   model_int8_path: 'settings.engine.modelInt8Path',
   take_filename_template: 'settings.files.takeTemplate',
   export_filename_template: 'settings.files.exportTemplate',
+  take_audio_format: 'settings.files.audioFormat',
+  take_mp3_bitrate_kbps: 'settings.files.mp3Bitrate',
+  ffmpeg_path: 'settings.files.ffmpegPath',
   writeback_enabled: 'settings.google.writeback',
   generation_location: 'settings.generation.location',
   colab_cli_path: 'settings.generation.colabCli',

@@ -50,10 +50,17 @@ def sanitize(name: str) -> str:
     return name or "take"
 
 
-def render(template: str, ctx: NameContext, *, text_chars: int | None = None) -> str:
+def _normalize_ext(ext: str) -> str:
+    clean = ext.lower() if ext.startswith(".") else f".{ext.lower()}"
+    if clean not in (".wav", ".mp3"):
+        raise ValueError(f"unsupported audio extension: {ext!r}")
+    return clean
+
+
+def render(template: str, ctx: NameContext, *, text_chars: int | None = None, ext: str = ".wav") -> str:
     """The file name for the template. ``text_chars`` overrides every {text} length (to fit a path)."""
-    if not template.lower().endswith(".wav"):
-        template += ".wav"
+    suffix = _normalize_ext(ext)
+    raw_stem = template[:-4] if template.lower().endswith((".wav", ".mp3")) else template
 
     def value(match: re.Match[str]) -> str:
         key, width = match.group(1), match.group(2)
@@ -75,21 +82,28 @@ def render(template: str, ctx: NameContext, *, text_chars: int | None = None) ->
             "LoRA": "_LoRA" if ctx.used_lora else "",
         }[key]
 
-    stem = _TOKEN.sub(value, template[:-4])
+    stem = _TOKEN.sub(value, raw_stem)
     stem = sanitize(stem)
-    return stem[: MAX_NAME_LENGTH - 8] + ".wav"
+    return stem[: MAX_NAME_LENGTH - 8] + suffix
 
 
-def fit_to_folder(template: str, ctx: NameContext, folder_length: int, max_path: int) -> str:
+def fit_to_folder(
+    template: str, ctx: NameContext, folder_length: int, max_path: int, *, ext: str = ".wav",
+) -> str:
     """Shorten {text} until folder + name fits (3-2k (3))."""
-    name = render(template, ctx)
+    name = render(template, ctx, ext=ext)
     chars = MAX_TEXT_CHARS
     while folder_length + 1 + len(name) > max_path and chars > 0:
         chars = min(chars, len(clean_text(ctx.text))) - 1
-        name = render(template, ctx, text_chars=max(chars, 0))
+        name = render(template, ctx, text_chars=max(chars, 0), ext=ext)
     return name
 
 
 def with_suffix(name: str, n: int) -> str:
-    """name.wav -> name_2.wav (3-2k (1): never overwrite)."""
-    return f"{name[:-4]}_{n}.wav"
+    """name.wav -> name_2.wav, name.mp3 -> name_2.mp3 (3-2k (1): never overwrite)."""
+    if name.lower().endswith((".wav", ".mp3")):
+        return f"{name[:-4]}_{n}{name[-4:]}"
+    dot = name.rfind(".")
+    if dot > 0:
+        return f"{name[:dot]}_{n}{name[dot:]}"
+    return f"{name}_{n}"

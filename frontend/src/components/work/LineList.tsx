@@ -8,7 +8,7 @@ import { Item, Menu, Sep } from '../ui/Menu'
 import { showAnchoredPopover } from '../ui/popover'
 import { avatarClass, initial, seconds, stars, takeLabel } from './format'
 import { SpeakerAvatar } from '../speakers/SpeakerAvatar'
-import { usePlayer } from './player'
+import { linePlayback, usePlayer } from './player'
 import { LineGenerationDialogs, useLineGeneration } from './lineGeneration'
 
 const ROW = 58 // px, matches .lrow block-size (3.6rem at 16px) plus the border
@@ -45,7 +45,8 @@ function writeProjectScroll(projectId: string, top: number) {
 }
 const COUNT_OPTIONS = ['1', '5', '10', '20'].map((value) => ({ value }))
 
-export function LineList({ onBulkEdit, saveDetail }: {
+export function LineList({ onBulkEdit, saveDetail, jumpTo }: {
+  jumpTo?: RefObject<string | null>
   onBulkEdit: () => void; saveDetail: RefObject<(() => Promise<boolean>) | null>
 }) {
   const { t } = useI18n()
@@ -83,6 +84,14 @@ export function LineList({ onBulkEdit, saveDetail }: {
   const { visible, selected } = work
   const focused = visible.find((line) => line.id === work.focusId)
   const chosen = work.lines.filter((line) => selected.has(line.id))
+  const { checkedCount, toAdopt, toClear } = useMemo(() => {
+    const checked = visible.filter((line) => selected.has(line.id))
+    return {
+      checkedCount: checked.length,
+      toAdopt: checked.filter((l) => !l.adopted_take_id && l.playback && !l.playback.rejected),
+      toClear: checked.filter((l) => l.adopted_take_id),
+    }
+  }, [visible, selected])
   const { ids: generationIds, label: generationLabel, location, noLora, setNoLora, invalidCount, changeCount,
     stepCount, confirmation, accept, cancel, generate, blocked, unavailable } = useLineGeneration(chosen, focused)
   const rangeAnchor = useRef<string | null>(null)
@@ -128,6 +137,19 @@ export function LineList({ onBulkEdit, saveDetail }: {
     pendingRestoreRef.current = null
   }, [work.projectId, work.loaded, work.takesVersion, visible.length])
 
+  // An activity link can point to a line outside the rendered window.
+  useLayoutEffect(() => {
+    const element = box.current
+    if (!element || !jumpTo?.current) return
+    const index = visible.findIndex((line) => line.id === jumpTo.current)
+    const id = jumpTo.current
+    jumpTo.current = null
+    if (index < 0) return
+    element.scrollTop = Math.max(0, index * ROW - (element.clientHeight - ROW) / 2)
+    setScroll({ top: element.scrollTop, height: element.clientHeight })
+    keyboardTarget.current = id
+  })
+
   // Only the rows in view are drawn (docs/ARCHITECTURE.md chapter 7).
   const first = Math.max(0, Math.floor(scroll.top / ROW) - 4)
   const last = Math.min(visible.length, Math.ceil((scroll.top + scroll.height) / ROW) + 4)
@@ -137,7 +159,7 @@ export function LineList({ onBulkEdit, saveDetail }: {
     const row = Array.from(box.current?.querySelectorAll<HTMLElement>('[data-line-id]') ?? [])
       .find((element) => element.dataset.lineId === keyboardTarget.current)
     if (row) { row.focus({ preventScroll: true }); keyboardTarget.current = null }
-  }, [first, last, work.focusId])
+  })
 
   const toggle = (id: string, range = false) => {
     const next = new Set(selected)
@@ -222,10 +244,25 @@ export function LineList({ onBulkEdit, saveDetail }: {
     if (after === current.id) return
     void move(current.id, after)
   }
-  const keyboardMove = (event: React.KeyboardEvent, line: Line) => {
-    if (event.defaultPrevented || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
-    const target = event.target as HTMLElement
-    if (target.closest('input, textarea, select, [contenteditable], [popover]')) return
+  const onRowKeyDown = (event: React.KeyboardEvent, line: Line) => {
+    if (event.defaultPrevented) return
+    const target = event.target instanceof Element ? event.target : null
+    if (event.key === ' ') {
+      if (event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+      if (target?.closest('button, a, input, textarea, select, [contenteditable], [popover], [role="menu"], dialog')) return
+      event.preventDefault()
+      if (event.repeat) return
+      const item = linePlayback(line)
+      if (!item) return
+      if ((player.phase === 'playing' || player.phase === 'paused') && player.now?.takeId === item.takeId) {
+        player.toggle()
+      } else {
+        player.play(item)
+      }
+      return
+    }
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+    if (target?.closest('input, textarea, select, [contenteditable], [popover]')) return
     const index = visible.findIndex((l) => l.id === line.id)
     if (event.altKey) {
       if (!canReorder) return
@@ -346,7 +383,12 @@ export function LineList({ onBulkEdit, saveDetail }: {
               drag?.id === line.id ? 'dragging' : '', line.generate ? '' : 'skipped', line.in_source ? '' : 'gone'].filter(Boolean).join(' ')
             return (
               <div key={line.id} className={cls} role="row" data-line-id={line.id} style={{ top }} tabIndex={work.focusId === line.id ? 0 : -1}
-                aria-selected={selected.has(line.id)} onClick={(event) => { work.setFocusId(line.id); event.currentTarget.focus({ preventScroll: true }) }}
+                aria-selected={selected.has(line.id)} onClick={(event) => {
+                  // Clicking the last auto-focused line is also an explicit start choice.
+                  if (player.phase === 'ended') player.stop()
+                  work.setFocusId(line.id)
+                  event.currentTarget.focus({ preventScroll: true })
+                }}
                 onContextMenu={(event) => {
                   event.preventDefault()
                   const menu = contextMenu.current
@@ -357,7 +399,7 @@ export function LineList({ onBulkEdit, saveDetail }: {
                   event.currentTarget.focus({ preventScroll: true })
                   menu.showPopover?.()
                   menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
-                }} onKeyDown={(e) => keyboardMove(e, line)}>
+                }} onKeyDown={(e) => onRowKeyDown(e, line)}>
                 <button className="grip" type="button" disabled={!canReorder} aria-label={t('work.reorder.aria', { id: line.source_id })} title={canReorder ? t('work.reorder.hint') : t('work.reorder.script')}
                   onPointerDown={(e) => startDrag(e, line)}><svg aria-hidden="true"><use href="#i-grip" /></svg></button>
                 <input type="checkbox" aria-label={`${t('work.col.select')} ${line.source_id}`} checked={selected.has(line.id)}
@@ -374,7 +416,8 @@ export function LineList({ onBulkEdit, saveDetail }: {
                   <button className="btn" type="button" disabled={!playback} title={playHint} aria-label={playHint}
                     onClick={(e) => {
                       e.stopPropagation()
-                      if (playback) player.play({ takeId: playback.id, lineId: line.id, label: `ID ${line.source_id} ${line.speaker} ${takeLabel(playback.take_no)}` })
+                      const item = linePlayback(line)
+                      if (item) player.play(item)
                     }}>▶</button>
                   <button className="btn" type="button" disabled={!line.generate || line.generating || unavailable} title={t('work.row.gen')} onClick={(e) => { e.stopPropagation(); work.setFocusId(line.id); generate([line.id]) }}>{t('work.row.gen')}</button>
                   <button className="btn" type="button" disabled={!line.adopted_take_id} aria-label={t('work.row.folder')} title={t('work.row.folder')} onClick={(e) => { e.stopPropagation(); openFolder(line) }}>
@@ -441,6 +484,17 @@ export function LineList({ onBulkEdit, saveDetail }: {
         <Menu id="gen-menu" label={t('work.genflag')} trigger={`${t('work.genflag')} ▾`} disabled={selected.size === 0}>
           <Item hint={t('work.genoff.hint')} onClick={() => { void bulk('generate_off') }}>{t('work.genoff')}</Item>
           <Item onClick={() => { void bulk('generate_on') }}>{t('work.genon')}</Item>
+        </Menu>
+        <Menu id="adoption-menu" label={t('work.batch.menu')} trigger={`${t('work.batch.menu')} ▾`} disabled={!selected.size || work.historyBusy}>
+          <div className="menu-label">{t('work.batch.scope', { n: checkedCount })}</div>
+          <Item disabled={!toAdopt.length} onClick={() => void work.bulkAdoption(toAdopt, true)}>
+            <span className="item-stack">{t('work.batch.adopt', { n: toAdopt.length })}
+              <span className="item-desc">{t('work.batch.hint')}</span>
+            </span>
+          </Item>
+          <Item disabled={!toClear.length} onClick={() => void work.bulkAdoption(toClear, false)}>
+            {t('work.batch.clear', { n: toClear.length })}
+          </Item>
         </Menu>
         <button className="btn" type="button" disabled={selected.size === 0} onClick={onBulkEdit}>{t('work.bulk')}</button>
         <button className="btn" type="button" disabled={!checkedIds.length || duplicating}

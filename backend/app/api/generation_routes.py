@@ -5,7 +5,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
@@ -14,6 +14,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.api.deps import Container, get_container
 from app.core.errors import AppError
 from app.core.security import is_within
+from app.domain.audio_io import audio_media_type
+from app.domain.retry import NON_RETRYABLE_ERRORS, can_retry_job
+from app.services import generation_preview
 from app.services.env_service import check_environment
 from app.services.waveform_service import Waveform, take_waveform
 
@@ -26,6 +29,11 @@ class JobRequest(BaseModel):
     project_id: str
     line_ids: list[str] = Field(min_length=1, max_length=5000)
     count: int
+    request_id: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,80}$")
+    preview_token: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
+    mode: Literal["add", "total"] = "add"
+    # Labels a CLI selection for recovery. Only the explicit IDs determine the jobs.
+    selector: Literal["all", "ungenerated", "unadopted", "stale"] | None = None
     no_lora: bool = False
     base_seed: int | None = Field(default=None, ge=0, le=2**62)
     confirm_over_limit: bool = False
@@ -35,11 +43,30 @@ class JobRequest(BaseModel):
 
 @router.post("/generation/jobs")
 def create_jobs(body: JobRequest, c: Container = Depends(get_container)) -> dict[str, Any]:
-    return c.generation.enqueue(
-        body.project_id, body.line_ids, body.count, no_lora=body.no_lora, base_seed=body.base_seed,
-        confirm_over_limit=body.confirm_over_limit, respect_generate_flag=body.respect_generate_flag,
-        location=body.location,
-    )
+    return c.generation.enqueue(**body.model_dump())
+
+
+@router.post("/generation/preview")
+def preview_jobs(body: JobRequest, c: Container = Depends(get_container)) -> dict[str, Any]:
+    return c.generation.enqueue(**body.model_dump(), preview=True)
+
+
+@router.get("/generation/requests/{request_id}")
+def request_result(request_id: str, c: Container = Depends(get_container)) -> dict[str, Any]:
+    from app.db.database import loads_json
+    with c.db.readonly() as conn:
+        row = conn.execute("SELECT * FROM generation_requests WHERE id=?", (request_id,)).fetchone()
+        if row is None:
+            raise AppError("not_found", status=404)
+        return {"project_id": row["project_id"], **loads_json(row["result_json"], {})}
+
+
+@router.post("/projects/{project_id}/jobs/{job_id}/{operation}")
+def control_job(project_id: str, job_id: str, operation: Literal["retry","cancel"],
+                c: Container = Depends(get_container)) -> dict[str, Any]:
+    action = c.generation.retry if operation == "retry" else c.generation.remove_job
+    action(job_id, project_id=project_id)
+    return {"job_id": job_id, "operation": operation}
 
 
 class TaskExportRequest(BaseModel):
@@ -132,13 +159,20 @@ def release_vram(c: Container = Depends(get_container)) -> dict[str, Any]:
 
 @router.get("/takes/{take_id}/audio")
 def take_audio(take_id: str, c: Container = Depends(get_container)) -> FileResponse:
-    return FileResponse(_take_audio_path(take_id, c), media_type="audio/wav")
+    path = _take_audio_path(take_id, c)
+    return FileResponse(path, media_type=audio_media_type(path))
 
 
 @router.get("/takes/{take_id}/waveform")
 def waveform(take_id: str, response: Response, c: Container = Depends(get_container)) -> Waveform:
     response.headers["Cache-Control"] = "no-store"
-    return take_waveform(_take_audio_path(take_id, c), c.paths.data_dir, c.paths.cache_dir, take_id)
+    return take_waveform(
+        _take_audio_path(take_id, c),
+        c.paths.data_dir,
+        c.paths.cache_dir,
+        take_id,
+        ffmpeg_path=c.settings.get_all().get("ffmpeg_path", ""),
+    )
 
 
 def _take_audio_path(take_id: str, c: Container) -> Path:
@@ -221,3 +255,47 @@ def colab_stop(c: Container = Depends(get_container)) -> dict[str, Any]:
     if current.get("location") == "colab":
         raise AppError("generation_running", status=409)
     return c.colab.release(c.settings.get_all())
+
+
+class JobQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project_id: str | None = None
+    job_ids: list[str] | None = Field(default=None, min_length=1, max_length=5000)
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=5000, ge=1, le=5000)
+
+
+@router.post("/generation/query")
+def job_query(body: JobQuery, c: Container = Depends(get_container)) -> list[dict]:
+    criteria = ["kind='line'"]
+    values = []
+    if body.project_id is not None:
+        criteria.append("project_id=?")
+        values.append(body.project_id)
+    if body.job_ids:
+        criteria.append("id IN (" + ",".join("?" * len(body.job_ids)) + ")")
+        values.extend(body.job_ids)
+    with c.db.readonly() as conn:
+        rows = conn.execute(
+            "SELECT id,project_id,line_id,status,requested_count,done_count,error_code,created_at,finished_at,"
+            "requested_count-done_count AS remaining,COALESCE(json_extract(options_json,'$.location'),'local') AS location,"
+            "options_json "
+            "FROM generation_jobs WHERE " + " AND ".join(criteria) + " ORDER BY queue_order,id LIMIT ? OFFSET ?",
+            (*values, body.limit, body.offset)).fetchall()
+        settings = c.settings.get_all() if any(r["status"] == "failed" for r in rows) else None
+        out = []
+        for r in rows:
+            item = {k: r[k] for k in ("id", "project_id", "line_id", "status", "requested_count", "done_count",
+                                      "error_code", "created_at", "finished_at", "remaining", "location")}
+            conditions_valid = True
+            if (r["status"] == "failed" and r["remaining"] > 0 and r["location"] == "local"
+                    and r["error_code"] not in NON_RETRYABLE_ERRORS and settings is not None):
+                conditions_valid = generation_preview.job_conditions_match(
+                    conn, r, settings, c.paths.data_dir
+                )
+            item["can_retry"] = can_retry_job(
+                status=r["status"], remaining=r["remaining"], error_code=r["error_code"],
+                location=r["location"], local_only=True, conditions_valid=conditions_valid,
+            )
+            out.append(item)
+        return out

@@ -11,7 +11,7 @@
 user-data\
 ├ gochamazevox.sqlite3                  データベース（WAL。開発中の名前 gochamazevox-itts-v5.sqlite3 は起動時にこの名前に変える）
 ├ projects\<プロジェクトのフォルダ名>\
-│   ├ takes\                             テイクの WAV（作ったら変えない。決定 3-2h、3-2l）
+│   ├ takes\                             テイクの音声（WAV または MP3。作ったら上書きしない。決定 3-2h、3-2l、D-54）
 │   └ source-backups\                    CSV・Excel の書き戻し前の控え（決定 3-2d、27-3）
 ├ characters\<キャラクターID>\
 │   ├ image.<拡張子>                      キャラクターの画像
@@ -33,7 +33,7 @@ user-data\
 
 - 全体のバックアップ（決定 12-2）は、利用者が選んだ保存先に ZIP で作る。既定は、データフォルダと同じ階層の `<データフォルダの名前>-backups\`（ふだんは `user-data-itts-v5-backups\`。確認用データ `user-data-itts-v5-check` なら `user-data-itts-v5-check-backups\` になり、混ざらない）。ZIP の形と復元は [5章](#5-バックアップのファイル) を参照。
 - 採用した音声は既定で `exports\` に書き出す。保存先を変更した場合も、選んだフォルダに日時付きの新しいフォルダを作る（[STAGE6.md](STAGE6.md) A-1）。
-- 波形のキャッシュには元の WAV のサイズと更新時刻を記録する。WAV が変わった時や、「診断と整理」でキャッシュを消した後は、次に波形を表示する時に作り直す（[STAGE_U.md](STAGE_U.md) U-8）。
+- 波形のキャッシュには元の音声ファイル（WAV／MP3）のサイズと更新時刻を記録する。ファイルが変わった時や、「診断と整理」でキャッシュを消した後は、次に波形を表示する時に作り直す（[STAGE_U.md](STAGE_U.md) U-8、[D-54](DECISIONS.md)）。
 
 ---
 
@@ -54,7 +54,7 @@ user-data\
 
 ### 3-1. 設定
 **`app_settings`**：`key`（主キー）、`value_json`。
-例：表示言語、カラーモード、お知らせ、v5 のフォルダ、Python の場所、使うモデル（`normal`／`int8`）、テイクと書き出しのファイル名の形式、書き戻しのオン・オフ、全体のバックアップの保存先、毎日のバックアップの日数、前回の生成の本数。
+例：表示言語、カラーモード、お知らせ、v5 のフォルダ、Python の場所、使うモデル（`normal`／`int8`）、テイクの保存形式（`take_audio_format`：`wav`／`mp3`）、MP3 の音質（`take_mp3_bitrate_kbps`：`192`／`128`）、FFmpeg の場所（`ffmpeg_path`）、テイクと書き出しのファイル名の形式、書き戻しのオン・オフ、全体のバックアップの保存先、毎日のバックアップの日数、前回の生成の本数。
 
 ### 3-2. プロジェクト
 **`projects`**
@@ -66,7 +66,7 @@ user-data\
 | `folder_name` | 保存フォルダの名前。作った時の名前で固定（決定 3-2l）。重なりなし |
 | `project_code` | `{project_id}` に使う短い番号（例：`p001`）。作った時に振る |
 | `description` | 説明メモ（B10） |
-| `export_prefs_json` | 採用した音声の前回の書き出し設定。保存先 `folder`、通しの字幕 `combined_srt`、通しの音声 `combined_wav`、セリフの間 `gap_sec`、字幕に話者名を付ける `speaker_names`、セリフごとの字幕 `per_line_srt` |
+| `export_prefs_json` | 採用した音声の前回の書き出し設定。保存先 `folder`、音声の形式 `audio_format`（`wav`／`mp3`、既定 `wav`）、通しの字幕 `combined_srt`、通しの音声 `combined_wav`、セリフの間 `gap_sec`、字幕に話者名を付ける `speaker_names`、セリフごとの字幕 `per_line_srt` |
 | `created_at`、`updated_at`、`last_opened_at` | 最近開いた順（決定 25-24）に使う |
 | `deleted_at` | 削除の印（テイクのファイルは消さない。決定 B04） |
 
@@ -216,7 +216,21 @@ user-data\
 **`export_items`**：`export_id`、`line_id`、`take_id`、`file_path`（フルパス）。
 
 - 「書き出しファイル」の列は、そのセリフの**最新の書き出し**の `take_id` が今の採用と同じで、ファイルがまだある時だけ埋める（決定 3-2j）。
-- `manifest.json` は先頭に `format: 1`、`project`、`created_at`、`gap_sec`、`combined_wav`、`combined_srt` を置き、`lines` に書き出し対象のセリフを台本順に並べる。`line_id` は台本での ID、`order` は台本全体での並び順（1 始まり）、`speaker_id` は登録済み話者の UUID。引き継ぐ列の名前はそのまま `passthrough` に置き、`manifest.csv` では末尾に並べる。音声の長さは個別の WAV、通しの時刻は形式をそろえた後のフレーム数から求める。
+- `manifest.json` は先頭に `format: 1`、`project`、`created_at`、`audio_format`（`wav`／`mp3`）、`gap_sec`、`combined_wav`（つないだ音声のファイル名。MP3 書き出し時は `.mp3`）、`combined_srt` を置き、`lines` に書き出し対象のセリフを台本順に並べる。`line_id` は台本での ID、`order` は台本全体での並び順（1 始まり）、`speaker_id` は登録済み話者の UUID。引き継ぐ列の名前はそのまま `passthrough` に置き、`manifest.csv` では末尾に並べる。音声の長さは個別の音声ファイル、通しの時刻は形式をそろえた後のフレーム数から求める。
+
+### 3-11. 自動化機能の依頼記録と操作履歴（DB 9）
+
+既存の `gochamazevox.sqlite3` に次の2表と履歴用のトリガーを追加する。定義は `backend/app/db/activity.py`。DB 8 までの移行手順や以前の記録は変更しない。
+
+| 表 | 主な列と役割 |
+|---|---|
+| `generation_requests` | `id` は全プロジェクトを通じて一意な依頼ID。`project_id`、引数の要約値 `signature`、受付結果 `result_json`（対象、除外、発行済みジョブID、本数、モードなど）、`created_at` をジョブと同一トランザクションで保存する |
+| `activity` | `seq` は連番。`at` は UTC。プロジェクト、対象、セリフ、依頼の各ID、操作元 `origin`、操作名 `action`、結果 `result`、補足 `details` を格納する。プロジェクトと対象に連番を組み合わせて索引を張る |
+
+- 同じ依頼ID・同じ指定なら既存の受付結果を返し、異なる指定なら競合で止める。再接続では結果からジョブの現在の状態を別途照会する。生成条件の要約値は対象ジョブの `options_json` に保持し、実行時にも照合する。依頼IDなしの従来の呼び出しには再送時の重複防止を保証しない。
+- アプリの DB 接続で登録した `gv_origin()` は GUI・CLI・MCP・不明を返す。処理完了時に操作元が不明なら該当ジョブの履歴を参照する。公開前の過去データに操作元を補わない。操作元は表示専用。
+- プロジェクト作成、接続・取り込み、セリフ追加と変更、辞書登録、評価・ボツ・採用、生成の状態変化を対象の更新と同時に記録する。履歴には変更した項目名、評価や採用の前後、件数、エラーコードなどを保存し、本文・認証情報・音声・個人のパスは複製しない。音声書き出しは `started` を先に記録し、完了時は `done`、失敗時は `failed` にする。途中終了で残った `started` を成功とみなさず、出力を自動で上書きしない。
+- 旧版は DB 9 を開けない。更新前の控えを作れない場合は移行せず、移行中の失敗はロールバックする。旧版での照合はアプリを停止して現状を保全し、別フォルダに `backups/pre-migrate/` の控えと対応する素材をそろえて行う。DB の控えに WAV は含まれない。更新後に追加したテイクは別途保全し、復元の判断を人に委ねる。
 
 ---
 

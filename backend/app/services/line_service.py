@@ -21,6 +21,7 @@ from app.domain.fingerprint import changed_parts, combine, fingerprint_parts
 from app.domain.voice import resolve_voice
 from app.services import repo
 from app.services.dictionary_service import ProjectReading
+from app.services.review import Review
 from app.services.settings_service import SettingsService
 from app.sync.columns import EDITABLE
 from app.sync.values import app_value, normalize, state
@@ -61,7 +62,7 @@ class LineService:
             if conn.execute("SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL", (project_id,)).fetchone() is None:
                 raise AppError("not_found", status=404, params={"what": "project"})
             lines = [dict(r) for r in conn.execute(
-                "SELECT * FROM lines WHERE project_id = ? AND deleted_at IS NULL ORDER BY order_value, created_at", (project_id,))]
+                "SELECT * FROM lines WHERE project_id = ? AND deleted_at IS NULL ORDER BY order_value, created_at, rowid", (project_id,))]
             dictionary = ProjectReading(conn, project_id)
             baselines: dict[str, dict[str, str]] = {}
             for r in conn.execute("SELECT b.line_id, b.column_key, b.value FROM line_baseline b JOIN lines l ON l.id = b.line_id WHERE l.project_id = ?", (project_id,)):
@@ -76,7 +77,7 @@ class LineService:
                 "SELECT t.id, t.duration_sec, t.take_no, t.fingerprint, t.fingerprint_parts_json FROM takes t "
                 "JOIN lines l ON l.adopted_take_id = t.id WHERE l.project_id = ? AND t.file_deleted_at IS NULL", (project_id,))}
             latest = {r["line_id"]: dict(r) for r in conn.execute(
-                "SELECT t.id, t.take_no, t.line_id, t.fingerprint, t.fingerprint_parts_json FROM takes t JOIN lines l ON l.id = t.line_id "
+                "SELECT t.id, t.take_no, t.line_id, t.rejected, t.fingerprint, t.fingerprint_parts_json FROM takes t JOIN lines l ON l.id = t.line_id "
                 "WHERE l.project_id = ? AND t.file_deleted_at IS NULL AND t.take_no = (SELECT MAX(take_no) FROM takes WHERE line_id = t.line_id AND file_deleted_at IS NULL)", (project_id,))}
             best = {r["line_id"]: dict(r) for r in conn.execute(
                 "SELECT id, take_no, line_id FROM ("
@@ -126,7 +127,8 @@ class LineService:
                 "cfg_override": loads_json(line["cfg_override_json"], {}),
                 "adopted_take_id": line["adopted_take_id"], "adopted_take_no": take["take_no"] if take else None,
                 "duration": take["duration_sec"] if take else None,
-                "playback": {"id": playable["id"], "take_no": playable["take_no"], "kind": play_kind} if playable else None,
+                "playback": {"id": playable["id"], "take_no": playable["take_no"], "kind": play_kind,
+                             "rejected": bool(playable.get("rejected"))} if playable else None,
                 "failed": line["id"] in failed,
                 "takes": stat.get("n", 0), "unrated": stat.get("unrated") or 0, "rejected": stat.get("rejected") or 0, "best_rating": stat.get("best"),
                 "stale": stale_reasons, "unsynced": unsynced, "generating": line["id"] in generating,
@@ -209,6 +211,33 @@ class LineService:
             conn.execute(f"UPDATE lines SET {sets}, updated_at = ? WHERE id = ?", (*clean.values(), _stamp(), line_id))
         return {"id": line_id}
 
+    def update_reviewed(self, project_id: str, edits: list[dict], review: Review) -> dict:
+        diff, versions, updates = {}, {}, {}
+        with self.db.transaction() as conn:
+            if not conn.execute("SELECT 1 FROM projects WHERE id=? AND deleted_at IS NULL", (project_id,)).fetchone():
+                raise AppError("not_found", status=404)
+            for edit in edits:
+                lid = edit["line_id"]
+                row = self._line(conn, lid)
+                if row["project_id"] != project_id or lid in versions:
+                    raise AppError("validation_error", status=422)
+                versions[lid] = row["updated_at"]
+                clean = self._validate(edit["changes"])
+                if not clean or not set(clean) <= {"reading", "speaker", "text", "style_caption", "ref_set_name", "speed", "seed"}:
+                    raise AppError("validation_error", status=422)
+                changes = {key: value for key, value in clean.items() if row[key] != value}
+                if changes:
+                    updates[lid] = changes
+                    diff[lid] = {key: [row[key], value] for key, value in changes.items()}
+            preview = review.preview(diff, [project_id, versions, edits])
+            if preview:
+                return preview
+            for lid, changes in updates.items():
+                assignments = ", ".join(f"{key}=?" for key in changes)
+                conn.execute(f"UPDATE lines SET {assignments},updated_at=? WHERE id=?",
+                             (*changes.values(), _stamp(), lid))
+        return {"updated": list(updates)}
+
     def next_source_id(self, conn: Any, project_id: str) -> str:
         numbers = [int(r[0]) for r in conn.execute("SELECT source_id_text FROM lines WHERE project_id = ?", (project_id,)) if str(r[0]).isdigit()]
         return str(max(numbers, default=0) + 1)
@@ -238,7 +267,7 @@ class LineService:
             raise AppError("not_found", status=404, params={"what": "project"})
         ids = set(line_ids)
         originals = [row for row in conn.execute(
-            "SELECT * FROM lines WHERE project_id = ? AND deleted_at IS NULL ORDER BY order_value, created_at",
+            "SELECT * FROM lines WHERE project_id = ? AND deleted_at IS NULL ORDER BY order_value, created_at, rowid",
             (project_id,),
         ) if row["id"] in ids]
         if len(originals) != len(ids):
@@ -352,7 +381,7 @@ class LineService:
             "passthrough": parsed["passthrough"],
         }
 
-    def paste(self, project_id: str, text: str, *, after_id: str | None = None, renumber_duplicates: bool = False) -> dict[str, Any]:
+    def paste(self, project_id: str, text: str, *, review: Review | None = None, after_id: str | None = None, renumber_duplicates: bool = False) -> dict[str, Any]:
         """``after_id`` is accepted for older callers but ignored: pasted lines go to the end (Q-10b).
 
         Decision C23 + P-3 + P-8: headered table (TSV/CSV, same columns as import, skipping or renumbering duplicate IDs)
@@ -364,6 +393,13 @@ class LineService:
             parsed = self._parse_paste(conn, project_id, text, renumber_duplicates=renumber_duplicates)
             if parsed["mode"] == "simple" and not parsed["items"]:
                 raise AppError("validation_error", status=422, params={"fields": ["text"]})
+            if review:
+                versions = [tuple(r) for r in conn.execute(
+                    "SELECT id,updated_at FROM lines WHERE project_id=? ORDER BY id", (project_id,))]
+                preview = review.preview({"add": len(parsed["items"]), "skipped": parsed["skipped"], "text": text},
+                                         [project_id, versions])
+                if preview:
+                    return preview
             existing_numbers = [
                 int(r[0]) for r in conn.execute("SELECT source_id_text FROM lines WHERE project_id = ?", (project_id,))
                 if str(r[0]).isdigit()
@@ -403,7 +439,7 @@ class LineService:
         """An order value that puts a line right after ``after_id`` (the end when None) without
         changing the other lines (decision 25-10)."""
         values = [(r["id"], r["order_value"]) for r in conn.execute(
-            "SELECT id, order_value FROM lines WHERE project_id = ? AND deleted_at IS NULL ORDER BY order_value, created_at", (project_id,))]
+            "SELECT id, order_value FROM lines WHERE project_id = ? AND deleted_at IS NULL ORDER BY order_value, created_at, rowid", (project_id,))]
         if not values:
             return 10.0
         if after_id is None:
@@ -437,7 +473,7 @@ class LineService:
             if line["project_id"] != project_id or after_id == line_id:
                 raise AppError("validation_error", status=422, params={"fields": ["after_id"]})
             others = [(r["id"], float(r["order_value"])) for r in conn.execute(
-                "SELECT id, order_value FROM lines WHERE project_id = ? AND deleted_at IS NULL AND id != ? ORDER BY order_value, created_at",
+                "SELECT id, order_value FROM lines WHERE project_id = ? AND deleted_at IS NULL AND id != ? ORDER BY order_value, created_at, rowid",
                 (project_id, line_id))]
             if after_id is None:
                 value = (others[0][1] - 10.0) if others else 10.0
@@ -530,7 +566,7 @@ class LineService:
             })
         return out
 
-    def patch_take(self, take_id: str, changes: dict[str, Any]) -> None:
+    def patch_take(self, take_id: str, changes: dict[str, Any], *, review: Review | None = None) -> dict | None:
         sets, values = [], []
         if "rating" in changes:
             rating = changes["rating"]
@@ -549,6 +585,16 @@ class LineService:
             row = conn.execute("SELECT line_id FROM takes WHERE id = ?", (take_id,)).fetchone()
             if row is None:
                 raise AppError("not_found", status=404, params={"what": "take"})
+            if review:
+                current = conn.execute("SELECT t.rejected,l.adopted_take_id,l.updated_at FROM takes t "
+                                       "JOIN lines l ON t.line_id=l.id WHERE t.id=? AND l.deleted_at IS NULL "
+                                       "AND t.file_deleted_at IS NULL", (take_id,)).fetchone()
+                if current is None:
+                    raise AppError("not_found", status=404)
+                preview = review.preview({"take_id": take_id, "before": bool(current[0]), "after": changes["rejected"],
+                                          "clears_adoption": current[1] == take_id and changes["rejected"]}, list(current))
+                if preview:
+                    return preview
             conn.execute(f"UPDATE takes SET {', '.join(sets)} WHERE id = ?", (*values, take_id))
             if changes.get("rejected"):  # a rejected take cannot stay adopted
                 conn.execute("UPDATE lines SET adopted_take_id = NULL, updated_at = ? WHERE id = ? AND adopted_take_id = ?", (_stamp(), row["line_id"], take_id))

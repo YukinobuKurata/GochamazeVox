@@ -8,6 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from app.domain.audio_io import probe_ffmpeg
 from app.engine.engine import VERIFIED_V5_COMMIT, Engine, default_python
 
 
@@ -61,7 +62,12 @@ def check_environment(settings: dict[str, Any], engine: Engine | None = None) ->
         if path.is_file():
             tokenizer = bundled_tokenizer(path)
             items.append(_item(f"tokenizer_{kind}", tokenizer is not None, str(tokenizer) if tokenizer else None, "setup_tokenizer"))
-    result: dict[str, Any] = {"verified_commit": VERIFIED_V5_COMMIT, "items": items, "worker": None}
+    result: dict[str, Any] = {
+        "verified_commit": VERIFIED_V5_COMMIT,
+        "items": items,
+        "worker": None,
+        "ffmpeg": probe_ffmpeg(settings.get("ffmpeg_path", "")),
+    }
     if engine is not None and all(i["ok"] for i in items):
         try:
             reply = engine.probe(settings)

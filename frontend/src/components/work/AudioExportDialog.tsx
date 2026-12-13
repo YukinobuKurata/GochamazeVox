@@ -25,6 +25,7 @@ export function AudioExportDialog({ open, choices, source, saveDetail, onClose, 
   const [done, setDone] = useState<{ count: number; folder: string } | null>(null)
   const formId = useId()
   const scopeId = useId()
+  const formatId = useId()
   const [scope, setScope] = useState<AudioExportRequest['scope']>('all')
   const [draft, setDraft] = useState<Partial<ExportPreferences>>({})
   const [gap, setGap] = useState<string | null>(null)
@@ -76,6 +77,10 @@ export function AudioExportDialog({ open, choices, source, saveDetail, onClose, 
   const current = currentError ? undefined : fresh ?? preview?.value
   const estimating = Boolean(current) && !fresh
   const prefs = { ...preview?.value.preferences, ...draft }
+  const audioFormat = prefs.audio_format ?? 'wav'
+  // A missing saved destination can prevent the first preview from returning preferences.
+  const canResetFolder = Boolean(prefs.folder) ||
+    (draft.folder === undefined && currentError instanceof ApiError && currentError.code === 'export_path_invalid')
   const errorMessage = (err: unknown) =>
     err instanceof ApiError ? t(err.messageKey, err.params as Record<string, string | number>) : String(err)
 
@@ -162,6 +167,17 @@ export function AudioExportDialog({ open, choices, source, saveDetail, onClose, 
               {t('export.audio.selected', { n: selected.size })}</label>
           </div>
         </fieldset>
+        <fieldset>
+          <legend>{t('export.audio.format')}</legend>
+          <div className="choice">
+            <label><input name={formatId} type="radio" checked={audioFormat === 'wav'}
+              onChange={() => setDraft((previous) => ({ ...previous, audio_format: 'wav' }))} />
+              {t('export.audio.format.wav')}</label>
+            <label><input name={formatId} type="radio" checked={audioFormat === 'mp3'}
+              onChange={() => setDraft((previous) => ({ ...previous, audio_format: 'mp3' }))} />
+              {t('export.audio.format.mp3')}</label>
+          </div>
+        </fieldset>
         <div>
           <div className="audio-export-folder">
             <strong>{t('export.audio.folder')}</strong>
@@ -171,20 +187,25 @@ export function AudioExportDialog({ open, choices, source, saveDetail, onClose, 
               {t('export.audio.choose')}
             </button>
             {/* Always there (disabled at the default) so the buttons never jump when it becomes usable (Q-12b). */}
-            <button className="btn small" type="button" disabled={choosing || busy || !prefs.folder}
-              title={!prefs.folder ? t('export.audio.atDefault') : undefined}
+            <button className="btn small" type="button" disabled={choosing || busy || !canResetFolder}
+              title={!canResetFolder ? t('export.audio.atDefault') : undefined}
               onClick={() => setDraft((previous) => ({ ...previous, folder: '' }))}>{t('export.audio.resetFolder')}</button>
           </div>
           <div className="path-box"><code className="path-value">{current?.folder ?? prefs.folder ?? ''}</code></div>
         </div>
         <fieldset>
           <legend>{t('export.audio.options')}</legend>
-          {CHECKS.map((key) => <label key={key} className="export-connect">
-            <input type="checkbox" name={key} checked={prefs[key] ?? (key === 'combined_srt' || key === 'combined_wav')}
-              onChange={(event) => { const checked = event.target.checked; setDraft((previous) => ({ ...previous, [key]: checked })) }} />
-            <span>{t(`export.audio.${key}`)}
-              {key === 'combined_wav' && <small className="muted export-note">{t('export.audio.combined_wav.note')}</small>}</span>
-          </label>)}
+          {CHECKS.map((key) => {
+            const labelKey = key === 'combined_wav' && audioFormat === 'mp3'
+              ? 'export.audio.combined_mp3'
+              : (`export.audio.${key}` as const)
+            return <label key={key} className="export-connect">
+              <input type="checkbox" name={key} checked={prefs[key] ?? (key === 'combined_srt' || key === 'combined_wav')}
+                onChange={(event) => { const checked = event.target.checked; setDraft((previous) => ({ ...previous, [key]: checked })) }} />
+              <span>{t(labelKey)}
+                {key === 'combined_wav' && <small className="muted export-note">{t('export.audio.combined_wav.note')}</small>}</span>
+            </label>
+          })}
           <label className="audio-export-gap">
             {t('export.audio.gap')}
             <input autoComplete="off" type="number" name="gap_sec" min="0" step="any" required

@@ -2,7 +2,7 @@
 
 # MCP の使い方（AI アプリから、このアプリを操作する）
 
-GochamazeVox 0.9 には、Claude Code などの AI アプリから、このアプリを操作するための **MCP サーバー**が入っています。
+GochamazeVox 0.9・0.10 には、Claude Code などの AI アプリから、このアプリを操作するための **MCP サーバー**が入っています。
 
 **このガイドで使う言葉**
 - **MCP**（Model Context Protocol）：AI アプリが、ほかのアプリの機能を呼び出すための決まりのことです。
@@ -30,7 +30,7 @@ GochamazeVox 0.9 には、Claude Code などの AI アプリから、このア�
 | `preview_update_from_source` | 元の台本から取り込む前に、変わる所の一覧を表示します。この時点では、まだ何も変わりません |
 | `apply_update_from_source` | 人が了承した内容で、元の台本から取り込みます |
 | `generate` | テイクを作る仕事を頼みます。仕事の番号が返ってきます |
-| `generation_status` | 頼んだ生成の仕事が終わったかどうかを確かめます |
+| `generation_status` | 生成全体の状況を確認します。個別の完了は list_jobs を使います |
 | `rate_take` | テイクに評価（★）を付けます |
 | `adopt_take` | テイクを採用します |
 | `preview_export_audio`・`export_audio` | 採用した音声を書き出す前の見込みを表示します。また、実際に書き出します。指定を省いた項目は、そのプロジェクトで前回選んだ値を使います |
@@ -41,16 +41,106 @@ GochamazeVox 0.9 には、Claude Code などの AI アプリから、このア�
 
 ---
 
+### 追加した20ツールと接続先の確認
+
+通常の全機能登録は31ツール、照会専用登録は11ツールです。最初に MCP の `tools/list` とアプリの `get_app_info` を確認します。接続先の表示が 0.9.1 だけでは新機能の有無を判定できません。以前の DB 8 には依頼IDや操作履歴がありません。**試用時は先に[別のデータフォルダで起動](CLI.md)してください。DB 9 は旧版で開けません。**
+
+アプリを 0.9 から 0.10 に切り替えたら、更新済みのファイルで MCP 接続を起動し直します。ポート、DB、保存先を照合してから見積もりを取り直してください。制作用 MCP は、MP3 のテイクを採用している場合も行別 WAV と管理ファイルを書き出します。
+
+| ツール | できること |
+|---|---|
+| `get_app_info` | アプリ名、版、DBの版、対応機能 |
+| `get_project` | 指定プロジェクトの生成・採用状況 |
+| `list_speakers`、`get_speaker` | 話者一覧と参照音声グループの確認 |
+| `get_line`、`get_take` | セリフやテイクの詳細・生成条件 |
+| `preview_generation` | このPCでの生成本数、除外、警告と確認用の値 |
+| `get_request`、`list_jobs`、`get_job` | 依頼IDからジョブを取得し、完了本数、残りと失敗理由を追跡 |
+| `retry_job`、`cancel_job` | 指定したローカルジョブの失敗分を再試行、または対象を停止 |
+| `create_project`、`set_source` | 空のプロジェクト作成と元の台本の接続 |
+| `add_lines`、`update_lines` | セリフを追加、または対象と変更欄を指定して一括編集 |
+| `preview_reading`、`list_dictionary_entries`、`add_dictionary_entry` | 読み上げと既存登録の確認、辞書への単語追加 |
+| `reject_take` | ボツ指定と解除。採用中のテイクをボツにすると採用も解除 |
+
+### 生成時の手順
+
+1. 名前からプロジェクトIDを確認します。未生成は `filter=ungenerated`（生成対象で未削除テイクが 0 本）、全件は `filter=all` で取得し、処理中のセリフ、生成対象外、ボツの内訳を確認します。台本の表示番号を内部IDの代わりには使えません。対象 0 件なら `generate` を呼ばずに報告します。
+2. 対応機能に `generation_preview` と `request_id` があれば、`preview_generation` に `project_id`・`line_ids`・`count`（各 1〜20 本）・`mode` を指定します。見積もりではジョブを作成しません。未生成だけ合計 3 本（`filter=ungenerated` + `mode=total`）、全対象を合計 3 本（`filter=all` + `mode=total`）、3 本追加（`mode=add`）を区別します（既存 2 本なら追加は順に 0・1・3 本）。`mode=total` は保存済み（`existing`）と待機・実行中の残り（`pending`）を二重計上せずに差し引きます（待機 2 本で合計 3 本なら追加 1 本）。未削除ボツ 2 本は既存仕様で `existing` 2 本に含まれ `ungenerated` から外れますが、`rejected = 2`・`adoptable = 0` で採用候補 0 本を確認できます（削除済みボツは `existing` に含まれません）。対象外・警告・生成条件を確認します。
+3. 新しい依頼ID（UUID推奨）を先に記録します。同じ内容に `request_id` と `preview_token` を足して `generate` に渡します。新機能での生成先はこのPCです。台本・読み・素材・設定の変更で `preview_changed` が返った場合は古い条件で実行せず、`preview_generation` で再見積もりして新しい `preview_token` と依頼IDを使います。旧来の3引数だけを使う場合はアプリの生成場所が適用されるため、Google Colab の利用を伴う可能性があります。利用の了承がなければ実行しません。
+4. 通信断時は `get_request` を最初に使います。依頼IDを変えて送ると別の生成になります。対象の `job_ids` と `project_id` で `list_jobs` または `get_job` を呼び、`can_retry` と `error_code` を確認します。1件だけ止める場合は `cancel_job`、一時的な障害（`can_retry = true`）で失敗した残りだけを作る場合は `retry_job` を使います。いずれも `project_id` と `job_id` が必要です。`preview_changed` や見積もり後の条件変更で `can_retry = false` になったジョブは再試行できないため、`preview_generation` で再見積もりして新しく生成します。停止済みの仕事は自動再開しません。
+
+### 編集・書き出しと履歴
+
+プロジェクト作成・接続・セリフ追加と編集・辞書登録・ボツ指定は、まず preview_token を省略して変更予定を取得します。人の了承を得てから、同じ引数と返された preview_token を送ります。15分後、再起動後、対象に変更があったときは確認し直します。取り込みは従来の preview_id を使い、衝突した項目ごとに source または app を選びます。確認用の値は提示内容の照合に使います。実際の了承は利用者とAIの間で行います。
+
+書き出しは前回の保存先とオプションを引き継ぐことがあります。見込みを確認するときと実行時に同じ指定をします。対応版の応答には出力した採用テイクのIDと照合用の SHA-256 が含まれます。台本や個人パスを含む結果の管理に注意してください。前回 GUI で指定した保存先フォルダが失われている場合、見積もり・書き出しは `export_path_invalid` で停止し、別フォルダへの自動保存や設定の自動変更は行いません。MCP から保存先は変更できないため、GUI の「書き出し」→「採用した音声」で「変更する…」から有効なフォルダを選び直して見込みを確認・書き出しして保存先を更新したあと、`preview_export_audio` で再見積もりしてから実行してください。
+
+画面の「プロジェクトの操作」から「操作履歴を開く…」を選択します。日時・操作元・結果で絞り込めます。操作元は表示のための情報です。履歴から過去の状態には戻せません。
+
+---
+
 ## 3. AI アプリにつなぐ方法
 
-下の説明の中の `<このアプリのフォルダ>` は、このアプリを展開したフォルダのフルパスに置き換えてください（例：`C:\Tools\GochamazeVox\app`）。また、先に一度 `start.bat` を実行して、このアプリの準備を済ませておいてください。
+### 通常版を照会専用で登録する
+
+Orca の Codex では、利用中の設定に次のような独立した登録を追加します。例の2つのフォルダを実際の絶対パスに置き換えます。既存の試用版の登録は維持します。
+
+```toml
+[mcp_servers.gochamazevox-main]
+command = 'C:/Tools/GochamazeVox/app/backend/.venv/Scripts/python.exe'
+args = ['C:/Tools/GochamazeVox/app/backend/mcp_server.py', '--url', 'http://127.0.0.1:8766', '--expect-data-dir', 'C:/Tools/GochamazeVox/user-data', '--read-only']
+```
+
+再読み込み後、最初に `get_app_info` で port、data_dir_verified、read_only、DB 9 を確認します。起動中のアプリの保存先が違うと wrong_data_directory で止まります。保存先の照合には明示した URL と実在する絶対パスが必要です。照会専用では一覧、詳細、読みと見積もりだけを許可し、生成・採用変更・実際の書き出しなどは直接呼び出しても read_only で拒否します。この制限は登録単位です。別登録や CLI に切り替えて代行しないでください。
+
+### 本人が内容を確認してから制作する
+
+照会用の登録を残し、別名（例 `gochamazevox-production`）で同じ起動コマンド、URL、保存先を指定し、最後の `--read-only` を `--production` に変更します。確認画面に対応した MCP クライアントが必要です。最初に `get_app_info` のポート、DB 9 と、`data_dir_verified`・`production`・`client_confirmation` の3項目がすべて true であることを確かめます。接続先が違う場合は止めてください。
+
+| やりたいこと | 見積もりで確認すること |
+|---|---|
+| 新規取り込み | データフォルダ直下の `production-inbox` に CSV のコピーを置き、`prepare_csv` にファイル名と新規プロジェクト名を渡す。生成対象外は「しない」か「skip」で指定。空欄は生成対象 |
+| 読みの修正 | `prepare_reading` でプロジェクト ID、行 ID、修正後の読みを指定。原文は保持 |
+| 音声生成 | `prepare_generation` にプロジェクト ID、行 ID 一覧、目標本数、total（合計）か add（追加）、一意の request_id を渡す。ローカル限定、LoRA なし |
+| 採用音声の出力 | 本人が GUI で採用後、`prepare_export` でプロジェクト ID を指定。既定の保存先に行別 WAV と管理用ファイルを出力。GUI の書き出し設定は維持。保存先が個別に設定されている場合は停止 |
+
+見積もりだけならここで終了します。実行する場合は同じ接続の `apply_production` に見積もりの `review_id` を渡します。本人が内容を照合し、クライアントで「上記の1件を実行する」を選び、送信したときだけ実行します。確認番号は15分以内、1回限りです。拒否、切断、期限切れ、アプリや MCP の再起動、条件変更時は状態を確認してください。結果が不明なら再送せず、生成は `get_request` で照合します。採用、評価、ボツは本人が GUI で行います。
+
+生成・書き出しの確認画面では、接続先のポート、操作名、プロジェクト名と ID を照合してください。生成の「今回追加」の本数は、合計指定の目標本数とは区別して表示されます。書き出しでは採用済みのテイクと行別 WAV の本数を確認できます。「ほか」と表示された場合は、同じ依頼の見積もりで全明細を確認してください。
+
+MCP を更新してもアプリ本体が更新前の状態で動作している間は、生成の確認画面にプロジェクト名と台本 ID が出ない場合があります。見積もりと内部 ID で照合するか、アプリの再起動後に見積もりを取り直してください。
+
+この制限は制作用 MCP の登録に適用されます。制限のないクライアント、CLI や HTTP API を含めたアプリ全体のアクセス制御ではありません。信頼できるローカルのクライアントだけで使ってください。
+
+### 対話型の Claude Code で照会と制作を試す
+
+GochamazeVox と同じ PC で Claude Code を起動します。以下は独立コピーと専用データを使う例です。PowerShell で試験用の作業フォルダを開き、実際のパスと空きポートに置き換えて登録してください。`--scope local` は現在の作業フォルダ用の個人設定です。
+
+```powershell
+claude mcp add --scope local --transport stdio gochamazevox-test-read -- "<試験アプリのフォルダ>\backend\.venv\Scripts\python.exe" "<試験アプリのフォルダ>\backend\mcp_server.py" --url http://127.0.0.1:18877 --expect-data-dir "<試験データの絶対パス>" --read-only
+claude mcp add --scope local --transport stdio gochamazevox-test-production -- "<試験アプリのフォルダ>\backend\.venv\Scripts\python.exe" "<試験アプリのフォルダ>\backend\mcp_server.py" --url http://127.0.0.1:18877 --expect-data-dir "<試験データの絶対パス>" --production
+```
+
+そのセッションだけで試す場合は、`mcpServers` を持つ試験専用 JSON に同じ2登録を書き、`claude --strict-mcp-config --mcp-config "<試験設定の絶対パス>"` で起動します。最初の依頼を送る前に、`/mcp` で両方の接続を確認します。制作時は MCP のツール利用許可に加え、操作の内容が表示された確認フォームで本人が回答します。許可する場合は「上記の1件を実行する」の値をオンにしてから **Accept** を選びます。埋め込み端末でフォームのキー入力が効かない場合は、Windows Terminal の対話セッションで試してください。
+
+他のエディターで試す場合も、照会にはローカルの `stdio` 接続、制作には MCP の [確認フォーム（elicitation）](https://modelcontextprotocol.io/specification/2025-06-18/client/elicitation) と本人の回答が必要です。端末やアプリの種類によってフォームの見え方は変わります。
+
+| 実際に試した環境 | 確認した範囲 |
+| --- | --- |
+| Orca 上の Codex | 照会・見積もり。隔離環境で本人確認付きの CSV 取り込み・読み修正・音声生成・採用音声の書き出し |
+| Claude Code 2.1.346 の対話セッション | 隔離環境で照会・見積もり、読み修正の拒否による変更 0 件、Windows Terminal での許可による変更 1 件、確認番号の再使用拒否 |
+
+Orca でも照会と制作用の本人確認を検証しています。使用するクライアントごとに、ローカル stdio と確認フォームへの対応を確かめてください。
+
+### 独立した検証用の全機能登録
+
+以下の例は照会専用の制限がありません。[CLI の準備手順](CLI.md)で用意した独立コピーのルートと専用ポートを使い、保存先も照合してください。
 
 ### Claude Code の場合
 
 ターミナル（PowerShell）で、次のコマンドを実行します。
 
 ```powershell
-claude mcp add gochamazevox -- "<このアプリのフォルダ>\backend\.venv\Scripts\python.exe" "<このアプリのフォルダ>\backend\mcp_server.py"
+claude mcp add gochamazevox-test -- "<このアプリのフォルダ>\backend\.venv\Scripts\python.exe" "<このアプリのフォルダ>\backend\mcp_server.py" --url http://127.0.0.1:18877 --expect-data-dir "<試験用データの絶対パス>"
 ```
 
 ### 設定ファイルに書いてつなぐ AI アプリ（Claude Desktop など）の場合
@@ -60,9 +150,9 @@ AI アプリの設定ファイルに、次の内容を書き足します。
 ```json
 {
   "mcpServers": {
-    "gochamazevox": {
+    "gochamazevox-test": {
       "command": "<このアプリのフォルダ>\\backend\\.venv\\Scripts\\python.exe",
-      "args": ["<このアプリのフォルダ>\\backend\\mcp_server.py"]
+      "args": ["<このアプリのフォルダ>\\backend\\mcp_server.py", "--url", "http://127.0.0.1:18877", "--expect-data-dir", "<試験用データの絶対パス>"]
     }
   }
 }
@@ -70,15 +160,19 @@ AI アプリの設定ファイルに、次の内容を書き足します。
 
 ### このアプリを、ふだんと違うポートで起動している場合
 
-`args` の最後に `"--url", "http://127.0.0.1:8767"` を書き足すか、環境変数 `GOCHAMAZEVOX_URL` に、このアプリのアドレスを設定してください。
+照合付きの例ではポートとデータフォルダの両方を明示し、接続先を変えるたびに再確認してください。
 
 ### バージョン 0.8 も AI アプリにつないでいる場合
 
-バージョン 0.8 の説明（`skills\gochamazevox\SKILL.md`）でも、同じ `gochamazevox` という名前で登録する例になっていました。0.8 の登録を残したまま 0.9 も使う場合は、0.9 を**別の名前**（例：`gochamazevox-v09`）で登録してください。上のコマンドや設定ファイルの `gochamazevox` の所を、その名前に置き換えます。同じ名前で登録すると、0.8 の登録が 0.9 に置き換わり、AI アプリから 0.8 を使えなくなります（0.8 のアプリとデータは、そのまま残ります）。
+バージョン 0.8 の説明（`skills\gochamazevox\SKILL.md`）でも、同じ `gochamazevox` という名前で登録する例になっていました。0.8 の登録を残したまま 0.9 も使う場合は、0.9 を**別の名前**（例：`gochamazevox-test`）で登録してください。上の例では、すでに別名を使っています。同じ名前で登録すると、0.8 の登録が 0.9 に置き換わり、AI アプリから 0.8 を使えなくなります（0.8 のアプリとデータは、そのまま残ります）。
 
 ---
 
 ## 4. AI への頼み方の例
+
+- 「未生成のセリフを各3本にそろえる見込みを出して。実行はまだしないで」
+- 「依頼IDを照合し、失敗した分だけ原因と残り本数を教えて」
+- 「元の台本から取り込む差分と重複を見せて。了承するまで止めて」
 
 - 「GochamazeVox のプロジェクト「朝の公園」で、まだテイクがないセリフを、3本ずつ生成して」
 - 「さっき頼んだ生成が終わったか、確かめて」
@@ -93,5 +187,5 @@ AI アプリの設定ファイルに、次の内容を書き足します。
 | 困っていること | 直し方 |
 |---|---|
 | AI が「つながらない」と言う | このアプリが起動しているか、確かめてください。ふだんと違うポートで起動している時は、3章に書いてある `--url` の指定をしてください |
-| `python.exe` が見つからないと表示される | 先に一度 `start.bat` を実行して、このアプリの準備を済ませてください。準備が済むと、`backend\.venv` のフォルダが作られます |
+| `python.exe` が見つからないと表示される | 先に[試用環境の起動手順](CLI.md)で準備を済ませてください。準備が済むと、`backend\.venv` のフォルダが作られます |
 | AI が、何かを消そうとする | MCP サーバーには、消すための道具が入っていないので、AI が消すことはできません。消したい時は、このアプリの画面で操作してください |

@@ -17,21 +17,26 @@ const source: SourceInfo = {
   id_prefix: '', last_imported_at: null, last_written_at: null, can_write: true, write_blocker: null,
 }
 
-function fakeApi() {
+function fakeApi(missingFolder = false) {
   const requests: { url: string; body: AudioExportRequest }[] = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? '{}')) as AudioExportRequest
     requests.push({ url, body })
     if (url.endsWith('/files/choose')) return Response.json({ path: 'C:\\chosen' })
     if (url.endsWith('/preview')) {
+      if (missingFolder && body.folder === undefined) {
+        return Response.json({ error: { code: 'export_path_invalid', params: { path: 'missing' } } }, { status: 400 })
+      }
       const preferences = {
         folder: body.folder ?? 'C:\\saved',
+        ...(body.audio_format ? { audio_format: body.audio_format } : {}),
         combined_srt: body.combined_srt ?? false, combined_wav: body.combined_wav ?? true,
         gap_sec: body.gap_sec ?? 1.5, speaker_names: body.speaker_names ?? true, per_line_srt: body.per_line_srt ?? false,
       }
+      const ext = body.audio_format === 'mp3' ? 'mp3' : 'wav'
       return Response.json({
         folder: preferences.folder + '\\作品_20261211_120000',
-        preferences, examples: ['0001_take007.wav'],
+        preferences, examples: [`0001_take007.${ext}`],
         estimated_bytes: 10240, audio_count: 1, stale_count: 1, unadopted_count: body.scope === 'all' ? 2 : 1,
       })
     }
@@ -47,6 +52,19 @@ afterEach(() => {
 })
 
 describe('audio export dialog', () => {
+  it('lets the user reset a missing saved folder without submitting an export', async () => {
+    const calls = fakeApi(true)
+    render(<ExportDialog open source={source} onClose={vi.fn()} onSaved={vi.fn()} onWriteback={vi.fn()} />)
+    fireEvent.click(screen.getByRole('radio', { name: /採用した音声/ }))
+    await screen.findByText(/書き出す場所を確認してください/)
+    const reset = screen.getByRole('button', { name: '初期設定に戻す' })
+    expect(reset).toHaveProperty('disabled', false)
+    fireEvent.click(reset)
+    await waitFor(() => expect(calls.some(c => c.url.endsWith('/preview') && c.body.folder === '')).toBe(true))
+    await waitFor(() => expect(reset).toHaveProperty('disabled', true))
+    expect(calls.some(c => c.url.endsWith('/exports/audio'))).toBe(false)
+  })
+
   it('shows project preferences and warnings, exports the selected lines and opens writeback confirmation', async () => {
     const calls = fakeApi()
     const onClose = vi.fn()
@@ -112,5 +130,29 @@ describe('audio export dialog', () => {
     fireEvent.change(screen.getByLabelText('セリフの間（秒）'), { target: { value: '-1' } })
     expect(screen.getByRole('button', { name: '書き出す' })).toHaveProperty('disabled', true)
     expect(screen.getByText('セリフの間は 0 秒以上で入力してください')).toBeTruthy()
+  })
+
+  it('sends audio_format mp3 to preview and export and switches the combined audio label (D-54)', async () => {
+    const calls = fakeApi()
+    render(<ExportDialog open source={source} onClose={vi.fn()} onSaved={vi.fn()} onWriteback={vi.fn()} />)
+    fireEvent.click(screen.getByRole('radio', { name: /採用した音声/ }))
+    await screen.findByText('0001_take007.wav')
+
+    expect(screen.getByRole('radio', { name: 'WAV（非圧縮）' })).toHaveProperty('checked', true)
+    expect(screen.getByText(/つないだ音声（WAV）も書き出す/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'MP3（省容量）' }))
+    expect(await screen.findByText('0001_take007.mp3')).toBeTruthy()
+    expect(screen.getByText(/つないだ音声（MP3）も書き出す/)).toBeTruthy()
+    expect(calls.some((c) => c.url.endsWith('/preview') && c.body.audio_format === 'mp3')).toBe(true)
+
+    const submit = screen.getByRole<HTMLButtonElement>('button', { name: '書き出す' })
+    await waitFor(() => expect(submit.disabled).toBe(false))
+    fireEvent.click(submit)
+    expect(await screen.findByText(/件を書き出しました/)).toBeTruthy()
+    expect(calls.at(-1)).toEqual({
+      url: '/api/v1/projects/project/exports/audio',
+      body: { scope: 'all', audio_format: 'mp3' },
+    })
   })
 })

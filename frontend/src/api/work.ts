@@ -33,6 +33,7 @@ export type Take = {
   conditions: TakeConditions
 }
 export type Job = {
+  can_retry?: boolean
   id: string; line_id: string | null; kind: string; requested_count: number; done_count: number; status: string
   error_code: string | null; error_detail: string | null; source_id_text: string | null; speaker: string | null; text: string | null
 }
@@ -163,7 +164,7 @@ export const system = { reveal: (path: string) => api<{ path: string }>('/system
 
 // --- fixes-A ---
 type LineListState = {
-  playback: { id: string; take_no: number; kind: 'adopted' | 'best' | 'latest' } | null
+  playback: { id: string; take_no: number; kind: 'adopted' | 'best' | 'latest'; rejected: boolean } | null
   failed: boolean
 }
 export const restoreLine = (id: string) => api<{ id: string }>(`/lines/${id}/restore`, post())
@@ -232,3 +233,14 @@ export const scriptExport = {
     })),
 }
 // --- /5a-C ---
+
+export type Activity = {
+  seq: number; at: string; origin: 'GUI' | 'CLI' | 'MCP' | 'unknown'
+  action: 'generate' | 'resume' | 'retry' | 'job' | 'edit' | 'add' | 'take' | 'adopt' | 'import' | 'project' | 'source' | 'entry' | 'export'
+  result: 'done' | 'failed' | 'started' | 'queued' | 'canceled' | 'paused'
+  line_id: string | null; target_id: string | null; request_id: string | null
+  details: Record<string, number | string | null>
+}
+
+export const listActivity = (id: string, params: URLSearchParams, signal: AbortSignal) =>
+  api<Activity[]>(`/projects/${id}/activity?${params}`, { signal })

@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from app.core.errors import AppError
 from app.db.database import Database, dumps_json, loads_json, new_id
 from app.domain.dictionary import Entry, Matcher, Reading
+from app.services.review import Review
 
 MatchMode = Literal["exact", "word_boundary", "case_insensitive"]
 _EMPTY = Matcher(())
@@ -248,10 +249,12 @@ class DictionaryService:
         # Half-open offsets in Unicode code points in the returned text.
         return {"text": reading.text, "spans": reading.spans}
 
-    def edit(self, dictionary_id: str, entry_id: str | None, value: EntryInput | None) -> dict[str, Any]:
+    def edit(self, dictionary_id: str, entry_id: str | None, value: EntryInput | None, *, review: Review | None = None) -> dict[str, Any]:
         with self.db.transaction() as conn:
             dictionary = _dictionary(conn, dictionary_id)
             before = _snapshot(conn, dictionary)
+            if review:
+                conn.execute("SAVEPOINT entry_preview")
             if entry_id is not None and not conn.execute(
                 "SELECT 1 FROM dictionary_entries WHERE dictionary_id = ? AND id = ?", (dictionary_id, entry_id),
             ).fetchone():
@@ -267,6 +270,13 @@ class DictionaryService:
                     raise AppError("dictionary_duplicate", status=409)
                 entry_id = _save_entry(conn, dictionary_id, entry_id, value)
             after = _snapshot(conn, dictionary)
+            if review and value is not None:
+                scope = {key: dictionary[key] for key in ("id", "kind", "owner_id", "name")}
+                preview = review.preview({"dictionary": scope, "entry": value.model_dump(), "impact": _impact(before, after)},
+                                         [dictionary_id, dict(dictionary)])
+                if preview:
+                    conn.execute("ROLLBACK TO entry_preview")
+                    return preview
         hits = Counter(item for _, reading in after.values() for item in reading.applied)
         return {"id": entry_id, "impact": _impact(before, after), "usage": dict(hits)}
 

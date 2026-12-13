@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.core.errors import AppError
 from app.core.security import is_safe_name, is_within
+from app.domain.audio_io import AudioCodecError, as_wav_path
 
 PEAK_COUNT = 400
 
@@ -35,9 +36,9 @@ def _max_amplitude(data: bytes, width: int) -> int:
     return max(abs(sample) for (sample,) in struct.iter_unpack("<h" if width == 2 else "<i", data))
 
 
-def _read_waveform(path: Path) -> Waveform:
+def _read_waveform(path: Path, *, ffmpeg_path: str = "") -> Waveform:
     try:
-        with wave.open(str(path), "rb") as wav:
+        with as_wav_path(path, ffmpeg_path=ffmpeg_path) as wav_path, wave.open(str(wav_path), "rb") as wav:
             width = wav.getsampwidth()
             rate = wav.getframerate()
             if width not in (1, 2, 3, 4) or rate <= 0 or wav.getcomptype() != "NONE":
@@ -60,6 +61,10 @@ def _read_waveform(path: Path) -> Waveform:
             return Waveform(duration_sec=frame_count / rate, peaks=peaks)
     except FileNotFoundError as exc:
         raise AppError("not_found", status=404, params={"what": "take_file"}) from exc
+    except AudioCodecError as exc:
+        if exc.code == "ffmpeg_not_found":
+            raise AppError("ffmpeg_not_found", status=409) from exc
+        raise AppError("waveform_unsupported", status=415) from exc
     except (wave.Error, EOFError, OSError, RuntimeError) as exc:
         raise AppError("waveform_unsupported", status=415) from exc
 
@@ -83,10 +88,10 @@ def _write_cache(path: Path, entry: CachedWaveform) -> None:
                 pass
 
 
-def take_waveform(path: Path, data_dir: Path, cache_dir: Path, take_id: str) -> Waveform:
+def take_waveform(path: Path, data_dir: Path, cache_dir: Path, take_id: str, *, ffmpeg_path: str = "") -> Waveform:
     cache_path = cache_dir / "waveforms" / f"{take_id}.json"
     if not is_safe_name(take_id) or not is_within(cache_path, data_dir):
-        return _read_waveform(path)
+        return _read_waveform(path, ffmpeg_path=ffmpeg_path) if ffmpeg_path else _read_waveform(path)
     try:
         stamp = path.stat()
     except FileNotFoundError as exc:
@@ -98,6 +103,6 @@ def take_waveform(path: Path, data_dir: Path, cache_dir: Path, take_id: str) -> 
     except (OSError, ValidationError):
         pass
 
-    result = _read_waveform(path)
+    result = _read_waveform(path, ffmpeg_path=ffmpeg_path) if ffmpeg_path else _read_waveform(path)
     _write_cache(cache_path, CachedWaveform(size=stamp.st_size, mtime_ns=stamp.st_mtime_ns, waveform=result))
     return result

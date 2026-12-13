@@ -11,7 +11,7 @@
 1. **利用者のデータを壊さない**：テイクのファイルは作ったら変えない。元の台本へは確認画面を経て、値だけを書く。データの作りを変える前と復元の前に、自動で控えを作る。
 2. **推論は別のプロセス**：v5 の重い処理は、v5 の環境の Python で動くワーカーに任せる。バックエンドは軽く保ち、ワーカーが止まっても画面とデータは無事にする。
 3. **1つの順番待ち**：GPU は1つなので、生成は1本の順番待ちで直列に処理する。試し生成と辞書の試し読みも、同じ順番待ちに「先に入れる」形で並べる。
-4. **画面とバックエンドは API だけでつなぐ**：MCP も同じ API を使う。文言は画面側の翻訳ファイルに置き、バックエンドはエラーの種類（コード）と値を返す（決定 15-2）。
+4. **画面とバックエンドは API だけでつなぐ**：MCP と CLI も同じ API を使う。文言は画面側の翻訳ファイルに置き、バックエンドはエラーの種類（コード）と値を返す（決定 15-2）。
 5. **仕様にない引数を使わない**：v5 への指示は、確かめた版（main 8761685）の `SamplingRequest` と `RuntimeKey` にある項目だけを使う。
 
 ---
@@ -31,7 +31,7 @@ start.bat ─ scripts/start.ps1
 │  ├ 生成の順番待ち（1本）       │   標準入出力の JSON Lines
 │  ├ 同期（取り込み・書き戻し）  │◀────────────────────────────▶ ┌────────────────────────┐
 │  ├ SQLite（WAL）               │                                │ 推論ワーカー             │
-│  └ MCP（同じ API を呼ぶ）      │                                │ Irodori-TTS-v5\.venv の  │
+│  └ MCP・CLI 用の API          │                                │ Irodori-TTS-v5\.venv の  │
 └────────────────────────────┘                                │ Python 3.12 + torch 2.10 │
                                                                 └────────────────────────┘
 ```
@@ -47,13 +47,15 @@ start.bat ─ scripts/start.ps1
 | `backend/app/api/` | API のルーター（画面ごとではなく、データの種類ごと） |
 | `backend/app/core/` | 設定、データフォルダ、ログ、エラーのコード、パスの検査 |
 | `backend/app/db/` | 接続、データの作りの更新（番号付き、更新前に控え） |
-| `backend/app/domain/` | 画面や DB に依存しない決まり（ID の照合、並び順、指紋、ファイル名、辞書のかけ方、声の組み立て、差分の分類） |
+| `backend/app/domain/` | 画面や DB に依存しない決まり（ID の照合、並び順、指紋、ファイル名、辞書のかけ方、声の組み立て、差分の分類、音声形式変換 `audio_io.py`） |
 | `backend/app/services/` | 処理（プロジェクト、セリフ、テイク、生成、同期、キャラクター、辞書、書き出し、バックアップ、診断） |
 | `backend/app/sources/` | 元の台本の読み書き（`csv`、`xlsx`、`ods`、`google`）。読んだ結果は同じ形の表（`table.py`）、書く中身も同じ形（`plan.py`） |
 | `backend/app/sync/` | 同期の決まり（列の認識、値の比べ方、点検、取り込み・書き戻しの差分、Google の行の並べ替えの計算）。DB にも形式にも依存しない |
 | `backend/app/engine/` | ワーカーの起動・やり取り、偽の推論（試験用） |
 | `backend/worker/` | 推論ワーカー本体（v5 の環境で動く。このアプリの依存は持ち込まない） |
-| `backend/app/agent/` | MCP |
+| `backend/mcp_server.py`、`backend/app/mcp/` | MCP の起動と stdio の受け渡し |
+| `gochamazevox.cmd`、`backend/app/cli.py` | CLI の引数・待機・終了コード |
+| `backend/app/operations.py`、`backend/app/local_client.py` | MCP・CLI 共通の操作と HTTP 接続 |
 | `frontend/src/` | 画面（`app/`、`screens/`、`components/`、`api/`、`i18n/`、`styles/`） |
 | `scripts/` | 起動・停止・診断・公開のスクリプト |
 | `tests/backend/`、`frontend/src/**/*.test.tsx` | 自動試験 |
@@ -142,7 +144,8 @@ start.bat ─ scripts/start.ps1
 - セリフの「シード」列に値がある時は、そのセリフで**最初に作る1回**の基本のシードに使う。2回目以降（さらに生成）は、毎回新しい乱数にする（同じテイクが重ならないように）。→ [DECISIONS.md](DECISIONS.md) D-3（2026-12-09 承認）。
 
 ### 3-6. 生成した後の処理
-- ワーカーが WAV（v5 の出力のサンプリング周波数のまま）を、テイクの置き場所に書く。ファイル名は、バックエンドが決めて渡す（決定 3-2i、3-2k）。同じ名前のファイルがあれば書かずにエラーにする（上書きしない）。
+- ワーカーが WAV（v5 の出力のサンプリング周波数のまま）を出力する。設定の「テイクの保存形式」が `wav` の時は、バックエンドが決めたテイクの置き場所にそのまま保存する（決定 3-2i、3-2k）。`mp3` の時は、同じフォルダの一時ファイルに WAV を受け取ってから外部 FFmpeg（`backend/app/domain/audio_io.py`、`shell=False`・`-nostdin`・原子的置き換え）で MP3 に変換し、成功後に一時 WAV を削除する（[D-54](DECISIONS.md)）。同じ名前のファイルがあれば書かずにエラーにする（上書きしない）。
+- 生成した音声の形式（WAV／MP3）は同じプロジェクト内に混在できる。再生配信（`audio/wav`・`audio/mpeg`）、波形計算、参照音声グループへの追加、書き出し（WAV／MP3 選択と混在結合）、整合性チェック、既存 WAV テイクの一括 MP3 変換はすべて `audio_io.py` を通して扱う。
 - 前後の無音を詰める（決定 7-9）：末尾は v5 の `trim_tail` に任せる。先頭は、小さく低い音を最初の一音として残す慎重な基準で詰める。基準は段階2で、段階1の試しの音声を使って決める。
 - 透かし（SilentCipher）は v5 の既定のまま入る（決定 18-7）。
 
@@ -223,7 +226,7 @@ REST と JSON。エラーは `{"error": {"code": "...", "params": {...}}}`。画
 | 辞書 | `GET/POST /dictionaries`、項目の CRUD、`POST /dictionaries/{id}/impact`（影響するセリフ）、`POST /dictionaries/try-read`、使うプロジェクトの選択、取り込み・書き出し |
 | 書き出し | `POST /projects/{id}/export/preview` → `POST /projects/{id}/export`（音声と manifest、または CSV） |
 | バックアップ | `GET/POST /backups`、`POST /backups/{id}/verify`、`POST /backups/{id}/restore` |
-| 診断 | `POST /diagnostics/integrity`、`GET /diagnostics/usage`、`POST /diagnostics/cleanup-cache`、`GET /diagnostics/logs`、`POST /diagnostics/report` |
+| 診断 | `POST /diagnostics/integrity`、`GET /diagnostics/usage`、`POST /diagnostics/cleanup-cache`、`GET /diagnostics/logs`、`POST /diagnostics/report`、`POST /diagnostics/convert-mp3/preview`、`POST /diagnostics/convert-mp3`（既存 WAV テイクの一括 MP3 変換。MCP・CLI には公開しない） |
 | ファイル | `POST /files/choose`（Windows のファイル・フォルダの選択画面。フルパスを返す。段階4）、`POST /files/open-folder` |
 | セリフの操作（段階4・F） | `GET /projects/{id}/lines`（状態と再生するテイク）、`POST /projects/{id}/lines/paste`・`/lines/bulk`（`generate_on`・`generate_off`・`set`・`ack_stale`）、`GET /lines/{id}/send-preview`、`DELETE /lines/{id}`（一覧から外す）、`POST /lines/{id}/restore`（一覧に戻す）、`PATCH /projects/{id}`・`POST /projects/{id}/open`・`DELETE /projects/{id}`、`GET /characters`（一覧だけ） |
 
@@ -231,6 +234,21 @@ REST と JSON。エラーは `{"error": {"code": "...", "params": {...}}}`。画
 - 一覧の `playback` には再生するテイクの ID、番号、種類（`adopted`、`best`、`latest`）が入る。最高評価が同じテイクは番号が大きい方を使う。`restore` はセリフの削除印を外し、そのセリフの並び順とテイクを保持する。
 
 ---
+
+### 6-1. 自動化機能の開発版
+
+MCP と CLI は独立したプロセス。起動中のアプリの HTTP API を使い、アプリの開始や停止はしない。接続先は引数、環境変数、既定値の順。プロキシや転送を使わず HTTP の 127.0.0.1 に限定し、送信前に `/health` でアプリ名と 0.9 系かを確認する。`/app/info` の機能一覧と MCP のツール一覧は別々に扱う。既存の 11 ツールと追加機能は [MCP ガイド](ja/MCP.md)、操作例は [CLI ガイド](ja/CLI.md) を参照。
+
+| 入口 | バックエンドでの処理 |
+|---|---|
+| `POST /generation/preview` と `POST /generation/jobs` | 前者は見込みだけを計算。後者で対象、設定、読み、話者、参照音声、既存本数と処理中の残りを再確認する。total は不足分だけを追加。依頼IDがあればジョブと同時に記録する。新しい自動化経路の生成先はローカル。従来の指定ではアプリの生成場所の設定を引き継ぐ |
+| `GET /generation/requests/{request_id}` と `POST /generation/query` | 受付結果からジョブIDを取得し、指定プロジェクト・指定ジョブの進捗を追う。待機時間超過や監視中断でジョブは止めない |
+| `POST /projects/{project_id}/jobs/{job_id}/{retry または cancel}` | 所属とローカル実行を確認し、既存サービスで対象だけを再試行または停止。再試行は失敗したジョブの未完了分のみ |
+| `POST /automation/...` | 作成、接続、追加、編集、辞書登録、ボツの差分を返す。確認後に同じ引数と署名付きの `preview_token` で適用。対象の変更・15分経過・再起動で再確認する。台本の取り込みは既存の `preview_id` と衝突ごとの選択を使い、MCP は元の台本も再照合する |
+| `GET /projects/{project_id}/activity` | 期間・操作元・失敗・依頼IDで絞り込み、連番順に前のページを取得する。操作履歴の閲覧や対象セリフへの移動は編集操作を行わない |
+| `POST /projects/{project_id}/exports/audio` | 対応版では要求時に採用IDと WAV の照合情報も返す。Private の Skill が manifest、音声、字幕を検証する |
+
+差分への人の了承は Skill と利用者の間で確認する。トークンは照合のための値であり、利用者が承認したことの証明には使わない。台本への書き戻し、データ削除、復元、設定変更、全体の停止・再開を MCP・CLI に公開しない。
 
 ## 7. 画面
 

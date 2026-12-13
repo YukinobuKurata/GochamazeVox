@@ -11,11 +11,14 @@ import { ProjectBar, type DialogName } from '../components/work/ProjectBar'
 import { ProjectBackupDialogs } from '../components/work/ProjectBackupDialogs'
 import { ImportDialog, WritebackDialog } from '../components/work/SyncDialogs'
 import { TakePanel } from '../components/work/TakePanel'
+import { DEFAULT_FILTERS } from '../state/filters'
 import { useWork, WorkProvider } from '../state/WorkProvider'
 import { useHistoryShortcuts, type HistoryStore } from '../state/history'
 
 // The export dialog is large (audio export, subtitles) and opened rarely: load it on first use (UI_RULES 8).
 const ExportDialog = lazy(() => import('../components/work/ExportDialog').then((m) => ({ default: m.ExportDialog })))
+
+const ActivityDialog = lazy(() => import('../components/work/ActivityDialog'))
 
 const STORE_LEFT = 'work.left'
 
@@ -30,6 +33,7 @@ function WorkBody() {
   const [left, setLeft] = useState(() => { try { return Number(localStorage.getItem(STORE_LEFT)) || 54 } catch { return 54 } })
   const split = useRef<HTMLDivElement>(null)
   const saveDetail = work.saveDetail
+  const jumpTo = useRef<string | null>(null)
   useHistoryShortcuts(work.projectId !== null, work.applyHistory, dialog !== null)
   const focus = work.lines.find((l) => l.id === work.focusId) ?? null
 
@@ -67,7 +71,7 @@ function WorkBody() {
           <button className="btn primary" type="button" onClick={() => setDialog('new')}>{t('work.newproject')}</button></div>
       ) : (
         <div className="worksplit" ref={split} style={style}>
-          <LineList onBulkEdit={() => setDialog('bulk')} saveDetail={saveDetail} />
+          <LineList jumpTo={jumpTo} onBulkEdit={() => setDialog('bulk')} saveDetail={saveDetail} />
           <div className="splitter" role="separator" aria-orientation="vertical" aria-label={t('work.splitter')} aria-valuemin={15} aria-valuemax={75} aria-valuenow={left} tabIndex={0}
             title={t('work.splitter.hint')} onPointerDown={drag} onKeyDown={keySplit} onDoubleClick={() => setLeft(54)} />
           <section className="pane detail" aria-label={t('work.detail.pane')}>
@@ -111,6 +115,17 @@ function WorkBody() {
       <BulkEditDialog open={dialog === 'bulk'} onClose={close} />
       <ImportDialog open={dialog === 'import'} pendingProject={pendingProject} onClose={() => { setPendingProject(null); close(); loadSource() }} />
       <WritebackDialog open={dialog === 'writeback'} onClose={() => { close(); loadSource() }} />
+      {dialog === 'activity' && work.projectId && <Suspense fallback={null}>
+        <ActivityDialog key={work.projectId} projectId={work.projectId} onClose={() => {
+          close()
+          requestAnimationFrame(() => document.getElementById('proj-menu-btn')?.focus())
+        }} onShow={(id) => {
+          if (!work.visible.some((line) => line.id === id)) work.setFilters(DEFAULT_FILTERS)
+          jumpTo.current = id
+          work.setFocusId(id)
+          close()
+        }} />
+      </Suspense>}
       {dialog === 'export' && <Suspense fallback={null}>
         <ExportDialog key={work.projectId} open source={source} saveDetail={saveDetail}
           onClose={close} onSaved={loadSource} onWriteback={() => setDialog('writeback')} />

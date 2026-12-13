@@ -415,3 +415,41 @@ def test_env_check_reads_files_only(client: TestClient, tmp_path: Path) -> None:
     assert not items["itts_v5_python"]["ok"] and items["itts_v5_python"]["hint"] == "setup_v5_python"
     assert items["model_normal"]["ok"] and items["tokenizer_normal"]["ok"]
     assert result["ok"] is False
+
+
+def test_gui_jobs_can_retry_and_rejects_preview_changed_retry(make_client) -> None:
+    client = make_client()
+    project_id, (line_id,) = setup_project(client, [{"text": "元の文"}])
+    client.post("/api/v1/generation/pause").raise_for_status()
+    preview = client.post(
+        "/api/v1/generation/preview",
+        json={"project_id": project_id, "line_ids": [line_id], "count": 2, "mode": "total"},
+    ).json()
+    job_id = client.post(
+        "/api/v1/generation/jobs",
+        json={
+            "project_id": project_id,
+            "line_ids": [line_id],
+            "count": 2,
+            "mode": "total",
+            "request_id": "gui-check",
+            "preview_token": preview["preview_token"],
+        },
+    ).json()["job_ids"][0]
+    client.patch(f"/api/v1/lines/{line_id}", json={"text": "変更後の文"}).raise_for_status()
+    client.post("/api/v1/generation/resume").raise_for_status()
+    wait_idle(client)
+
+    jobs = client.get("/api/v1/generation/jobs").json()
+    failed = next(j for j in jobs if j["id"] == job_id)
+    assert failed["status"] == "failed" and failed["error_code"] == "preview_changed"
+    assert failed["can_retry"] is False
+
+    retry_resp = client.post(f"/api/v1/generation/jobs/{job_id}/retry")
+    assert retry_resp.status_code == 409
+    assert retry_resp.json()["error"]["code"] == "preview_changed"
+
+    # Even if the text is reverted back, the invalidated preview_changed job must stay unretryable.
+    client.patch(f"/api/v1/lines/{line_id}", json={"text": "元の文"}).raise_for_status()
+    assert client.post(f"/api/v1/generation/jobs/{job_id}/retry").status_code == 409
+    assert takes_of(client, line_id) == []

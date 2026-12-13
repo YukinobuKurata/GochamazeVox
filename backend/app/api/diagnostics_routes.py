@@ -5,18 +5,18 @@ import os
 import subprocess
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query
 from pydantic import BaseModel
 
 from app.api.deps import Container, get_container
 from app.core.errors import AppError
-from app.services.diagnostics_service import USAGE_FOLDERS, DiagnosticsService
+from app.services.diagnostics_service import USAGE_FOLDERS, ConvertMp3Request, DiagnosticsService
 
 router = APIRouter(prefix="/api/v1/diagnostics")
 
 
 def _service(c: Container) -> DiagnosticsService:
-    return DiagnosticsService(c.db, c.paths, c.settings)
+    return DiagnosticsService(c.db, c.paths, c.settings, c.generation)
 
 
 @router.get("/usage")
@@ -42,6 +42,22 @@ def log(lines: int = Query(200, ge=1, le=2000), c: Container = Depends(get_conta
 @router.post("/report")
 def report(c: Container = Depends(get_container)) -> dict[str, Any]:
     return _service(c).report()
+
+
+@router.post("/convert-mp3/preview")
+def preview_convert_mp3(
+    body: ConvertMp3Request = Body(default_factory=ConvertMp3Request),
+    c: Container = Depends(get_container),
+) -> dict[str, Any]:
+    return _service(c).preview_convert_mp3(body)
+
+
+@router.post("/convert-mp3")
+def convert_mp3(
+    body: ConvertMp3Request = Body(default_factory=ConvertMp3Request),
+    c: Container = Depends(get_container),
+) -> dict[str, Any]:
+    return _service(c).convert_mp3(body)
 
 
 class FolderName(BaseModel):

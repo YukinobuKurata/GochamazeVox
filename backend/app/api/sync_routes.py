@@ -107,6 +107,7 @@ class Apply(BaseModel):
     preview_id: str
     choices: dict[str, Literal["source", "app"]] = {}
     reorder_rows: bool = True
+    verify_snapshot: bool = False
 
 
 @router.post("/projects/{project_id}/import/preview")
@@ -116,7 +117,7 @@ def import_preview(project_id: str, c: Container = Depends(get_container)) -> di
 
 @router.post("/projects/{project_id}/import/apply")
 def import_apply(project_id: str, body: Apply, c: Container = Depends(get_container)) -> dict[str, Any]:
-    return c.sync.import_apply(project_id, body.preview_id, body.choices)
+    return c.sync.import_apply(project_id, body.preview_id, body.choices, verify=body.verify_snapshot)
 
 
 class WritebackPreview(BaseModel):

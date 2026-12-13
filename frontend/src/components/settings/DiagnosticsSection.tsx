@@ -1,8 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { formatBytes } from '../../api/backups'
 import { ApiError } from '../../api/client'
-import { diagnostics, type Integrity, type Usage } from '../../api/diagnostics'
-import { system } from '../../api/work'
+import {
+  diagnostics,
+  type ConvertMp3Preview,
+  type ConvertMp3Request,
+  type Integrity,
+  type Usage,
+} from '../../api/diagnostics'
+import { projects, system, type Project } from '../../api/work'
 import { useI18n, type MessageKey } from '../../i18n'
 import { Dialog } from '../ui/Dialog'
 
@@ -19,6 +25,16 @@ export function DiagnosticsSection() {
   const [log, setLog] = useState<string[] | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [confirmCache, setConfirmCache] = useState(false)
+  const [openConvert, setOpenConvert] = useState(false)
+  const [projectList, setProjectList] = useState<Project[]>([])
+  const [targetProjectId, setTargetProjectId] = useState('')
+  const [mp3Bitrate, setMp3Bitrate] = useState<128 | 192>(192)
+  const [keepAdopted, setKeepAdopted] = useState(true)
+  const [mp3Preview, setMp3Preview] = useState<{ key: string; value: ConvertMp3Preview } | null>(null)
+  const [mp3PreviewError, setMp3PreviewError] = useState<{ key: string; message: string } | null>(null)
+  const [convertError, setConvertError] = useState<string | null>(null)
+  const projectSelectId = useId()
+  const bitrateGroupName = useId()
   const [done, setDone] = useState<string | null>(null)
   const [reportPath, setReportPath] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -29,6 +45,92 @@ export function DiagnosticsSection() {
     diagnostics.usage().then((value) => { if (active) setUsage(value) }).catch(() => undefined)
     return () => { active = false }
   }, [])
+
+  const convertRequest = useMemo<ConvertMp3Request>(
+    () => ({
+      project_id: targetProjectId || null,
+      keep_adopted_wav: keepAdopted,
+      bitrate_kbps: mp3Bitrate,
+    }),
+    [targetProjectId, keepAdopted, mp3Bitrate],
+  )
+  const convertKey = `${targetProjectId}|${keepAdopted ? 1 : 0}|${mp3Bitrate}`
+
+  useEffect(() => {
+    if (!openConvert) return
+    let active = true
+    projects.list().then((list) => { if (active) setProjectList(list) }).catch(() => undefined)
+    return () => { active = false }
+  }, [openConvert])
+
+  useEffect(() => {
+    if (!openConvert) return
+    const controller = new AbortController()
+    diagnostics
+      .previewConvertMp3(convertRequest, controller.signal)
+      .then((value) => {
+        if (!controller.signal.aborted) {
+          setMp3PreviewError(null)
+          setMp3Preview({ key: convertKey, value })
+        }
+      })
+      .catch((e: unknown) => {
+        if (!controller.signal.aborted) {
+          setMp3PreviewError({
+            key: convertKey,
+            message: t(e instanceof ApiError ? e.messageKey : 'error.internal_error'),
+          })
+        }
+      })
+    return () => controller.abort()
+  }, [openConvert, convertRequest, convertKey, t])
+
+  const openConvertDialog = () => {
+    setTargetProjectId('')
+    setMp3Bitrate(192)
+    setKeepAdopted(true)
+    setMp3Preview(null)
+    setMp3PreviewError(null)
+    setConvertError(null)
+    setOpenConvert(true)
+  }
+
+  const currentMp3Error = mp3PreviewError?.key === convertKey ? mp3PreviewError.message : null
+  const freshMp3Preview = mp3Preview?.key === convertKey && !currentMp3Error ? mp3Preview.value : null
+  const shownMp3Preview = currentMp3Error ? null : (freshMp3Preview ?? mp3Preview?.value ?? null)
+  const mp3PreviewLoading = !currentMp3Error && !freshMp3Preview
+  const convertingMp3 = busy === 'convertMp3'
+
+  const whyConvertDisabled = convertingMp3
+    ? t('backup.working')
+    : currentMp3Error
+      ? currentMp3Error
+      : mp3PreviewLoading || !freshMp3Preview
+        ? t('diag.mp3.loading')
+        : !freshMp3Preview.ffmpeg_available
+          ? t('diag.mp3.noFfmpeg')
+          : freshMp3Preview.wav_count === 0
+            ? t('diag.mp3.none')
+            : ''
+
+  const executeConvert = async () => {
+    if (whyConvertDisabled) return
+    setBusy('convertMp3')
+    setConvertError(null)
+    setError(null)
+    setDone(null)
+    try {
+      const result = await diagnostics.convertMp3(convertRequest)
+      setOpenConvert(false)
+      setDone(t('diag.mp3.done', { n: result.converted_count, size: size(result.saved_bytes) }))
+      const nextUsage = await diagnostics.usage().catch(() => null)
+      if (nextUsage) setUsage(nextUsage)
+    } catch (e: unknown) {
+      setConvertError(t(e instanceof ApiError ? e.messageKey : 'error.internal_error'))
+    } finally {
+      setBusy(null)
+    }
+  }
 
   const run = async (name: string, action: () => Promise<void>) => {
     setBusy(name)
@@ -87,6 +189,14 @@ export function DiagnosticsSection() {
       </tbody>
     </table></div> : <p role="status">{t('work.loading')}</p>}
 
+    <h3>{t('diag.mp3')}</h3>
+    <p className="muted">{t('diag.mp3.note')}</p>
+    <div className="backup-actions">
+      <button className="btn" type="button" disabled={!!busy} title={wait} onClick={openConvertDialog}>
+        {t('diag.mp3.run')}
+      </button>
+    </div>
+
     <h3>{t('diag.cache')}</h3>
     <p className="muted">{t('diag.cache.note')}</p>
     <div className="backup-actions">
@@ -126,6 +236,151 @@ export function DiagnosticsSection() {
       }}>{t('diag.cache.confirm')}</button>
     </>}>
       <p>{t('diag.cache.question')}</p>
+    </Dialog>
+
+    <Dialog
+      open={openConvert}
+      title={t('diag.mp3.title')}
+      onClose={() => {
+        if (!convertingMp3) setOpenConvert(false)
+      }}
+      footer={
+        <>
+          <span className="spacer" />
+          <button
+            type="button"
+            className="btn"
+            ref={(button) => {
+              if (button) button.autofocus = true
+            }}
+            disabled={convertingMp3}
+            onClick={() => setOpenConvert(false)}
+          >
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={Boolean(whyConvertDisabled)}
+            title={whyConvertDisabled || undefined}
+            onClick={() => {
+              void executeConvert()
+            }}
+          >
+            {convertingMp3 ? t('backup.working') : t('diag.mp3.confirm')}
+          </button>
+        </>
+      }
+    >
+      <div className="diag-mp3-form">
+        <div className="diag-mp3-field">
+          <label htmlFor={projectSelectId}>{t('diag.mp3.project')}</label>
+          <select
+            id={projectSelectId}
+            disabled={convertingMp3}
+            value={targetProjectId}
+            onChange={(event) => {
+              const next = event.currentTarget.value
+              setTargetProjectId(next)
+            }}
+          >
+            <option value="">{t('diag.mp3.allProjects')}</option>
+            {projectList.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <fieldset className="diag-mp3-fieldset" disabled={convertingMp3}>
+          <legend>{t('settings.files.mp3Bitrate')}</legend>
+          <div className="settings-inline">
+            <label className="settings-check-label">
+              <input
+                type="radio"
+                name={bitrateGroupName}
+                checked={mp3Bitrate === 192}
+                onChange={() => setMp3Bitrate(192)}
+              />
+              <span>{t('settings.files.mp3Bitrate.192')}</span>
+            </label>
+            <label className="settings-check-label">
+              <input
+                type="radio"
+                name={bitrateGroupName}
+                checked={mp3Bitrate === 128}
+                onChange={() => setMp3Bitrate(128)}
+              />
+              <span>{t('settings.files.mp3Bitrate.128')}</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <label className="settings-check-label">
+          <input
+            type="checkbox"
+            checked={keepAdopted}
+            disabled={convertingMp3}
+            onChange={(event) => {
+              const checked = event.currentTarget.checked
+              setKeepAdopted(checked)
+            }}
+          />
+          <span>{t('diag.mp3.keepAdopted')}</span>
+        </label>
+
+        <div className="diag-mp3-preview" aria-live="polite" aria-busy={mp3PreviewLoading || undefined}>
+          {currentMp3Error ? (
+            <p className="error" role="alert">
+              {currentMp3Error}
+            </p>
+          ) : !shownMp3Preview ? (
+            <p className="muted" role="status">
+              {t('diag.mp3.loading')}
+            </p>
+          ) : !shownMp3Preview.ffmpeg_available ? (
+            <p className="diag-mp3-warn" role="alert">
+              {t('diag.mp3.noFfmpeg')}
+            </p>
+          ) : shownMp3Preview.wav_count === 0 ? (
+            <p className="muted" role="status">
+              {shownMp3Preview.skipped_adopted_count > 0
+                ? t('diag.mp3.noneWithSkipped', { skipped: shownMp3Preview.skipped_adopted_count })
+                : t('diag.mp3.none')}
+            </p>
+          ) : (
+            <>
+              <dl className="backup-summary">
+                <dt>{t('diag.mp3.targetCount')}</dt>
+                <dd>
+                  {shownMp3Preview.skipped_adopted_count > 0
+                    ? t('diag.mp3.countWithSkipped', {
+                        n: shownMp3Preview.wav_count,
+                        skipped: shownMp3Preview.skipped_adopted_count,
+                      })
+                    : t('diag.mp3.count', { n: shownMp3Preview.wav_count })}
+                </dd>
+                <dt>{t('diag.mp3.currentSize')}</dt>
+                <dd>{size(shownMp3Preview.current_bytes)}</dd>
+                <dt>{t('diag.mp3.estimatedSize')}</dt>
+                <dd>{t('diag.mp3.approxSize', { size: size(shownMp3Preview.estimated_mp3_bytes) })}</dd>
+                <dt>{t('diag.mp3.savedSize')}</dt>
+                <dd>
+                  <strong>{t('diag.mp3.approxSize', { size: size(shownMp3Preview.estimated_saved_bytes) })}</strong>
+                </dd>
+              </dl>
+              <p className="diag-mp3-confirm-note">{t('diag.mp3.confirmNote')}</p>
+            </>
+          )}
+        </div>
+
+        {convertError && (
+          <p className="error" role="alert">
+            {convertError}
+          </p>
+        )}
+      </div>
     </Dialog>
   </div>
 }

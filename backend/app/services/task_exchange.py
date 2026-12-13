@@ -23,6 +23,7 @@ from app.core.config import APP_NAME, APP_VERSION, AppPaths, repo_root
 from app.core.errors import AppError
 from app.core.security import is_safe_name, is_within, safe_join
 from app.db.database import Database, dumps_json, loads_json, new_id, utc_now_iso
+from app.domain.audio_io import AudioCodecError, audio_ext, encode_wav_to_mp3
 from app.domain.fingerprint import combine, fingerprint_parts
 from app.domain.seeds import job_base_seed
 from app.domain.task import (
@@ -44,7 +45,6 @@ from app.services.line_service import model_fingerprint
 from app.services.settings_service import SettingsService
 from app.services.take_files import insert_take, take_file_names, takes_dir
 from app.services.trial_service import (
-    copy_into_trials,
     record_trials,
     trial_context,
     trial_file_names,
@@ -177,6 +177,14 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def _audio_conditions(settings: dict[str, Any]) -> dict[str, Any]:
+    fmt = settings.get("take_audio_format", "wav")
+    out: dict[str, Any] = {"audio_format": fmt}
+    if fmt == "mp3":
+        out["mp3_bitrate_kbps"] = int(settings.get("take_mp3_bitrate_kbps", 192))
+    return out
+
+
 class TaskExchange:
     def __init__(self, db: Database, paths: AppPaths, settings: SettingsService, bus: EventBus) -> None:
         self.db = db
@@ -204,7 +212,7 @@ class TaskExchange:
             marks = ",".join("?" * len(line_ids)) or "''"
             rows = conn.execute(
                 f"SELECT id, generate FROM lines WHERE project_id = ? AND deleted_at IS NULL AND id IN ({marks}) "
-                "ORDER BY order_value, created_at", (project_id, *line_ids),
+                "ORDER BY order_value, created_at, rowid", (project_id, *line_ids),
             ).fetchall()
             missing = sorted(set(line_ids) - {r["id"] for r in rows})
             if missing:
@@ -401,7 +409,9 @@ class TaskExchange:
         For a queued generation's result, accept it and advance its progress in the same transaction.
         Returns the new take IDs (trial IDs for a trial task)."""
         if task.get("trial"):
-            return self._register_trial(task, accepted, location=location, gpu_name=gpu_name, versions=versions)
+            return self._register_trial(
+                task, accepted, location=location, gpu_name=gpu_name, versions=versions, settings=settings,
+            )
         with self.db.readonly() as conn:
             ctx = repo.line_context(conn, task["line_id"], self.paths.data_dir)
         if ctx is None or ctx.line["deleted_at"]:
@@ -413,6 +423,9 @@ class TaskExchange:
         )
         dest = takes_dir(self.paths, ctx.project)
         now = utc_now_iso()
+        fmt = settings.get("take_audio_format", "wav")
+        bitrate = int(settings.get("take_mp3_bitrate_kbps", 192))
+        ffmpeg_path = settings.get("ffmpeg_path", "")
         copied: list[Path] = []
         ids: list[str] = []
         try:
@@ -424,7 +437,10 @@ class TaskExchange:
                     target = dest / name
                     if target.exists():
                         raise AppError("take_file_exists", status=409)
-                    shutil.copy2(src, target)
+                    if fmt == "mp3":
+                        encode_wav_to_mp3(src, target, bitrate_kbps=bitrate, ffmpeg_path=ffmpeg_path)
+                    else:
+                        shutil.copy2(src, target)
                     copied.append(target)
                 for (take, _, rate, seconds), (take_no, _name), target in zip(accepted, names, copied, strict=True):
                     conditions = {
@@ -436,6 +452,7 @@ class TaskExchange:
                         "head_trim_sec": take.get("head_trim_sec"),
                         "messages": [str(m) for m in messages][:20],
                         "location": location, "gpu": gpu_name, "versions": versions,
+                        **_audio_conditions(settings),
                         "line_detail": {
                             "reading": ctx.line["reading"], "style_caption": ctx.line["style_caption"],
                             "ref_set_name": ctx.line["ref_set_name"], "voice_caption": ctx.line["voice_caption"],
@@ -457,6 +474,10 @@ class TaskExchange:
                     self.bus.publish({"type": "take", "line_id": task["line_id"], "take_id": take_id, "take_no": take_no})
                 if job_id is not None:
                     conn.execute("UPDATE generation_jobs SET done_count = done_count + ? WHERE id = ?", (len(ids), job_id))
+        except AudioCodecError as exc:
+            for path in copied:
+                path.unlink(missing_ok=True)
+            raise AppError(exc.code, status=409) from exc
         except Exception:
             for path in copied:  # files this call copied and did not record
                 path.unlink(missing_ok=True)
@@ -474,10 +495,15 @@ class TaskExchange:
 
     def _register_trial(
         self, task: dict[str, Any], accepted: list[tuple[dict[str, Any], Path, int, float]], *, location: str,
-        gpu_name: str | None, versions: dict[str, Any],
+        gpu_name: str | None, versions: dict[str, Any], settings: dict[str, Any] | None = None,
     ) -> list[str]:
         """A trial voice made by a batch runner (Colab): copy into data/trials and record (stage 5a K-1)."""
         job_id = task["trial"]["job_id"]
+        effective_settings = self.settings.get_all() if settings is None else settings
+        fmt = effective_settings.get("take_audio_format", "wav")
+        bitrate = int(effective_settings.get("take_mp3_bitrate_kbps", 192))
+        ffmpeg_path = effective_settings.get("ffmpeg_path", "")
+        ext = audio_ext(fmt)
         with self.db.readonly() as conn:
             row = conn.execute("SELECT * FROM generation_jobs WHERE id = ?", (job_id,)).fetchone()
             if row is None:
@@ -487,17 +513,36 @@ class TaskExchange:
             "model": {"kind": task["model_kind"]}, "request": dict(task["request"]), "voice": task.get("voice") or {},
             "location": location, "gpu": gpu_name, "versions": versions,
             "dictionary_entries": sorted(ctx.spoken.applied), "source_text": ctx.spoken.source,
+            **_audio_conditions(effective_settings),
         }
-        with self.db.transaction() as conn:
-            if not repo.generation_job_running(conn, job_id):
-                return []
-            names = [trial_file_names(job_id, task["first_index"] + int(take["index"]), 1, self.paths.trials_dir)[0]
-                     for take, _, _, _ in accepted]
-            targets = copy_into_trials(self.paths, [src for _, src, _, _ in accepted], names)
-            files = [(target, int(take["seed"]), float(seconds), int(rate))
-                     for (take, _, rate, seconds), target in zip(accepted, targets, strict=True)]
-            ids = record_trials(conn, self.paths, ctx, files, conditions)
-            conn.execute("UPDATE generation_jobs SET done_count = done_count + ? WHERE id = ?", (len(ids), job_id))
-            return ids
+        self.paths.trials_dir.mkdir(parents=True, exist_ok=True)
+        copied: list[Path] = []
+        try:
+            with self.db.transaction() as conn:
+                if not repo.generation_job_running(conn, job_id):
+                    return []
+                for take, src, _, _ in accepted:
+                    name = trial_file_names(
+                        job_id, task["first_index"] + int(take["index"]), 1, self.paths.trials_dir, ext=ext,
+                    )[0]
+                    target = self.paths.trials_dir / name
+                    if fmt == "mp3":
+                        encode_wav_to_mp3(src, target, bitrate_kbps=bitrate, ffmpeg_path=ffmpeg_path)
+                    else:
+                        shutil.copy2(src, target)
+                    copied.append(target)
+                files = [(target, int(take["seed"]), float(seconds), int(rate))
+                         for (take, _, rate, seconds), target in zip(accepted, copied, strict=True)]
+                ids = record_trials(conn, self.paths, ctx, files, conditions)
+                conn.execute("UPDATE generation_jobs SET done_count = done_count + ? WHERE id = ?", (len(ids), job_id))
+                return ids
+        except AudioCodecError as exc:
+            for path in copied:
+                path.unlink(missing_ok=True)
+            raise AppError(exc.code, status=409) from exc
+        except Exception:
+            for path in copied:
+                path.unlink(missing_ok=True)
+            raise
 
 __all__ = ["TaskExchange", "TaskError", "wav_info"]

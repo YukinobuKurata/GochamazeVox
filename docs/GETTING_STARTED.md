@@ -1,11 +1,11 @@
 [日本語](ja/GETTING_STARTED.md) | **English**
 
-# Getting Started (GochamazeVox 0.9)
+# Getting Started (GochamazeVox 0.10)
 
-This guide walks you through everything you need before you start using GochamazeVox 0.9. If you are not very familiar with computers, see the [Getting Started (for beginners)](EASY_GUIDE.md) first. For every feature, see the [User Guide](USER_GUIDE.md). If something goes wrong, see [Troubleshooting](TROUBLESHOOTING.md).
+This guide walks you through everything you need before you start using GochamazeVox 0.10. If you are not very familiar with computers, see the [Getting Started (for beginners)](EASY_GUIDE.md) first. For every feature, see the [User Guide](USER_GUIDE.md). If something goes wrong, see [Troubleshooting](TROUBLESHOOTING.md).
 
 > [!IMPORTANT]
-> **GochamazeVox version 0.9 works only with Irodori-TTS v5.** It is not an update of version 0.8, but a separate app. If you use 0.8, read "[For version 0.8 users](FOR_V08_USERS.md)" before extracting.
+> **GochamazeVox version 0.10 works only with Irodori-TTS v5.** It is not an update of version 0.8, but a separate app. If you use 0.8, read "[For version 0.8 users](FOR_V08_USERS.md)" before extracting.
 
 ---
 
@@ -39,6 +39,8 @@ GochamazeVox makes voice audio for each line of a script (for videos and similar
 
 ---
 
+Put FFmpeg on PATH or set its location under Settings → File names to save, convert or export MP3 audio.
+
 ## 3. Overview of the setup
 
 | Step | What to do | Only once? |
@@ -54,10 +56,11 @@ GochamazeVox makes voice audio for each line of a script (for videos and similar
 
 ## 4. Extract this app
 
-- **Updating from 0.9.0** — Run `stop.bat` first. Rename the existing `app` folder to a name such as `app-0.9.0`, then extract the ZIP contents into a new `app` folder in the same location. Leave the neighboring `user-data` folder in place to keep your projects, recordings, and settings. Run `start.bat` in the new `app` folder.
+- **Updating from 0.9** — Before updating from 0.9, create a **full backup that includes audio** under Settings → Backup and restore. The first launch upgrades a schema 8 database to schema 9. An older version limited to schema 8 cannot open it. Run `stop.bat`, rename the existing `app` folder to a name such as `app-0.9.0`, then extract the ZIP into a new `app` folder in the same location. Leave the neighboring `user-data` in place. Run `start.bat` in the new `app` folder and check your scripts and adopted audio.
+- If you already use schema 9, make a full backup and follow the same app replacement steps. See [Returning to an older version after a schema 9 upgrade](TROUBLESHOOTING.md#returning-to-an-older-version-after-a-schema-9-upgrade) if you need to go back.
 - If you use version 0.8, take care where you extract (for example, if 0.8 is in `C:\Tools\GochamazeVox`). See "3. Where to extract 0.9" in "[For version 0.8 users](FOR_V08_USERS.md)".
 
-1. Download `GochamazeVox-v0.9.1-win11.zip` from [Releases](https://github.com/YukinobuKurata/GochamazeVox/releases) on GitHub.
+1. Download `GochamazeVox-v0.10.0-win11.zip` from [Releases](https://github.com/YukinobuKurata/GochamazeVox/releases) on GitHub.
 2. Right-click the ZIP → **Extract All**, and extract it into a folder named `app` at a short path (for example `C:\Tools\GochamazeVox\app`).
    - Do not run files from inside the ZIP without extracting it.
    - Avoid folders synced by OneDrive and very long paths.

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Settings } from '../../api/settings'
+import type { AudioFormat, EnvCheckResult, Mp3BitrateKbps, Settings } from '../../api/settings'
+import { files } from '../../api/work'
 import { useI18n, type MessageKey } from '../../i18n'
 
 /** Mirrors backend/app/domain/filenames.py DEFAULT_TAKE_TEMPLATE and PLACEHOLDERS. */
@@ -28,10 +29,12 @@ const TOKEN_RE =
 const FORBIDDEN_RE = /[<>:"/\\|?*\x00-\x1f]/g
 const SAMPLE_TEXT = 'え、なになに？'
 
-export function renderFilenamePreview(template: string): string {
+export function renderFilenamePreview(template: string, format: AudioFormat = 'wav'): string {
   const raw = template.trim() || DEFAULT_TAKE_TEMPLATE
-  const withExt = raw.toLowerCase().endsWith('.wav') ? raw : `${raw}.wav`
-  const stem = withExt.slice(0, -4).replace(TOKEN_RE, (_whole, key: string, width?: string) => {
+  const ext = format === 'mp3' ? '.mp3' : '.wav'
+  const lower = raw.toLowerCase()
+  const rawStem = lower.endsWith('.wav') || lower.endsWith('.mp3') ? raw.slice(0, -4) : raw
+  const stem = rawStem.replace(TOKEN_RE, (_whole, key: string, width?: string) => {
     if (key.startsWith('text')) {
       const limit = Math.min(Number(width || 30), 60)
       return SAMPLE_TEXT.replace(FORBIDDEN_RE, '_').slice(0, limit)
@@ -53,16 +56,22 @@ export function renderFilenamePreview(template: string): string {
     return map[key] ?? ''
   })
   const clean = stem.replace(FORBIDDEN_RE, '_').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '') || 'take'
-  return `${clean}.wav`
+  return `${clean}${ext}`
 }
 
 type Props = {
   settings: Settings
+  envCheck?: EnvCheckResult | null
   onChange: (changes: Partial<Settings>) => void
 }
 
-export function FileNameSection({ settings, onChange }: Props) {
+export function FileNameSection({ settings, envCheck, onChange }: Props) {
   const { t } = useI18n()
+  const audioFormat: AudioFormat = settings.take_audio_format ?? 'wav'
+  const mp3Bitrate: Mp3BitrateKbps = settings.take_mp3_bitrate_kbps ?? 192
+  const ffmpegPath = settings.ffmpeg_path ?? ''
+  const [ffmpegDraft, setFfmpegDraft] = useState(ffmpegPath)
+
   const savedTake = settings.take_filename_template ?? DEFAULT_TAKE_TEMPLATE
   const [takeDraft, setTakeDraft] = useState(savedTake)
   const takeInputRef = useRef<HTMLInputElement>(null)
@@ -71,6 +80,10 @@ export function FileNameSection({ settings, onChange }: Props) {
   const savedExport = settings.export_filename_template ?? ''
   const [exportDraft, setExportDraft] = useState(savedExport)
   const exportInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    setFfmpegDraft(ffmpegPath)
+  }, [ffmpegPath])
 
   useEffect(() => {
     setTakeDraft(savedTake)
@@ -123,12 +136,143 @@ export function FileNameSection({ settings, onChange }: Props) {
     if (trimmed !== savedExport) onChange({ export_filename_template: trimmed })
   }
 
+  const commitFfmpegPath = (next: string) => {
+    const trimmed = next.trim()
+    setFfmpegDraft(trimmed)
+    if (trimmed !== ffmpegPath) onChange({ ffmpeg_path: trimmed })
+  }
+
+  const chooseFfmpeg = async () => {
+    const picked = await files.choose('file', 'any', ffmpegDraft || ffmpegPath).catch(() => ({ path: null }))
+    if (picked.path) commitFfmpegPath(picked.path)
+  }
+
+  const ffmpegAvailable = envCheck?.ffmpeg?.available
+  const ffmpegDetectedPath = envCheck?.ffmpeg?.path ?? null
+
   return (
     <section id="s-files" tabIndex={-1} className="card settings-section">
       <div className="card-head">
         <h2>{t('settings.files.title')}</h2>
       </div>
       <div className="settings-rows">
+        <div className="settings-row">
+          <div className="settings-label">
+            <span>{t('settings.files.audioFormat')}</span>
+            <small>{t('settings.files.audioFormat.desc')}</small>
+          </div>
+          <div
+            className="settings-control"
+            role="radiogroup"
+            aria-label={t('settings.files.audioFormat')}
+          >
+            <div className="settings-inline">
+              <label className="settings-check-label">
+                <input
+                  type="radio"
+                  name="take-audio-format"
+                  checked={audioFormat === 'wav'}
+                  onChange={() => onChange({ take_audio_format: 'wav' })}
+                />
+                <span>{t('settings.files.audioFormat.wav')}</span>
+              </label>
+              <label className="settings-check-label">
+                <input
+                  type="radio"
+                  name="take-audio-format"
+                  checked={audioFormat === 'mp3'}
+                  onChange={() => onChange({ take_audio_format: 'mp3' })}
+                />
+                <span>{t('settings.files.audioFormat.mp3')}</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        {audioFormat === 'mp3' && (
+          <>
+            <div className="settings-row">
+              <div className="settings-label">
+                <span>{t('settings.files.mp3Bitrate')}</span>
+              </div>
+              <div
+                className="settings-control"
+                role="radiogroup"
+                aria-label={t('settings.files.mp3Bitrate')}
+              >
+                <div className="settings-inline">
+                  <label className="settings-check-label">
+                    <input
+                      type="radio"
+                      name="take-mp3-bitrate"
+                      checked={mp3Bitrate === 192}
+                      onChange={() => onChange({ take_mp3_bitrate_kbps: 192 })}
+                    />
+                    <span>{t('settings.files.mp3Bitrate.192')}</span>
+                  </label>
+                  <label className="settings-check-label">
+                    <input
+                      type="radio"
+                      name="take-mp3-bitrate"
+                      checked={mp3Bitrate === 128}
+                      onChange={() => onChange({ take_mp3_bitrate_kbps: 128 })}
+                    />
+                    <span>{t('settings.files.mp3Bitrate.128')}</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div className="settings-row">
+              <div className="settings-label">
+                <label htmlFor="ffmpeg-path">{t('settings.files.ffmpegPath')}</label>
+                <small>{t('settings.files.ffmpegPath.desc')}</small>
+              </div>
+              <div className="settings-control">
+                <div className="settings-inline">
+                  <input
+                    id="ffmpeg-path"
+                    type="text"
+                    autoComplete="off"
+                    className="settings-input mono"
+                    maxLength={1024}
+                    placeholder={t('settings.files.ffmpegPath.placeholder')}
+                    value={ffmpegDraft}
+                    onChange={(e) => setFfmpegDraft(e.target.value)}
+                    onBlur={(e) => commitFfmpegPath(e.currentTarget.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur()
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn small"
+                    onClick={() => {
+                      void chooseFfmpeg()
+                    }}
+                  >
+                    {t('settings.chooseFile')}
+                  </button>
+                </div>
+                <p
+                  className={`settings-slot-note${
+                    ffmpegAvailable === false ? ' warn' : ffmpegAvailable === true ? ' ok' : ''
+                  }`}
+                  role="status"
+                >
+                  {ffmpegAvailable === true
+                    ? ffmpegDetectedPath
+                      ? t('settings.files.ffmpegDetectedPath', { path: ffmpegDetectedPath })
+                      : t('settings.files.ffmpegDetected')
+                    : ffmpegAvailable === false
+                      ? t('settings.files.ffmpegMissing')
+                      : ''}
+                </p>
+              </div>
+            </div>
+          </>
+        )}
+
         <div className="settings-row">
           <div className="settings-label">
             <label htmlFor="take-filename-template">{t('settings.files.takeTemplate')}</label>
@@ -161,7 +305,7 @@ export function FileNameSection({ settings, onChange }: Props) {
               </button>
             </div>
             <div className="settings-preview">
-              {t('settings.files.preview', { name: renderFilenamePreview(takeDraft) })}
+              {t('settings.files.preview', { name: renderFilenamePreview(takeDraft, audioFormat) })}
             </div>
             <p className={`settings-slot-note${missingTakeToken ? ' warn' : ''}`} role="status">
               {missingTakeToken ? t('settings.files.warnNoTake') : ''}
@@ -227,7 +371,7 @@ export function FileNameSection({ settings, onChange }: Props) {
                   />
                 </div>
                 <div className="settings-preview">
-                  {t('settings.files.preview', { name: renderFilenamePreview(exportDraft) })}
+                  {t('settings.files.preview', { name: renderFilenamePreview(exportDraft, audioFormat) })}
                 </div>
                 <div className="settings-chips" role="group" aria-label={t('settings.files.placeholders')}>
                   {FILENAME_PLACEHOLDERS.map((placeholder) => {

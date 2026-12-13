@@ -31,6 +31,7 @@ export type Work = {
   removeLine: (id: string) => Promise<void>
   reorderLine: (id: string, afterId: string | null) => Promise<void>
   bulkLines: (ids: string[], action: 'set' | 'generate_on' | 'generate_off' | 'ack_stale', values?: HistoryValues) => Promise<void>
+  bulkAdoption: (lines: Line[], adopt: boolean) => Promise<void>
   patchLine: (projectId: string, line: Line, changes: HistoryValues, label: HistoryLabel) => Promise<HistoryEntry | undefined>
   recordHistory: HistoryStore['record']
   recording: <T>(action: () => Promise<T>) => Promise<T>
@@ -321,6 +322,37 @@ export function WorkProvider({ children, historyStore }: { children: ReactNode; 
     })
   }
 
+  const bulkAdoption: Work['bulkAdoption'] = async (lines, adopt) => {
+    const project = projectId
+    if (!project || !lines.length) return
+    const changes = lines.flatMap((line) => {
+      if (!adopt) return lineHistoryChanges(line, { adopted_take_id: null })
+      if (line.adopted_take_id || !line.playback || line.playback.rejected) return []
+      return lineHistoryChanges(line, { adopted_take_id: line.playback.id })
+    })
+    if (changes.length > 5000) {
+      showToast({ key: 'work.batch.limit', tone: 'error' })
+      return
+    }
+    await run(() => recording(async () => {
+      if (idRef.current !== project || !changes.length) return
+      // Check the displayed adoption on every line and apply the whole group atomically.
+      try {
+        await applyProjectHistory(project, changes)
+      } catch (error) {
+        if (!(error instanceof ApiError && error.code === 'undo_conflict')) throw error
+        await reload()
+        showToast({ key: 'work.batch.conflict', tone: 'error', historyProjectId: project })
+        return
+      }
+      const params = { n: changes.length }
+      history.record(project, { key: adopt ? 'work.history.action.batchAdopt' : 'work.history.action.batchClear', params }, changes)
+      if (idRef.current !== project) return
+      await reload()
+      showToast({ key: adopt ? 'work.batch.adopted' : 'work.batch.cleared', params, tone: 'ok', historyProjectId: project })
+    }))
+  }
+
   const patchLine: Work['patchLine'] = (project, fallback, changes, label) => recording(async () => {
     const current = dataRef.current
     const id = fallback.id
@@ -362,7 +394,7 @@ export function WorkProvider({ children, historyStore }: { children: ReactNode; 
   const value: Work = {
     projects, projectId, project, lines: projectData.lines, visible, modelLabel: projectData.modelLabel, loaded, status, filters, setFilters,
     focusId, setFocusId, selected, setSelected, takeCount, setTakeCount, toast: shownToast, showToast, holdToast, selectProject, reloadProjects, reload,
-    removeLine, reorderLine, bulkLines, patchLine, recordHistory: history.record, recording, run, takesVersion,
+    removeLine, reorderLine, bulkLines, bulkAdoption, patchLine, recordHistory: history.record, recording, run, takesVersion,
     historyTop: { undo: projectHistory?.undo.at(-1), redo: projectHistory?.redo.at(-1) },
     historyBusy: applying || pendingEdits > 0, applyHistory, saveDetail, detailRevision,
     generationLocation, changeGenerationLocation, generationBusy, withSavedLines,

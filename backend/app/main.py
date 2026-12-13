@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import (
+    automation_routes,
     backup_routes,
     character_routes,
     diagnostics_routes,
@@ -20,6 +21,7 @@ from app.api import (
     export_routes,
     generation_routes,
     history_routes,
+    production_routes,
     sync_routes,
     trial_routes,
     work_routes,
@@ -40,6 +42,7 @@ from app.core.config import (
 from app.core.errors import error_body, install_error_handlers
 from app.core.logging_setup import setup_logging
 from app.core.security import HostOriginMiddleware, is_within
+from app.db.activity import OriginMiddleware
 from app.db.database import Database
 from app.db.migrations import migrate
 from app.engine.client import WorkerCommand
@@ -109,9 +112,12 @@ def create_app(
 
     app = FastAPI(title=f"{APP_NAME} API", version=APP_VERSION, lifespan=lifespan)
     extra = DEV_ORIGINS if os.environ.get(DEV_ENV) == "1" else ()
+    app.add_middleware(OriginMiddleware)
     app.add_middleware(HostOriginMiddleware, extra_origins=extra)
     install_error_handlers(app)
     app.include_router(router)
+    app.include_router(automation_routes.router)
+    app.include_router(production_routes.router)
     app.include_router(generation_routes.router)
     app.include_router(sync_routes.router)
     app.include_router(export_routes.router)

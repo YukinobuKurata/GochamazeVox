@@ -7,7 +7,7 @@ import { TakePanel } from './TakePanel'
 import { TakeWaveform } from './TakeWaveform'
 
 vi.mock('../../state/WorkProvider', () => ({
-  useWork: () => ({ projectId: 'project', visible: [], focusId: null, takeCount: 1, takesVersion: 0 }),
+  useWork: () => ({ projectId: 'project', visible: [], selected: new Set(), focusId: null, takeCount: 1, takesVersion: 0 }),
 }))
 
 afterEach(() => {

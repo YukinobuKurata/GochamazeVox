@@ -6,7 +6,7 @@ import { ChooseProjectDictionaries } from '../dictionary/DictionaryChoices'
 import { Item, Menu, Sep } from '../ui/Menu'
 import type { ProjectBackupMode } from './ProjectBackupDialogs'
 
-export type DialogName = 'new' | 'edit' | 'import' | 'writeback' | 'paste' | 'source' | 'delete' | 'export' | ProjectBackupMode | null
+export type DialogName = 'new' | 'edit' | 'import' | 'writeback' | 'paste' | 'source' | 'delete' | 'export' | 'activity' | ProjectBackupMode | null
 
 const FolderIcon = () => <svg className="i lg" aria-hidden="true"><use href="#i-folder" /></svg>
 const MoreIcon = () => <svg className="i" aria-hidden="true"><use href="#i-more" /></svg>
@@ -58,6 +58,7 @@ export function ProjectBar({ source, onOpen, onAddLine }: { source: SourceInfo |
         <Sep />
         <Item onClick={() => onOpen('source')} disabled={!work.project}>{t('work.source.connect')}</Item>
         <Item onClick={openSourceLocation} disabled={!work.project || !source}>{t('work.source.open')}</Item>
+        <Item onClick={() => onOpen('activity')} disabled={!work.project}>{t('activity.open')}</Item>
         <Item onClick={openProjectFolder} disabled={!work.project}>{t('work.project.openFolder')}</Item>
         <Item onClick={() => onOpen('duplicate')} disabled={!work.project} hint={!work.project ? t('work.noproject') : undefined}>{t('backup.project.duplicate')}</Item>
         <Item onClick={() => onOpen('archive')} disabled={!work.project} hint={!work.project ? t('work.noproject') : undefined}>{t('backup.project.archive')}</Item>

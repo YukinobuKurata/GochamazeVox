@@ -21,6 +21,10 @@ def _int_between(low: int, high: int) -> Callable[[Any], bool]:
     return lambda value: isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
 
 
+def _one_of_ints(*allowed: int) -> Callable[[Any], bool]:
+    return lambda value: isinstance(value, int) and not isinstance(value, bool) and value in allowed
+
+
 COLAB_GPUS = ("A100", "L4", "T4", "G4", "H100")
 
 
@@ -67,6 +71,11 @@ SETTING_SPECS: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     "notify_method": ("both", _one_of("sound", "windows", "both")),
     "notify_on_stop": (True, lambda value: isinstance(value, bool)),
     # --- 6-C end ---
+    # --- D-54 --- (MP3 audio saving and FFmpeg location)
+    "take_audio_format": ("wav", _one_of("wav", "mp3")),
+    "take_mp3_bitrate_kbps": (192, _one_of_ints(128, 192)),
+    "ffmpeg_path": ("", _text()),
+    # --- D-54 end ---
 }
 
 

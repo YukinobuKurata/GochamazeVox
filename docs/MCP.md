@@ -2,7 +2,7 @@
 
 # Using MCP (control this app from AI apps)
 
-GochamazeVox 0.9 includes an **MCP server** that lets AI apps such as Claude Code control this app.
+GochamazeVox 0.9 and 0.10 include an **MCP server** that lets AI apps such as Claude Code control this app.
 
 **Words**
 - **MCP** (Model Context Protocol): a standard way for AI apps to call features of other apps.
@@ -30,7 +30,7 @@ GochamazeVox 0.9 includes an **MCP server** that lets AI apps such as Claude Cod
 | `preview_update_from_source` | The list of what changes before importing from the source script. Nothing changes yet |
 | `apply_update_from_source` | Import from the source script with the contents a person approved |
 | `generate` | Request a job that makes takes. Returns the job number |
-| `generation_status` | Check whether a generation job is done |
+| `generation_status` | View overall progress. Use list_jobs for individual results |
 | `rate_take` | Rate a take (★) |
 | `adopt_take` | Adopt a take |
 | `preview_export_audio`, `export_audio` | Preview and run the export of adopted audio. Options left out use the values chosen last time in that project |
@@ -41,16 +41,100 @@ When importing from the source script, the MCP server tells the AI to show you t
 
 ---
 
+### Twenty additional tools and server compatibility
+
+A full registration offers 31 tools. Read-only registrations expose 11. Inspect both MCP `tools/list` and the running app's `get_app_info`. The version number 0.9.1 alone does not establish support. An older schema 8 backend lacks request tracking and activity. **[Start with a separate data directory](CLI.md) for trials. Earlier versions cannot open schema 9.**
+
+When switching the app from 0.9 to 0.10, restart the MCP connection with the updated files. Recheck the port, schema and data directory, then request a fresh estimate. Production export writes individual WAV files and management files, including when the adopted take is MP3.
+
+| Tool | Purpose |
+|---|---|
+| `get_app_info` | Check app identity, version, schema and capabilities |
+| `get_project` | Summarize generation and adoption for one project |
+| `list_speakers`, `get_speaker` | Inspect speakers and reference groups |
+| `get_line`, `get_take` | Inspect a specific line or take and its settings |
+| `preview_generation` | Preview local workload, exclusions and warnings |
+| `get_request`, `list_jobs`, `get_job` | Recover by request ID and inspect completed counts, remaining work and errors |
+| `retry_job`, `cancel_job` | Retry the remaining takes of a failed local job or cancel one local job |
+| `create_project`, `set_source` | Create an empty project or connect a source script |
+| `add_lines`, `update_lines` | Append lines or apply a batch of selected field changes |
+| `preview_reading`, `list_dictionary_entries`, `add_dictionary_entry` | Preview pronunciation, inspect dictionaries and add an entry |
+| `reject_take` | Set or clear rejection. Rejecting an adopted take clears adoption |
+
+### Generate and reconnect
+
+1. Resolve the project ID, list lines with `filter=ungenerated` (enabled lines with zero undeleted takes) or `filter=all`, and check disabled lines, pending work and rejected takes. Use internal IDs for writes. If no lines match, report 0 targets without calling `generate`.
+2. When automation includes `generation_preview` and `request_id`, call `preview_generation` with `project_id`, `line_ids`, `count` (1–20 per line) and `mode`. Previews never create jobs. Distinguish the three common goals (for a line with 2 existing takes: 0, 1 and 3 additions respectively): ungenerated-only up to 3 (`filter=ungenerated` + `mode=total`), all enabled up to 3 (`filter=all` + `mode=total`), or add 3 more (`mode=add`). Mode `total` subtracts saved takes (`existing`) and remaining queued/running work (`pending`) without double-counting (for example, 2 queued takes with `count=3, mode=total` adds 1). Under the existing rule, undeleted rejected takes still count in `existing` (excluded from `ungenerated`), while `rejected` and `adoptable` show that adoptable candidates are 0; deleted rejected takes are not counted in `existing`. Review exclusions and warnings.
+3. Record a fresh request ID, preferably a UUID. Pass it as `request_id` with `preview_token` and the same arguments to `generate`. This workflow is local. If `preview_changed` is returned because script, reading, assets or settings changed, do not submit with the old token—call `preview_generation` again and use a fresh `preview_token` and `request_id`. The original three-argument call uses the app's configured location, which can be Google Colab. Obtain consent before using Colab.
+4. After a disconnect, check `get_request` first. A different ID creates a new request. Use `project_id` and `job_ids` with `list_jobs` or `get_job` and check `can_retry` and `error_code`. Specify `project_id` and `job_id` to retry the remaining work of a failed local job (only after a transient failure when `can_retry` is true) or cancel just that job. Jobs that failed with `preview_changed`, or whose conditions changed after preview, have `can_retry = false` and cannot be retried—re-run `preview_generation` and create a new request. Canceled work stays canceled.
+
+### Review changes and check activity
+
+To create a project, connect a script, add or edit lines, add a dictionary entry or change rejection, omit preview_token first. Show the changes to the user. After approval, pass the returned token with exactly the same arguments. Review again after 15 minutes, a restart or a relevant change. The token binds the input to the preview. The agent still needs to obtain actual user consent. Imports use preview_id and a source or app choice for each conflict.
+
+Preview exports with the options intended for execution. Omitted settings, including the destination, may carry over from the previous export. On a compatible server the result includes adopted take IDs and SHA-256 digests. Keep script text and file paths private. If a destination folder previously chosen in the GUI no longer exists, preview and export stop with `export_path_invalid` without falling back to another folder or changing settings automatically. Because MCP cannot change the destination, open **Export** → **Adopted audio** in the GUI, pick a valid folder with **Change…** to refresh the estimate and update the saved destination by exporting, then re-run `preview_export_audio` before exporting.
+
+Choose **View activity…** in the project menu to filter events by time, origin or failure. Origin is a display hint. Activity is read-only and separate from undo.
+
+---
+
 ## 3. Connecting
 
-`<app folder>` is the folder where you extracted this app (for example `C:\Tools\GochamazeVox\app`). Run `start.bat` once first so that setup is done.
+### Register a read-only connection
+
+For Codex in Orca, add a separate entry to the active configuration. Replace the two example directories with verified absolute paths. Keep the existing trial registration.
+
+```toml
+[mcp_servers.gochamazevox-main]
+command = 'C:/Tools/GochamazeVox/app/backend/.venv/Scripts/python.exe'
+args = ['C:/Tools/GochamazeVox/app/backend/mcp_server.py', '--url', 'http://127.0.0.1:8766', '--expect-data-dir', 'C:/Tools/GochamazeVox/user-data', '--read-only']
+```
+
+After reloading, call `get_app_info` first. Check port, data_dir_verified, read_only and schema 9. A different data folder stops the call with wrong_data_directory. Pinning requires an explicit URL and an existing absolute path. Read-only mode permits queries and local previews. Direct calls to generate, adopt or export return read_only. This applies per registration. Do not switch to the CLI or a different registration to bypass it.
+
+### Confirm individual production actions
+
+Keep the read-only entry. Register the same command, URL and data folder under a separate name such as `gochamazevox-production`, replacing `--read-only` with `--production`. Use a trusted MCP client that supports form elicitation. Start with `get_app_info` and verify the port, schema 9 and three true flags (`data_dir_verified`, `production`, `client_confirmation`).
+
+- Copy a local CSV into `production-inbox` under the data folder. Give `prepare_csv` the filename and a new project name. Use “skip” for excluded rows. Blank means enabled.
+- Use `prepare_reading` with project ID, line ID and the new reading. This preserves the original text.
+- Use `prepare_generation` with project ID, line IDs, count, mode (total or add) and a unique request_id. Generation is local with LoRA disabled.
+- After listening and adopting in the GUI, use `prepare_export` with the project ID to check individual adopted WAVs and manifests. The export preserves the project's GUI preferences. Custom destinations are blocked.
+
+Stop here for an estimate. To proceed, pass the returned `review_id` to `apply_production` on the same connection. Review the details and explicitly select the affirmative option in the client before submitting. A review expires after 15 minutes or one attempt. After a decline, timeout, restart, changed input or lost response, inspect current state before proceeding. Use `get_request` for generation. Never blindly resend. Adoption, rejection and ratings stay in the GUI. These controls apply to this MCP entry only. Other clients and the HTTP API retain their own behavior.
+
+For generation and export, check the port, operation, project name and ID in the confirmation form. For generation, the number of new takes is shown separately from the target total. For export, check the selected takes and the number of individual WAV files. If the form omits some lines, check the full estimate for the same request.
+
+If the MCP adapter has been updated while an older app process is still running, the generation form may omit the project name and script IDs. Check the estimate and internal IDs, or request a fresh estimate after restarting the app.
+
+### Try queries and production in interactive Claude Code
+
+Run Claude Code on the same PC as GochamazeVox. These examples use a separate app copy and test data. Open PowerShell in a dedicated test folder and substitute the verified paths and free port. The local scope keeps the entries personal to the current folder.
+
+```powershell
+claude mcp add --scope local --transport stdio gochamazevox-test-read -- "<test app folder>\backend\.venv\Scripts\python.exe" "<test app folder>\backend\mcp_server.py" --url http://127.0.0.1:18877 --expect-data-dir "<absolute test data folder>" --read-only
+claude mcp add --scope local --transport stdio gochamazevox-test-production -- "<test app folder>\backend\.venv\Scripts\python.exe" "<test app folder>\backend\mcp_server.py" --url http://127.0.0.1:18877 --expect-data-dir "<absolute test data folder>" --production
+```
+
+For a single session, put both entries in a dedicated JSON file under `mcpServers` and launch `claude --strict-mcp-config --mcp-config "<absolute test config path>"`. Use `/mcp` to check that both connections are ready before sending the first request. A production action uses a form showing the proposed change. Answer that form yourself when it appears, in addition to any separate tool permission prompt. To approve, toggle the required field on before selecting **Accept**. If the keys don't work in an embedded terminal, try an interactive session in Windows Terminal.
+
+Orca is one example of a client tested with both queries and production confirmation. Other editors need local `stdio` for queries, plus the MCP [elicitation form](https://modelcontextprotocol.io/specification/2025-06-18/client/elicitation) and a human response for production. The appearance of the form depends on the client.
+
+| Tested client | Verified behavior |
+| --- | --- |
+| Codex in Orca | Queries and estimates. In isolation, confirmed CSV import, reading edits, audio generation, and adopted-take export |
+| Interactive Claude Code 2.1.346 | Queries and estimates in isolation, no change after declining a reading edit, one change after approving in Windows Terminal, and rejection of a reused review ID |
+
+### Full access for an isolated test installation
+
+These examples allow writes. Use the root and port of the separate copy from the [CLI instructions](CLI.md). Check the data folder too.
 
 ### Claude Code
 
 Run this in PowerShell:
 
 ```powershell
-claude mcp add gochamazevox -- "<app folder>\backend\.venv\Scripts\python.exe" "<app folder>\backend\mcp_server.py"
+claude mcp add gochamazevox-test -- "<app folder>\backend\.venv\Scripts\python.exe" "<app folder>\backend\mcp_server.py" --url http://127.0.0.1:18877 --expect-data-dir "<absolute test data folder>"
 ```
 
 ### AI apps configured with a settings file (Claude Desktop and others)
@@ -58,9 +142,9 @@ claude mcp add gochamazevox -- "<app folder>\backend\.venv\Scripts\python.exe" "
 ```json
 {
   "mcpServers": {
-    "gochamazevox": {
+    "gochamazevox-test": {
       "command": "<app folder>\\backend\\.venv\\Scripts\\python.exe",
-      "args": ["<app folder>\\backend\\mcp_server.py"]
+      "args": ["<app folder>\\backend\\mcp_server.py", "--url", "http://127.0.0.1:18877", "--expect-data-dir", "<absolute test data folder>"]
     }
   }
 }
@@ -68,15 +152,19 @@ claude mcp add gochamazevox -- "<app folder>\backend\.venv\Scripts\python.exe" "
 
 ### When this app runs on a different port
 
-Add `"--url", "http://127.0.0.1:8767"` at the end of `args`, or put the address in the environment variable `GOCHAMAZEVOX_URL`.
+For a pinned connection, specify both the port and folder explicitly and verify them after any change.
 
 ### When version 0.8 is also connected to an AI app
 
-The version 0.8 instructions (`skills\gochamazevox\SKILL.md`) also registered it under the name `gochamazevox`. To keep the 0.8 registration and use 0.9 as well, register 0.9 under **another name** (for example `gochamazevox-v09`): replace `gochamazevox` in the command or the config file above with that name. Registering under the same name replaces the 0.8 registration with 0.9, and the AI app can no longer use 0.8 (the 0.8 app and data stay as they are).
+The version 0.8 instructions (`skills\gochamazevox\SKILL.md`) also registered it under the name `gochamazevox`. To keep the 0.8 registration and use 0.9 as well, register 0.9 under **another name** (for example `gochamazevox-test`). The examples above already use a separate name. Registering under the same name replaces the 0.8 registration with 0.9, and the AI app can no longer use 0.8 (the 0.8 app and data stay as they are).
 
 ---
 
 ## 4. Example requests
+
+- "Preview bringing ungenerated lines up to three takes each and stop before submitting."
+- "Check my request ID and report the remaining work and reasons for failed jobs."
+- "Show script changes and duplicate IDs. Wait for approval before importing."
 
 - "In the GochamazeVox project 'Morning park', generate 3 takes for each line that has no takes yet"
 - "Check whether that generation has finished"
@@ -91,5 +179,5 @@ The version 0.8 instructions (`skills\gochamazevox\SKILL.md`) also registered it
 | Problem | Fix |
 |---|---|
 | The AI says it cannot connect | Check that this app is running. If you changed the port, add `--url` as in section 3 |
-| `python.exe` is not found | Run `start.bat` once so that setup creates `backend\.venv` |
+| `python.exe` is not found | Follow the [trial startup instructions](CLI.md) to create `backend\.venv` |
 | The AI tries to delete something | The MCP server has no tools for deleting. Delete things on the screen |

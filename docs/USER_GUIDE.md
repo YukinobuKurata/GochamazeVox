@@ -106,7 +106,9 @@ You can rename, choose common dictionaries, connect or change the source script,
 - At the top, filter by speaker and state, and choose the sort order. When sorted by script order, drag the handle on the left to reorder.
 - **Selecting**: use the checkboxes on the left. The header checkbox shows a dash when some lines are selected; pressing it clears the selection. When nothing is selected, pressing it selects all lines shown.
 - With lines selected, you can: **Generate**, **Edit together…** (speaker, reference audio group, delivery, speed, voice description), generate or skip, **Keep as is** (clear the needs-regeneration mark), and duplicate the checked lines.
-- Row actions on the right: ▶ (play the adopted take), generate, open folder, remove from the list, duplicate.
+- **Batch adoption** applies to checked lines in the current list. Adopt the take played by ▶ for each unadopted line, or remove adoption from the adopted lines. Lines without audio and rejected previews are skipped when adopting. Undo reverses the whole group in one step.
+- The row actions on the right let you play (▶), generate, open a folder, remove a line from the list, or duplicate a line. ▶ plays the adopted take. Otherwise it plays the highest-rated non-rejected take, preferring newer takes in a tie. If none qualifies, it plays the latest take, even if rejected.
+- With a line selected and focused in the line list (showing the blue outline), press Space to play or pause the same take as ▶. If that take is already playing or paused, Space pauses or resumes at the current position (keeping the queue during continuous playback such as **Play the script through**). Selecting another line and pressing Space starts a single preview from the beginning. When a checkbox, button, or text field is focused, its normal behavior takes priority.
 
 ### Line details
 
@@ -166,7 +168,9 @@ The bar at the bottom shows overall progress, the current generation's progress,
 - With **Play the next take automatically** on, start playback in the Takes panel to hear the remaining takes in display order. The setting stays on when you move to another line.
 - **Edit reading and regenerate**: fix the reading, then make new takes. You can also register the selected words in a dictionary. The line (subtitle text) does not change.
 
-### Keyboard (takes)
+### Keyboard
+
+**Takes**
 
 | Key | What it does |
 |---|---|
@@ -178,9 +182,27 @@ The bar at the bottom shows overall progress, the current generation's progress,
 | X | ✕ |
 | Enter | Adopt or un-adopt |
 
+**Line list**
+
+| Key | What it does |
+|---|---|
+| ↑ ↓ | Previous or next line |
+| Space | Play or pause the selected line (same take as ▶) |
+| Alt + ↑ ↓ | Reorder lines (only when sorted by script order) |
+
 ### Playback bar
 
-The bar at the bottom moves to the previous or next line, plays the script through (the adopted takes, in script order), and sets the playback speed and volume. Press the bar's waveform to jump to that point. While the bar's waveform is selected, ← → move 1 second and Space plays or pauses.
+**Play the script through** plays the same take as ▶ on each line in display order, skipping lines without audio. Playback leaves adoption unchanged.
+
+- Check the lines you want to hear, then click the text of the line to start from. Checking 2, 4, 6 and 8 and moving the blue outline to 6 plays 6 and 8. All four checks stay in place.
+- With no checks, all visible lines are eligible. If the outlined line is outside the selection, playback starts at the first eligible line. Hidden lines are skipped. If there is no audio from the chosen start onward, choose an earlier line.
+- The same button changes to **Pause** and then **Resume**. While paused, select another line or change the checks, filters or sort order to start a new sequence.
+- When the script ends with the same checks and filters, **Play again** repeats the same range. To hear just the last line, click its text again before playing.
+- Open **▾** to choose either playback option.
+  - **Restart script from here** starts a new sequence using the current selection, even during a single preview.
+  - **Play only adopted takes from the top of the current list** ignores checks and focus.
+
+The bar at the bottom also moves to the previous or next line and sets the playback speed and volume. Press the bar's waveform to jump to that point. While the bar's waveform is selected, ← → move 1 second and Space plays or pauses.
 
 ---
 
@@ -294,12 +316,13 @@ With **Export** at the top, choose what to export.
 Copies the adopted takes into one folder, with export file names.
 
 - **Target**: all adopted lines, or the selected lines.
-- **Location**: by default, `exports\<project name>_date-time\` in the data folder. With **Change…** you can choose another folder, and it is remembered per project. A new folder with the date and time is made every time, so earlier exports are never overwritten.
-- **File names**: the script order number is added at the start. Change the pattern in **File names** in Settings.
-- **manifest**: `manifest.json` and `manifest.csv` contain the line ID, speaker, text, file name, length, rating, pass-through columns, and more. Use them in video editors and other tools.
+- **Location**: by default, `exports\<project name>_date-time\` in the data folder. With **Change…** you can choose another folder, and it is remembered per project. A new folder with the date and time is made every time, so earlier exports are never overwritten. If a previously chosen folder was deleted or moved and no longer exists, the app stops with an error without saving elsewhere or changing settings automatically. Use **Change…** to pick an existing folder so the estimate refreshes, then review and export (exporting updates the remembered destination).
+- **Audio format**: choose **WAV (uncompressed, standard)** or **MP3 (smaller size)** (default: WAV). Your choice is remembered per project. Takes already in the chosen format are copied without re-encoding, and takes in the other format are converted. Exporting as MP3 requires FFmpeg.
+- **File names**: the script order number is added at the start. The extension matches the chosen audio format (`.wav` or `.mp3`). Change the pattern in **File names** in Settings.
+- **manifest**: `manifest.json` and `manifest.csv` contain the line ID, speaker, text, file name, length, rating, pass-through columns, and more. `manifest.json` also records `audio_format`. Use them in video editors and other tools.
 - **Also export**:
   - Subtitles (SRT, with times that match the combined audio)
-  - Audio with all lines joined into one file (WAV). You set the gap between lines (seconds)
+  - Audio with all lines joined into one file (WAV or MP3, matching the chosen audio format). You set the gap between lines (seconds)
   - The speaker's name before each subtitle (for example, Aoi: Good morning)
   - Per-line subtitles (SRT, one for each audio file)
 - If some lines are not adopted, or some adopted takes need regeneration, you are told before exporting.
@@ -332,15 +355,17 @@ Saves the lines with the same columns as the source script, to CSV, Excel, or Go
 |---|---|
 | General | Language (日本語 / English), color mode, completion notices (sound / Windows notification / both; also when stopped partway) |
 | Irodori-TTS and model | Irodori-TTS v5 folder, Python location, model to use (standard / low-memory), model locations, environment check |
-| File names | Patterns for take file names and export file names |
+| File names | Take audio format (WAV / MP3), MP3 quality (192 kbps / 128 kbps), FFmpeg location, and patterns for take file names and export file names |
 | Google Sheets | Register client_secret, sign in, write back to the source script |
 | Generation and Colab | Where you usually generate, Colab consent, CLI location, GPU order and wait times, compute unit limit |
 | Backup and restore | Location, days to keep daily backups, full backups, restore |
-| Diagnostics and cleanup | Release VRAM when not generating, integrity check, clean up cache, folder usage, latest log, and a diagnostics report for asking for help |
+| Diagnostics and cleanup | Release VRAM when not generating, integrity check, clean up cache, convert WAV takes to MP3 (with a confirmation window; keeps adopted takes as WAV by default), folder usage, latest log, and a diagnostics report for asking for help |
 | Export and import settings | Export this screen's settings to JSON and import them in another environment (Google sign-in information and secrets are not included) |
 | About this app | Version, data location, this app's address, links to the guides |
 
 - Changing the model gives needs-regeneration marks to the takes made with the previous model.
+- Setting the take audio format to **MP3 (smaller size)** saves newly generated takes and test voices as MP3 (existing WAV files stay as they are, and WAV and MP3 takes can be mixed freely for playback, adoption, and export). Saving, exporting, or converting MP3 requires FFmpeg. Leave **FFmpeg location** empty to detect `ffmpeg` on PATH automatically.
+- To free disk space used by existing WAV takes, open **Convert WAV takes to MP3** under **Diagnostics and cleanup** in Settings, choose the target project, MP3 quality, and whether to keep adopted takes as WAV, review the preview, and convert.
 - Windows notifications need Microsoft Edge's notification permission. If no permission prompt appears, follow the steps shown under **General** in Settings.
 
 ---

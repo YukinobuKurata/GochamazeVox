@@ -3,6 +3,7 @@ import { api } from './client'
 
 export interface ExportPreferences {
   folder: string
+  audio_format?: 'wav' | 'mp3'
   combined_srt: boolean
   combined_wav: boolean
   gap_sec: number

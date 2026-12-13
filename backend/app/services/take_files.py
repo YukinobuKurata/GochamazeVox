@@ -9,6 +9,7 @@ from typing import Any
 from app.core.config import AppPaths
 from app.core.security import MAX_PATH_LENGTH
 from app.db.database import Database, dumps_json, new_id
+from app.domain.audio_io import audio_ext
 from app.domain.filenames import NameContext, fit_to_folder, with_suffix
 from app.services import repo
 
@@ -27,6 +28,7 @@ def take_file_names(
         next_no = int(conn.execute("SELECT COALESCE(MAX(take_no), 0) + 1 FROM takes WHERE line_id = ?", (ctx.line["id"],)).fetchone()[0])
         used = {r[0] for r in conn.execute("SELECT file_rel_path FROM takes")}
     rel_folder = folder.relative_to(paths.data_dir).as_posix()
+    ext = audio_ext(settings.get("take_audio_format", "wav"))
     now = datetime.now()
     line = ctx.line
     names: list[tuple[int, str]] = []
@@ -45,7 +47,7 @@ def take_file_names(
             used_lora=plan.lora_path is not None,
             text=line["text"],
         )
-        base_name = fit_to_folder(settings["take_filename_template"], name_ctx, len(str(folder)), MAX_PATH_LENGTH)
+        base_name = fit_to_folder(settings["take_filename_template"], name_ctx, len(str(folder)), MAX_PATH_LENGTH, ext=ext)
         name, n = base_name, 2
         taken = {chosen for _, chosen in names}
         while (folder / name).exists() or f"{rel_folder}/{name}" in used or name in taken:

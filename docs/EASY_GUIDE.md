@@ -2,7 +2,7 @@
 
 # Getting Started (for beginners)
 
-This guide explains how to start using GochamazeVox 0.9, written for **people who are not very familiar with computers or AI**. Go through it from the top, one step at a time.
+This guide explains how to start using GochamazeVox 0.10, written for **people who are not very familiar with computers or AI**. Go through it from the top, one step at a time.
 
 - If you are comfortable with computers or want detailed settings, see [Getting Started](GETTING_STARTED.md).
 - Setup takes **about 1–2 hours in total**. Most of that is waiting for downloads.
@@ -77,9 +77,9 @@ If you use another place or another folder name, replace `C:\Tools` in the comma
 
 ## 4. Download and extract this app
 
-**Updating from 0.9.0?** Before extracting, see section 4 of [Getting Started](GETTING_STARTED.md) to keep your old `app` folder under a different name and reuse the neighboring `user-data` folder.
+**Updating from 0.9?** Create a full backup that includes audio, then follow the [update instructions](GETTING_STARTED.md#4-extract-this-app).
 
-1. Open [the GochamazeVox download page](https://github.com/YukinobuKurata/GochamazeVox/releases) and click `GochamazeVox-v0.9.1-win11.zip` to download it.
+1. Open [the GochamazeVox download page](https://github.com/YukinobuKurata/GochamazeVox/releases) and click `GochamazeVox-v0.10.0-win11.zip` to download it.
 2. Right-click the downloaded ZIP → **Extract All**.
 3. Change the destination field to the following, then press **Extract**.
 

@@ -5,9 +5,11 @@ import hashlib
 import io
 import re
 import sqlite3
+import wave
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Annotated, Any, Literal
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -24,6 +26,7 @@ from app.core.config import AppPaths
 from app.core.errors import AppError
 from app.core.security import is_safe_name, safe_join
 from app.db.database import Database, dumps_json, loads_json, new_id, utc_now_iso
+from app.domain.audio_io import AudioCodecError, as_wav_path
 from app.domain.voice import DEFAULT_CFG
 from app.services import character_assets as assets
 from app.services import repo
@@ -85,6 +88,22 @@ def _missing() -> AppError:
 
 def _invalid(code: str = "character_invalid") -> AppError:
     return AppError(code, status=422)
+
+
+def _mp3_duration(data: bytes, ffmpeg_path: str = "") -> float | None:
+    with TemporaryDirectory(prefix="gv-ref-") as temp_dir:
+        source = Path(temp_dir) / "clip.mp3"
+        source.write_bytes(data)
+        try:
+            with as_wav_path(source, ffmpeg_path=ffmpeg_path) as wav_path, wave.open(str(wav_path), "rb") as wav:
+                rate = wav.getframerate()
+                return wav.getnframes() / rate if rate > 0 else None
+        except AudioCodecError as exc:
+            if exc.code == "ffmpeg_not_found":
+                raise AppError("ffmpeg_not_found", status=409) from exc
+            return None
+        except (OSError, EOFError, wave.Error):
+            return None
 
 
 def _settings(row: sqlite3.Row) -> dict[str, Any]:
@@ -460,8 +479,12 @@ class CharacterService:
     def add_voice(
         self, character_id: str, name: str, data: bytes, *,
         group_id: str | None = None, new_group: str | None = None, use_reference: bool = False,
+        duration: float | None = None, ffmpeg_path: str = "",
     ) -> dict[str, Any]:
         """Add a trial voice or take to a reference group, making the group first when ``new_group`` is given (STAGE5B V-1)."""
+        resolved_duration = duration if duration is not None and duration > 0 else None
+        if resolved_duration is None and Path(name).suffix.lower() == ".mp3":
+            resolved_duration = _mp3_duration(data, ffmpeg_path)
         with self._asset_transaction() as (conn, created):
             self._find(conn, character_id)
             if new_group is not None:
@@ -472,7 +495,7 @@ class CharacterService:
                 raise _invalid()
             else:
                 self._group(conn, character_id, group_id)
-            self._store_clip(conn, character_id, group_id, name, data, None, created)
+            self._store_clip(conn, character_id, group_id, name, data, resolved_duration, created)
             self._ensure_default(conn, character_id)
             if use_reference:
                 self._update(conn, character_id, {"voice_mode": "reference"})

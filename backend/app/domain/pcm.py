@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
+from app.domain.audio_io import as_wav_path
 from app.domain.subtitles import round_half_up
 
 
@@ -28,8 +29,12 @@ class WavInfo:
     frames: int
 
     @classmethod
-    def read(cls, path: Path) -> WavInfo:
-        with wave.open(str(path), "rb") as source:
+    def read(cls, path: Path, *, ffmpeg_path: str = "") -> WavInfo:
+        if path.suffix.lower() == ".wav":
+            with wave.open(str(path), "rb") as source:
+                fmt = PcmFormat(source.getnchannels(), source.getsampwidth(), source.getframerate())
+                return cls(fmt, source.getnframes())
+        with as_wav_path(path, ffmpeg_path=ffmpeg_path) as wav_path, wave.open(str(wav_path), "rb") as source:
             fmt = PcmFormat(source.getnchannels(), source.getsampwidth(), source.getframerate())
             return cls(fmt, source.getnframes())
 
@@ -71,7 +76,12 @@ def _convert(raw: bytes, source: PcmFormat, target: PcmFormat, frame_count: int)
 
 
 def write_combined_wav(
-    path: Path, sources: list[tuple[Path, WavInfo]], fmt: PcmFormat, spans: list[tuple[int, int]],
+    path: Path,
+    sources: list[tuple[Path, WavInfo]],
+    fmt: PcmFormat,
+    spans: list[tuple[int, int]],
+    *,
+    ffmpeg_path: str = "",
 ) -> None:
     silence = (b"\x80" if fmt.width == 1 else b"\0" * fmt.width) * fmt.channels
     with path.open("xb") as output, wave.open(output, "wb") as target:
@@ -82,7 +92,7 @@ def write_combined_wav(
                 count = min(start - cursor, 65536)
                 target.writeframesraw(silence * count)
                 cursor += count
-            with wave.open(str(source_path), "rb") as source:
+            with as_wav_path(source_path, ffmpeg_path=ffmpeg_path) as wav_path, wave.open(str(wav_path), "rb") as source:
                 if info.format == fmt:
                     remaining = info.frames
                     while remaining:

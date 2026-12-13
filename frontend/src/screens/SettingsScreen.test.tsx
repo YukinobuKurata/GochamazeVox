@@ -1,15 +1,16 @@
+import { useState } from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AppInfo, EnvCheckResult, Settings } from '../api/settings'
+import { patchSettings, type AppInfo, type EnvCheckResult, type Settings } from '../api/settings'
 import type { GoogleStatus } from '../api/work'
-import { DEFAULT_TAKE_TEMPLATE } from '../components/settings/FileNameSection'
+import { DEFAULT_TAKE_TEMPLATE, renderFilenamePreview } from '../components/settings/FileNameSection'
 import { buildExportPayload, planSettingsImport } from '../components/settings/SettingsTransfer'
 import { I18nProvider } from '../i18n'
 import { SettingsScreen } from './SettingsScreen'
 
 const APP_INFO: AppInfo = {
   app_name: 'GochamazeVox',
-  version: '0.9.1',
+  version: '0.10.0',
   schema_version: 7,
   latest_schema_version: 7,
   python_version: '3.12.13',
@@ -288,7 +289,7 @@ describe('SettingsScreen', () => {
   it('displays App Info including Irodori-TTS commit and guide/releases links (ST-8)', async () => {
     setupMocks({ env: ENV_BAD })
     renderSettings()
-    expect(await screen.findByText('GochamazeVox 0.9.1')).toBeTruthy()
+    expect(await screen.findByText('GochamazeVox 0.10.0')).toBeTruthy()
     expect(screen.getByText('v5 (8761685)')).toBeTruthy()
     expect(screen.getByRole('link', { name: '利用開始の手引き（標準版）を開く' }).getAttribute('href')).toContain(
       'GETTING_STARTED.md',
@@ -297,5 +298,97 @@ describe('SettingsScreen', () => {
     expect(screen.getByRole('link', { name: 'GitHub のリリースのページを開く' }).getAttribute('href')).toContain(
       '/releases',
     )
+  })
+
+  it('switches take audio format between WAV and MP3, updates filename preview and bitrate, and warns when FFmpeg is missing (D-54)', async () => {
+    expect(renderFilenamePreview('{order}_{text}.wav')).toBe('0030_え、なになに？.wav')
+    expect(renderFilenamePreview('{order}_{text}.wav', 'mp3')).toBe('0030_え、なになに？.mp3')
+    expect(renderFilenamePreview('{order}_{text}.mp3', 'wav')).toBe('0030_え、なになに？.wav')
+    expect(renderFilenamePreview('{order}_{text}', 'mp3')).toBe('0030_え、なになに？.mp3')
+
+    let serverSettings: Settings = fullSettings({
+      export_filename_template: '{order}_{take}_{text}.wav',
+      take_audio_format: 'wav',
+      take_mp3_bitrate_kbps: 192,
+      ffmpeg_path: '',
+    })
+    let ffmpegState: { available: boolean; path: string | null } = { available: false, path: null }
+    const patchPayloads: Partial<Settings>[] = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith('/app/info')) return Response.json(APP_INFO)
+        if (url.includes('/env/check')) {
+          return Response.json({ ...ENV_BAD, ok: true, ffmpeg: ffmpegState } satisfies EnvCheckResult)
+        }
+        if (url.endsWith('/google/status')) return Response.json(GOOGLE_DEFAULT)
+        if (url.endsWith('/settings') && init?.method === 'PATCH') {
+          const patch = JSON.parse(String(init.body ?? '{}')) as Partial<Settings>
+          patchPayloads.push(patch)
+          serverSettings = { ...serverSettings, ...patch }
+          if (patch.ffmpeg_path === 'C:\\ffmpeg\\bin\\ffmpeg.exe') {
+            ffmpegState = { available: true, path: 'C:\\ffmpeg\\bin\\ffmpeg.exe' }
+          }
+          return Response.json(serverSettings)
+        }
+        if (url.endsWith('/files/choose') && init?.method === 'POST') {
+          return Response.json({ path: 'C:\\ffmpeg\\bin\\ffmpeg.exe' })
+        }
+        return Response.json({}, { status: 404 })
+      }),
+    )
+
+    function Harness() {
+      const [current, setCurrent] = useState<Settings>(serverSettings)
+      return (
+        <I18nProvider locale={current.language}>
+          <SettingsScreen
+            settings={current}
+            onChange={async (changes) => {
+              setCurrent(await patchSettings(changes))
+            }}
+          />
+        </I18nProvider>
+      )
+    }
+
+    render(<Harness />)
+
+    const nav = screen.getByRole('navigation', { name: '設定の目次' })
+    const filesNav = within(nav).getByRole('button', { name: /ファイル名/ })
+    await waitFor(() => expect(screen.getByText(/例：261211_p001_0030_take007_akari_え、なになに？\.wav/)).toBeTruthy())
+    // While WAV is selected, missing FFmpeg does not mark "ファイル名" as having an issue
+    expect(filesNav.textContent).not.toContain('●')
+
+    // Switch to MP3 -> PATCH /settings, preview becomes .mp3, FFmpeg warning + TOC issue appear
+    fireEvent.click(screen.getByRole('radio', { name: 'MP3（省容量）' }))
+    await waitFor(() => expect(patchPayloads).toContainEqual({ take_audio_format: 'mp3' }))
+    expect(await screen.findByText(/例：261211_p001_0030_take007_akari_え、なになに？\.mp3/)).toBeTruthy()
+    expect(
+      await screen.findByText('MP3 の変換に使う FFmpeg が見つかりません。FFmpeg を入れるか、場所を指定してください'),
+    ).toBeTruthy()
+    expect(within(nav).getByRole('button', { name: /ファイル名/ }).textContent).toContain('●')
+
+    // Export template preview also reflects .mp3 when custom export template is shown
+    fireEvent.change(screen.getByLabelText('書き出しのファイル名'), { target: { value: '{order}_{text}.wav' } })
+    expect(screen.getByText('例：0030_え、なになに？.mp3')).toBeTruthy()
+
+    // Switch MP3 quality 192 -> 128 kbps
+    expect(screen.getByRole('radio', { name: '192 kbps（高音質）' })).toHaveProperty('checked', true)
+    fireEvent.click(screen.getByRole('radio', { name: '128 kbps（より省容量）' }))
+    await waitFor(() => expect(patchPayloads).toContainEqual({ take_mp3_bitrate_kbps: 128 }))
+
+    // Choose FFmpeg path -> PATCH /settings + recheck clears warning and TOC issue
+    const filesSection = document.querySelector('#s-files') as HTMLElement
+    fireEvent.click(within(filesSection).getByRole('button', { name: 'ファイルを選ぶ…' }))
+    await waitFor(() => expect(patchPayloads).toContainEqual({ ffmpeg_path: 'C:\\ffmpeg\\bin\\ffmpeg.exe' }))
+    expect(await screen.findByText(/✓ FFmpeg を検出しました/)).toBeTruthy()
+    await waitFor(() => expect(within(nav).getByRole('button', { name: /ファイル名/ }).textContent).not.toContain('●'))
+
+    // Switch back to WAV -> preview returns to .wav
+    fireEvent.click(screen.getByRole('radio', { name: 'WAV（非圧縮・標準）' }))
+    await waitFor(() => expect(patchPayloads).toContainEqual({ take_audio_format: 'wav' }))
+    expect(await screen.findByText(/例：261211_p001_0030_take007_akari_え、なになに？\.wav/)).toBeTruthy()
   })
 })
