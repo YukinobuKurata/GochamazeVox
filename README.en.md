@@ -9,21 +9,29 @@
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
 </p>
 
-**Minutes to Curtain (28 seconds, Japanese audio and captions)**
+**Intro video: As Many Voices as There Are Stars (Japanese audio and captions)**
+
+https://github.com/user-attachments/assets/9f270d4f-8847-4dca-964c-68d158fa9a14
+
+[Watch on YouTube](https://www.youtube.com/watch?v=Pqm1z0otq4g)
+
+**Intro video: How do you say that station name? Set pronunciations with ruby and the dictionary (Japanese audio and captions)**
+
+https://github.com/user-attachments/assets/cbfa1b5c-e0d4-44bf-a9dc-f4c3f00dfb3a
+
+[Watch on YouTube](https://www.youtube.com/watch?v=H03_h1NZexI)
+
+**Intro video: Minutes to Curtain (Japanese audio and captions)**
 
 https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
 
 [Watch on YouTube](https://www.youtube.com/watch?v=rsKDuvqAJFE)
 
-**Introducing GochamazeVox (v0.9.0 interface, about 1 minute, Japanese audio and captions)**
+**Intro video: How to use the app (v0.9.0 interface, Japanese audio and captions)**
 
-https://github.com/user-attachments/assets/34414de3-31c2-4fd0-b1b1-d78ba0178620
+https://github.com/user-attachments/assets/66c8a49c-3c0d-489f-98f6-3fd109f1fc7b
 
-**How do you say that station name? Set pronunciations with ruby and the dictionary (34 seconds, Japanese audio and captions)**
-
-https://github.com/user-attachments/assets/cbfa1b5c-e0d4-44bf-a9dc-f4c3f00dfb3a
-
-[Watch on YouTube](https://www.youtube.com/watch?v=H03_h1NZexI)
+[Watch on YouTube](https://www.youtube.com/watch?v=3P_GU3nJmn0)
 
 GochamazeVox is an app that makes voice audio for the lines of characters in a script, such as a story or a dialogue drama.
 
