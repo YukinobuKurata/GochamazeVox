@@ -9,27 +9,29 @@
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
 </p>
 
-**紹介動画「開演まで、あと少し」（28秒）**
+**紹介動画「声の数は、星の数ほど」**
 
-https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
+https://github.com/user-attachments/assets/9f270d4f-8847-4dca-964c-68d158fa9a14
 
-[YouTubeで見る](https://www.youtube.com/watch?v=rsKDuvqAJFE)
+[YouTubeで見る](https://www.youtube.com/watch?v=Pqm1z0otq4g)
 
-**GochamazeVox の紹介（v0.9.0 の画面、約1分）**
-
-https://github.com/user-attachments/assets/34414de3-31c2-4fd0-b1b1-d78ba0178620
-
-**紹介動画「その駅、なんて読む？」ルビと辞書で読み方を指定する（34秒・音声あり）**
+**紹介動画「その駅、なんて読む？」ルビと辞書で読み方を指定する**
 
 https://github.com/user-attachments/assets/cbfa1b5c-e0d4-44bf-a9dc-f4c3f00dfb3a
 
 [YouTubeで見る](https://www.youtube.com/watch?v=H03_h1NZexI)
 
-https://github.com/user-attachments/assets/9f270d4f-8847-4dca-964c-68d158fa9a14
+**紹介動画「開演まで、あと少し」**
 
-**PV映像 スクリーンショット**
+https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
+
+[YouTubeで見る](https://www.youtube.com/watch?v=rsKDuvqAJFE)
+
+**紹介動画 操作説明（v0.9.0 の画面）**
 
 https://github.com/user-attachments/assets/66c8a49c-3c0d-489f-98f6-3fd109f1fc7b
+
+[YouTubeで見る](https://www.youtube.com/watch?v=3P_GU3nJmn0)
 
 GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの台本（脚本）から、登場人物やキャラクターの、セリフの読み上げ音声を作ることができるアプリです。
 
