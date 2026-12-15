@@ -13,7 +13,7 @@
 
 https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
 
-[YouTubeで見る](https://www.youtube.com/watch?v=rsKDuvqAJFE) · [MP4をダウンロード（24 MB）](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-curtain.mp4)
+[YouTubeで見る](https://www.youtube.com/watch?v=rsKDuvqAJFE)
 
 **GochamazeVox の紹介（v0.9.0 の画面、約1分）**
 
@@ -21,9 +21,9 @@ https://github.com/user-attachments/assets/34414de3-31c2-4fd0-b1b1-d78ba0178620
 
 **紹介動画「その駅、なんて読む？」ルビと辞書で読み方を指定する（34秒・音声あり）**
 
-https://github.com/user-attachments/assets/efd5193a-482e-440c-ac30-ac21c581a519
+https://github.com/user-attachments/assets/cbfa1b5c-e0d4-44bf-a9dc-f4c3f00dfb3a
 
-[高画質版MP4をダウンロード（26 MB）](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-unasaka.mp4)
+[YouTubeで見る](https://www.youtube.com/watch?v=H03_h1NZexI)
 
 GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの台本（脚本）から、登場人物やキャラクターの、セリフの読み上げ音声を作ることができるアプリです。
 

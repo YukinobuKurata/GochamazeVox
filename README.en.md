@@ -13,7 +13,7 @@
 
 https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
 
-[Watch on YouTube](https://www.youtube.com/watch?v=rsKDuvqAJFE) · [Download MP4 (24 MB)](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-curtain.mp4)
+[Watch on YouTube](https://www.youtube.com/watch?v=rsKDuvqAJFE)
 
 **Introducing GochamazeVox (v0.9.0 interface, about 1 minute, Japanese audio and captions)**
 
@@ -21,9 +21,9 @@ https://github.com/user-attachments/assets/34414de3-31c2-4fd0-b1b1-d78ba0178620
 
 **How do you say that station name? Set pronunciations with ruby and the dictionary (34 seconds, Japanese audio and captions)**
 
-https://github.com/user-attachments/assets/efd5193a-482e-440c-ac30-ac21c581a519
+https://github.com/user-attachments/assets/cbfa1b5c-e0d4-44bf-a9dc-f4c3f00dfb3a
 
-[Download the full-quality MP4 (26 MB)](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-unasaka.mp4)
+[Watch on YouTube](https://www.youtube.com/watch?v=H03_h1NZexI)
 
 GochamazeVox is an app that makes voice audio for the lines of characters in a script, such as a story or a dialogue drama.
 
