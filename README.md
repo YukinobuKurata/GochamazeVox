@@ -25,6 +25,8 @@ https://github.com/user-attachments/assets/cbfa1b5c-e0d4-44bf-a9dc-f4c3f00dfb3a
 
 [YouTubeで見る](https://www.youtube.com/watch?v=H03_h1NZexI)
 
+https://github.com/user-attachments/assets/9f270d4f-8847-4dca-964c-68d158fa9a14
+
 **PV映像 スクリーンショット**
 
 https://github.com/user-attachments/assets/66c8a49c-3c0d-489f-98f6-3fd109f1fc7b
