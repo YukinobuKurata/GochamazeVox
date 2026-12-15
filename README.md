@@ -25,6 +25,10 @@ https://github.com/user-attachments/assets/cbfa1b5c-e0d4-44bf-a9dc-f4c3f00dfb3a
 
 [YouTubeで見る](https://www.youtube.com/watch?v=H03_h1NZexI)
 
+**PV映像 スクリーンショット**
+
+https://github.com/user-attachments/assets/66c8a49c-3c0d-489f-98f6-3fd109f1fc7b
+
 GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの台本（脚本）から、登場人物やキャラクターの、セリフの読み上げ音声を作ることができるアプリです。
 
 特定の声を「話者」（キャラクター）として登録できたり、ひとつのセリフを1回で複数個生成できたり、複数のセリフを一括生成できたり、作った音声を聞き比べて5つ星評価で選定したり、話速を指定できたり、複数の台本を登録できたり、台本ごとに音声を管理できたり、Google Colab（グーグルコラボ）のクラウドGPUを利用して生成ができたり、AIエージェントからMCP経由で操作できたり、といったことができます。
