@@ -4,7 +4,7 @@
 
 「未生成のセリフを各3本にそろえるには、あと何本必要？」と聞いてみましょう。**Agent Skill** は AI が読む操作手順です。**MCP** が起動中のアプリに接続します。**CLI** は自分でコマンドを入力して操作するときに使えます。
 
-ここでは Windows 11、GochamazeVox v0.10.1（DB 9）、Codex CLI 0.177.4 の対話画面を使います。スキルの版は `0.10-automation.3` です。フォルダー名の `v09` は従来からの識別子です。0.8 系は対象外です。
+ここでは Windows 11、GochamazeVox v0.10.1（DB 9）、Codex CLI 0.177.4 の対話画面を使います。スキルの版は `0.10-automation.4` です。フォルダー名の `v09` は従来からの識別子です。0.8 系は対象外です。
 
 ## 1. 試す台本と接続先を決める
 
@@ -21,13 +21,13 @@ C,30,案内役,場面転換。,ばめんてんかん。,しない
 
 ## 2. 作業フォルダーにスキルを置く
 
-v0.10.1 の配布ページから、[スキルの ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.10.1/gochamazevox-v09-0.10-automation.3.zip)と[スキル用の SHA-256 チェックサム](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.10.1/gochamazevox-v09-0.10-automation.3.sha256)をダウンロードします。両方を新しい作業場所の `candidate` に保存し、その親フォルダーで PowerShell を開きます。チェックサムのファイル名欄がスキルの ZIP と一致することを確認してください。アプリ用の ZIP とチェックサムは別の場所に保管します。
+v0.10.1 の配布ページから、[スキルの ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.10.1/gochamazevox-v09-0.10-automation.4.zip)と[スキル用の SHA-256 チェックサム](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.10.1/gochamazevox-v09-0.10-automation.4.sha256)をダウンロードします。両方を新しい作業場所の `candidate` に保存し、その親フォルダーで PowerShell を開きます。チェックサムのファイル名欄がスキルの ZIP と一致することを確認してください。アプリ用の ZIP とチェックサムは別の場所に保管します。
 
 既に同名スキルを使っている場合は、末尾の更新手順を先に読んでください。次の例ではこの作業場所の `project` にだけ導入します。
 
 ```powershell
-$skillZip = Join-Path $PWD.Path 'candidate\gochamazevox-v09-0.10-automation.3.zip'
-$expected = ((Get-Content -LiteralPath (Join-Path (Split-Path $skillZip) 'gochamazevox-v09-0.10-automation.3.sha256') -Raw) -split '\s+')[0]
+$skillZip = Join-Path $PWD.Path 'candidate\gochamazevox-v09-0.10-automation.4.zip'
+$expected = ((Get-Content -LiteralPath (Join-Path (Split-Path $skillZip) 'gochamazevox-v09-0.10-automation.4.sha256') -Raw) -split '\s+')[0]
 if ($expected -notmatch '^[0-9a-f]{64}$') { throw 'Invalid checksum' }
 if ((Get-FileHash -LiteralPath $skillZip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 $skills = Join-Path $PWD.Path 'project\.agents\skills'
@@ -97,7 +97,11 @@ args = ['C:/Tools/GochamazeVox/app/backend/mcp_server.py', '--url', 'http://127.
 
 Orca で本人確認付き制作を試す場合は、[MCP の使い方](MCP.md)に沿って別の登録名で `--production` を指定します。ポート、DB 9、保存先一致、`production` と `client_confirmation` がともに true であることを確認します。
 
-ツールの使用許可に続き、制作を依頼したタブの末尾に実行内容の確認フォームが出ます。複数のタブがあれば、最新の依頼と同じポート・操作名が表示された未回答のフォームを開きます。ポート、操作名、プロジェクト、台本 ID、本数を確認して本人が回答します。生成後はアプリで対象のセリフを選び、「テイク」が見えない場合は、画面下半分の「セリフの詳細」を下へスクロールします。「テイク」で番号（例 `t001`）の左の「▶」を押して試聴します。使いたい音声の「採用する」を押してください。同じテイクに「● 採用」が出れば完了です。隣の「×」を押すと採用が外れます。書き出しは別の確認で、採用済みの行別 WAV と管理ファイルが対象です。拒否・切断・期限切れ・再起動時は処理を止め、生成は同じ依頼 ID で状態を確認します。結果が分かるまで再送しません。
+1. **Orcaの制作タブで生成を許可します。** ツールの使用許可に続き、制作を依頼したタブの末尾に実行内容の確認フォームが出ます。最新の依頼と同じポート・操作名の未回答フォームで、プロジェクト、台本ID、本数も確認してから、ご自身で回答します。
+2. **ブラウザーで試聴・採用します。** 生成後、チャットの案内にあるリンクから対象のアプリを開きます。標準ポートの例は [GochamazeVoxをブラウザーで開く](http://127.0.0.1:8766/) です。別ポートでは照合済みの接続先のリンクを使ってください。対象のセリフを選び、画面下半分の「セリフの詳細」をスクロールすると「テイク」欄が見えます。番号（例 `t001`）の左の「▶」で試聴し、使うテイクの「採用する」を押します。「● 採用」で選択を確認できます。隣の「×」で採用を外せます。
+3. **Orcaで書き出しを許可して、保存先を開きます。** 制作タブに出る別のフォームで、採用済み音声の対象、本数、保存先を照合して回答します。書き出し後は、チャットで案内されたフォルダーに行別WAVと管理ファイルがあります。フォルダーへのリンクが開かない場合は、案内されたパスをエクスプローラーのアドレス欄に貼り付けます。
+
+拒否・切断・期限切れ・再起動時は処理を止め、生成は同じ依頼IDで状態を確認します。結果が分かるまで再送しません。
 
 ## 6. 自分で CLI を使う場合
 
@@ -135,6 +139,8 @@ $requestId = Read-Host 'Original request ID'
 - 取り外すにはこのスキルフォルダーを検索範囲外に移し、Codex では今回追加した TOML の節だけを取り除きます。新しい会話で一覧を確認してください。
 
 ## 確認した範囲
+
+スキル `0.10-automation.4` では、Orca と別ポートの隔離アプリを使い、照合済みの試聴リンクと操作場所の案内を確認しました。保存先が一致しない場合はリンクの案内を保留しました。
 
 公開版スキル `0.10-automation.3` とアプリ v0.10.1（DB 9）で、次の範囲を確認しました。Antigravity CLI 1.5.31 の対話試験では、同名の旧版がない環境で標準の権限設定を使い、依頼に接続名を明記しました。同じ CLI の `--print` での更新・復旧試験でもスキルの場所を指定しませんでした。共通の旧版 `0.10-automation.2` と作業フォルダーの公開版が併存したときは、対話画面の候補は1件で、`--print` は公開版を読み込みました。これは今回の配置での結果です。ほかの試験ではスキルの場所を明示しました。
 

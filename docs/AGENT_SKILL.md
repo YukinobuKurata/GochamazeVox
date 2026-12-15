@@ -4,7 +4,7 @@
 
 Ask “How many more takes do I need to bring each line to three?” The **Agent Skill** provides instructions for the assistant. **MCP** connects it to the running app. The **CLI** lets you run commands yourself.
 
-This walkthrough uses Windows 11, GochamazeVox v0.10.1 (DB 9) and the interactive Codex CLI 0.177.4. The skill version is `0.10-automation.3`. The folder retains its original `v09` identifier. Version 0.8 of the app is outside its scope.
+This walkthrough uses Windows 11, GochamazeVox v0.10.1 (DB 9) and the interactive Codex CLI 0.177.4. The skill version is `0.10-automation.4`. The folder retains its original `v09` identifier. Version 0.8 of the app is outside its scope.
 
 ## 1. Prepare a sample and check your installation
 
@@ -21,13 +21,13 @@ C,30,案内役,場面転換。,ばめんてんかん。,しない
 
 ## 2. Install in a working folder
 
-Download the [skill ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.10.1/gochamazevox-v09-0.10-automation.3.zip) and its [SHA-256 checksum](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.10.1/gochamazevox-v09-0.10-automation.3.sha256) from the v0.10.1 release. Check that the checksum lists the skill ZIP by name. Keep the app download and checksum elsewhere. Save the two skill files in a new folder called `candidate` and open PowerShell in its parent folder.
+Download the [skill ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.10.1/gochamazevox-v09-0.10-automation.4.zip) and its [SHA-256 checksum](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.10.1/gochamazevox-v09-0.10-automation.4.sha256) from the v0.10.1 release. Check that the checksum lists the skill ZIP by name. Keep the app download and checksum elsewhere. Save the two skill files in a new folder called `candidate` and open PowerShell in its parent folder.
 
 If you already have this skill, see the update instructions below. This example installs it for the local `project` folder.
 
 ```powershell
-$skillZip = Join-Path $PWD.Path 'candidate\gochamazevox-v09-0.10-automation.3.zip'
-$expected = ((Get-Content -LiteralPath (Join-Path (Split-Path $skillZip) 'gochamazevox-v09-0.10-automation.3.sha256') -Raw) -split '\s+')[0]
+$skillZip = Join-Path $PWD.Path 'candidate\gochamazevox-v09-0.10-automation.4.zip'
+$expected = ((Get-Content -LiteralPath (Join-Path (Split-Path $skillZip) 'gochamazevox-v09-0.10-automation.4.sha256') -Raw) -split '\s+')[0]
 if ($expected -notmatch '^[0-9a-f]{64}$') { throw 'Invalid checksum' }
 if ((Get-FileHash -LiteralPath $skillZip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 $skills = Join-Path $PWD.Path 'project\.agents\skills'
@@ -97,7 +97,11 @@ Press Ctrl+O to check which skill file was read. If the skill does not load auto
 
 In Orca, follow [Using MCP](MCP.md) to register a separate connection with `--production`. Verify the port, DB 9, data folder match and both `production` and `client_confirmation` set to true.
 
-Tool permission and confirmation of a production request are separate steps. At the bottom of the tab where you requested production, find the unanswered form matching the port and action of your latest request. Check the port, action, project, script IDs and counts before answering the form yourself. Select the line in the app. If the Takes panel (「テイク」) is hidden, scroll down within the line details in the lower half of the window. In the Takes panel, press ▶ to the left of the take number (e.g. `t001`), then select 「採用する」 on the take you want. Look for 「● 採用」 on that take. The adjacent × button clears the selection. Export requires a separate confirmation for one WAV per adopted line plus manifests. Stop on refusal, disconnection, expiry or restart. Check generation using the original request ID before considering any new submission.
+1. **Confirm generation in the Orca tab.** Tool permission and production confirmation are separate steps. At the bottom of the tab where you requested production, find the unanswered form matching the port and action of your latest request. Check the project, script IDs and counts before answering it yourself.
+2. **Listen and select a take in the browser.** After generation, follow the app link in the chat. The default port example is [Open GochamazeVox in your browser](http://127.0.0.1:8766/). For a different port, use the link for the verified connection. Select the line and scroll down within the line details to find the Takes panel (「テイク」). Press ▶ beside the take number, such as `t001`, to listen. Choose 「採用する」 on the take you want and check for 「● 採用」. The adjacent × clears the selection.
+3. **Confirm export in Orca, then open the output folder.** Check the adopted lines, count and destination in the separate form in the production tab. After export, find the individual WAV files and manifests in the folder named in the chat. If your client cannot open the folder link, paste the path into File Explorer's address bar.
+
+Stop on refusal, disconnection, expiry or restart. Check the original request ID to find out what happened before submitting another generation request.
 
 ## 6. Optional CLI checks
 
@@ -135,6 +139,8 @@ $requestId = Read-Host 'Original request ID'
 - To uninstall, move this skill out of the search path and, for Codex, remove only the TOML section you added. Check both lists in a fresh conversation.
 
 ## Tested scope
+
+In Orca, we tested the links and directions added in skill `0.10-automation.4` with an isolated app on a different port. The chat linked to the verified app and withheld the link when the data folder check failed.
 
 We tested skill `0.10-automation.3` with app v0.10.1 (DB 9). The interactive test in Antigravity CLI 1.5.31 used default permissions, a profile with no older copy of the skill and a prompt naming the MCP connection. The update and rollback test with `--print` in the same CLI also omitted the skill path. When shared version `0.10-automation.2` and the project copy were both present, the interactive menu showed one suggestion and `--print` read the project copy. This result applies to the layout we tested. The other tests specified the skill path.
 
