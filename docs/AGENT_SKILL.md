@@ -63,11 +63,39 @@ If prompted, check the connection and tool names. Allow only queries and preview
 
 Each column starts from the same state. When B already has two takes, scenario 2 adds one to B. Scenario 3 adds three to B. If you see warnings, check the speaker and model settings.
 
+## Try the same estimates in Antigravity CLI
+
+Follow steps 1 and 2. Check that `project` contains `.agents/skills/gochamazevox-v09/SKILL.md`. For step 3, save the JSON below as `project/.agents/mcp_config.json`. If the file exists, back it up and add the entry under `mcpServers` with a unique name. Replace all three paths and the port with your values.
+
+```json
+{
+  "mcpServers": {
+    "gvread3": {
+      "type": "stdio",
+      "command": "C:/Tools/GochamazeVox/app/backend/.venv/Scripts/python.exe",
+      "args": [
+        "-B",
+        "C:/Tools/GochamazeVox/app/backend/mcp_server.py",
+        "--url",
+        "http://127.0.0.1:8766",
+        "--expect-data-dir",
+        "C:/Tools/GochamazeVox/user-data",
+        "--read-only"
+      ]
+    }
+  }
+}
+```
+
+1. Run `agy` in `project`. Append the following request to the prompt in step 4. “Read `.agents/skills/gochamazevox-v09/SKILL.md` in this working folder and report its version. Use only the `gvread3` connection.” Adjust the connection name if you changed it.
+2. Allow only skill reads and queries or previews on that connection. Check the first `get_app_info` response as in step 4, then compare the counts and exclusions.
+3. The test used `agy --print` with temporary [permission rules](https://antigravity.google/docs/cli-permissions/). If the client needs approval, review the server and tool in an interactive session. To uninstall, remove only the connection and skill you added.
+
 ## 5. Optional production workflow
 
 In Orca, follow [Using MCP](MCP.md) to register a separate connection with `--production`. Verify the port, DB 9, data folder match and both `production` and `client_confirmation` set to true.
 
-Tool permission and confirmation of a production request are separate steps. Look at the bottom of the chat where you requested production. Check the port, action, project, script IDs and counts before answering the form yourself. Listen in the app and choose a take in the lower-right Takes panel (「テイク」). Look for 「● 採用」. Export requires a separate confirmation for one WAV per adopted line plus manifests. Stop on refusal, disconnection, expiry or restart. Check generation using the original request ID before considering any new submission.
+Tool permission and confirmation of a production request are separate steps. At the bottom of the tab where you requested production, find the unanswered form matching the port and action of your latest request. Check the port, action, project, script IDs and counts before answering the form yourself. Select the line in the app. If the Takes panel (「テイク」) is hidden, scroll down within the line details in the lower half of the window. In the Takes panel, press ▶ to the left of the take number (e.g. `t001`), then select 「採用する」 on the take you want. Look for 「● 採用」 on that take. The adjacent × button clears the selection. Export requires a separate confirmation for one WAV per adopted line plus manifests. Stop on refusal, disconnection, expiry or restart. Check generation using the original request ID before considering any new submission.
 
 ## 6. Optional CLI checks
 
@@ -98,9 +126,17 @@ $requestId = Read-Host 'Original request ID'
 
 - If the connection fails, check the running app, URL, Python and script paths and data folder. Recheck in a new chat using the same port.
 - If the skill is missing, check the working folder, double nesting and duplicate names. If a production form is missing, check client support and mode. Stay with queries until confirmation works.
-- To update, close Codex and move the old folder outside skill search paths before extracting the new ZIP. To undo the update, move the new copy aside and restore the old folder.
-- To uninstall, move this skill out of the search path and remove only the TOML section you added. Check both lists in a fresh conversation.
+- To update, close the client and move the old folder outside skill search paths before extracting the new ZIP. To undo the update, move the new copy aside and restore the old folder.
+- To uninstall, move this skill out of the search path and, for Codex, remove only the TOML section you added. Check both lists in a fresh conversation.
 
 ## Tested scope
 
-The candidate was tested for queries and estimates in interactive Codex CLI. Earlier tests covered confirmed production in Codex on Orca, estimates in Antigravity CLI with temporary permissions, direct checks of the MCP server registered for Claude Code, and initialization and tool discovery in Copilot CLI. Gemini CLI remains untested.
+We tested skill `0.10-automation.3` with app v0.10.1 (DB 9). Each test specified which skill file to read.
+
+| Client | Skill loaded | MCP connection and estimates | Production with user confirmation |
+|---|---|---|---|
+| Codex CLI 0.177.4 (interactive) | Released skill in the working folder | All three estimates in step 4 matched in read-only mode | Untested |
+| Antigravity CLI 1.5.30 (`--print`) | Released skill in the working folder | All three estimates in step 4 matched in read-only mode | Untested |
+| Codex in Orca (Orca CLI 1.4.310) | Direct path to the released skill | One line previewed in production mode | Declining left the data unchanged. After approval, the user listened to the one new take and selected it. A separate confirmation exported both selected takes as individual WAV files. |
+
+With zero takes for A, two for B and C disabled, the estimates were 3, 4 and 3 additional takes. Earlier checks covered the MCP server registered for Claude Code via direct calls and initialization and tool discovery in Copilot CLI. Gemini CLI remains untested.
