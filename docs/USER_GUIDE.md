@@ -2,7 +2,7 @@
 
 # User Guide (GochamazeVox 0.10)
 
-This guide covers the GochamazeVox 0.10 interface. See [Getting Started](EASY_GUIDE.md) for a new installation or the [update instructions](GETTING_STARTED.md#update-from-09) if you use 0.9. For automation, see [Using MCP](MCP.md) or the [PowerShell CLI guide](CLI.md).
+This guide covers the GochamazeVox 0.10 interface. See [Getting Started](EASY_GUIDE.md) for a new installation or the [update instructions](GETTING_STARTED.md#update-from-09) if you use 0.9. For automation, see [Using MCP](MCP.md) or the [command line (CLI) guide](CLI.md).
 
 ## Contents
 

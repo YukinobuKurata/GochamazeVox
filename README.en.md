@@ -11,17 +11,17 @@
 
 **Minutes to Curtain (28 seconds, Japanese audio and captions)**
 
-<a href="https://www.youtube.com/watch?v=rsKDuvqAJFE"><img src="docs/media/gochamazevox-curtain-poster.jpg" alt="Watch Minutes to Curtain on YouTube" width="480" /></a>
+https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
 
 [Watch on YouTube](https://www.youtube.com/watch?v=rsKDuvqAJFE) · [Download MP4 (24 MB)](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-curtain.mp4)
 
 **Introducing GochamazeVox (v0.9.0 interface, about 1 minute, Japanese audio and captions)**
 
-[Introduction video (MP4, about 9 MB)](docs/media/gochamazevox-intro.mp4)
+https://github.com/user-attachments/assets/34414de3-31c2-4fd0-b1b1-d78ba0178620
 
 **How do you say that station name? Set pronunciations with ruby and the dictionary (34 seconds, Japanese audio and captions)**
 
-<a href="docs/media/gochamazevox-unasaka.mp4"><img src="docs/media/gochamazevox-unasaka-poster.jpg" alt="Open the station-pronunciation demo" width="480" /></a>
+https://github.com/user-attachments/assets/efd5193a-482e-440c-ac30-ac21c581a519
 
 [Download the full-quality MP4 (26 MB)](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-unasaka.mp4)
 
@@ -153,7 +153,7 @@ For the detailed steps, see **[Google Sheets setup](docs/GOOGLE_SHEETS_SETUP.md)
 | [User Guide](docs/USER_GUIDE.md) | Every feature |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | What to do when something goes wrong |
 | [Google Sheets setup](docs/GOOGLE_SHEETS_SETUP.md) | Creating the OAuth client and signing in |
-| [PowerShell CLI](docs/CLI.md) | Verify the connection, query the app, preview generation, generate and export |
+| [Command line (CLI)](docs/CLI.md) | Verify the connection, query the app, preview generation, generate and export. Examples use PowerShell |
 | [Using MCP](docs/MCP.md) | Control this app from AI apps |
 | [Changelog](CHANGELOG.md) | Changes in each version |
 

@@ -17,7 +17,7 @@ All notable public releases of **GochamazeVox** will be documented in this file.
 
 - Save, play and export WAV and MP3 takes. The existing WAV conversion tool shows its scope before converting and preserves adopted WAV takes by default. FFmpeg is required for saving, converting and exporting MP3 audio.
 - Play through the script, play only adopted takes in the current view, and adopt takes across selected lines. Open the saved reference audio folder from Speakers.
-- Use the PowerShell CLI and MCP to query projects, preview generation, check request progress and export adopted audio. Production MCP actions require a client's confirmation form and a human response.
+- Use the command line (CLI) and MCP to query projects, preview generation, check request progress and export adopted audio. Production MCP actions require a client's confirmation form and a human response.
 - Improved handling of unsaved edits, stale sync confirmations and generation cancelled before a job starts.
 
 ## [0.9.1] - 2026-12-12

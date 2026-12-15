@@ -11,17 +11,17 @@
 
 **紹介動画「開演まで、あと少し」（28秒）**
 
-<a href="https://www.youtube.com/watch?v=rsKDuvqAJFE"><img src="docs/media/gochamazevox-curtain-poster.jpg" alt="「開演まで、あと少し」をYouTubeで見る" width="480" /></a>
+https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
 
 [YouTubeで見る](https://www.youtube.com/watch?v=rsKDuvqAJFE) · [MP4をダウンロード（24 MB）](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-curtain.mp4)
 
 **GochamazeVox の紹介（v0.9.0 の画面、約1分）**
 
-[紹介動画（MP4、約9 MB）](docs/media/gochamazevox-intro.mp4)
+https://github.com/user-attachments/assets/34414de3-31c2-4fd0-b1b1-d78ba0178620
 
 **紹介動画「その駅、なんて読む？」ルビと辞書で読み方を指定する（34秒・音声あり）**
 
-<a href="docs/media/gochamazevox-unasaka.mp4"><img src="docs/media/gochamazevox-unasaka-poster.jpg" alt="「その駅、なんて読む？」の動画を開く" width="480" /></a>
+https://github.com/user-attachments/assets/efd5193a-482e-440c-ac30-ac21c581a519
 
 [高画質版MP4をダウンロード（26 MB）](https://github.com/YukinobuKurata/GochamazeVox/raw/refs/heads/main/docs/media/gochamazevox-unasaka.mp4)
 
@@ -157,7 +157,7 @@ Google スプレッドシートで書いた台本を使う場合は、ご自分�
 | [使い方](docs/ja/USER_GUIDE.md) | このアプリのすべての機能を説明しています |
 | [困った時](docs/ja/TROUBLESHOOTING.md) | うまく動かない時の、原因と直し方を説明しています |
 | [Google スプレッドシートの準備](docs/ja/GOOGLE_SHEETS_SETUP.md) | OAuth クライアントの作り方と、ログインの方法を説明しています |
-| [PowerShell での操作](docs/ja/CLI.md) | 接続先を確認し、照会・見積もり・生成・書き出しを行います |
+| [コマンドでの操作（CLI）](docs/ja/CLI.md) | 接続先を確認し、照会・見積もり・生成・書き出しを行います。手順の例は PowerShell で書いています |
 | [MCP の使い方](docs/ja/MCP.md) | AI アプリから、このアプリを操作する方法を説明しています |
 | [変更履歴](CHANGELOG.ja.md) | バージョンごとの変更点です |
 
