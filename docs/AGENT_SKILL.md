@@ -87,9 +87,11 @@ Follow steps 1 and 2. Check that `project` contains `.agents/skills/gochamazevox
 }
 ```
 
-1. Run `agy` in `project`. Append the following request to the prompt in step 4. “Read `.agents/skills/gochamazevox-v09/SKILL.md` in this working folder and report its version. Use only the `gvread3` connection.” Adjust the connection name if you changed it.
-2. Allow only skill reads and queries or previews on that connection. Check the first `get_app_info` response as in step 4, then compare the counts and exclusions.
-3. The test used `agy --print` with temporary [permission rules](https://antigravity.google/docs/cli-permissions/). If the client needs approval, review the server and tool in an interactive session. To uninstall, remove only the connection and skill you added.
+1. Run `agy` in `project`. If asked to trust the folder, check its location and contents. Type `/gochamazevox`, look for `/gochamazevox-v09` in the suggestions, then clear the input. Open `/mcp` and check for `gvread3` and `preview_generation`.
+2. Start the request in step 4 with “Use only the read-only MCP connection `gvread3`. Check the connection with `get_app_info` first. Use `preview_generation` for each scenario.” Substitute your connection name if you changed it.
+3. At each [permission prompt](https://antigravity.google/docs/cli-permissions/), check the connection and tool. Select `Yes, allow tool call` to allow a single query or preview. Check the connection details in step 4, then compare the counts and exclusions.
+
+Press Ctrl+O to check which skill file was read. If the skill does not load automatically, start a new conversation and add “Read `.agents/skills/gochamazevox-v09/SKILL.md` in this working folder and report its version.” If the connection is missing, compare its name in `/mcp` with the configuration file. To uninstall, remove only the connection and skill you added.
 
 ## 5. Optional production workflow
 
@@ -131,11 +133,12 @@ $requestId = Read-Host 'Original request ID'
 
 ## Tested scope
 
-We tested skill `0.10-automation.3` with app v0.10.1 (DB 9). Each test specified which skill file to read.
+We tested skill `0.10-automation.3` with app v0.10.1 (DB 9). The interactive test in Antigravity CLI 1.5.31 used default permissions, a profile with no older copy of the skill and a prompt naming the MCP connection. The other tests specified the skill path.
 
 | Client | Skill loaded | MCP connection and estimates | Production with user confirmation |
 |---|---|---|---|
 | Codex CLI 0.177.4 (interactive) | Released skill in the working folder | All three estimates in step 4 matched in read-only mode | Untested |
+| Antigravity CLI 1.5.31 (interactive) | Automatically selected the released skill in the working folder | All three estimates in step 4 matched in read-only mode | Untested |
 | Antigravity CLI 1.5.30 (`--print`) | Released skill in the working folder | All three estimates in step 4 matched in read-only mode | Untested |
 | Codex in Orca (Orca CLI 1.4.310) | Direct path to the released skill | One line previewed in production mode | Declining left the data unchanged. After approval, the user listened to the one new take and selected it. A separate confirmation exported both selected takes as individual WAV files. |
 
