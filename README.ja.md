@@ -6,6 +6,8 @@
 
 このページは、GochamazeVox 0.9.0 の画面にある「README の詳しい手順を開く」のリンクから、目的の説明にたどり着けるように残しています。
 
+[Agent Skill の導入と見積もりの例](docs/ja/AGENT_SKILL.md)
+
 ## Google OAuth クライアントの JSON の作り方
 
 この説明は、次のページにあります。

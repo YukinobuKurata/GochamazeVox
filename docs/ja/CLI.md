@@ -2,6 +2,8 @@
 
 # コマンドで生成と書き出しを行う（CLI）
 
+Codex に自然文で追加本数を聞くには、[Agent Skill の導入](AGENT_SKILL.md)をご覧ください。
+
 CLI は、コマンドを入力してアプリを操作する方法です。`gochamazevox.cmd` は PowerShell 専用ではなく、コマンドプロンプトや Git Bash からも実行できます。コマンドプロンプトでは `.\gochamazevox.cmd`、Git Bash では `./gochamazevox.cmd` と入力します。このページの例は、Windows 11 に最初から入っている PowerShell の書き方です。ほかのシェルで使う場合は、`$data` や `@target` などの変数の書き方と、`ConvertFrom-Json` などの PowerShell のコマンドを読み替えてください。
 
 この手順では、同じ PC で起動している GochamazeVox 0.9 系または 0.10 系のうち、DB 9 に対応した版に接続します。GUI で話者とセリフを準備し、生成後は GUI で聞き比べて採用します。[AI アプリから操作する場合](MCP.md)も同じプロジェクトを使います。

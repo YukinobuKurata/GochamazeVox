@@ -2,6 +2,8 @@
 
 # Using MCP (control this app from AI apps)
 
+To ask Codex for an estimate in plain language, follow [Agent Skill setup](AGENT_SKILL.md).
+
 GochamazeVox 0.9 and 0.10 include an **MCP server** that lets AI apps such as Claude Code control this app.
 
 **Words**

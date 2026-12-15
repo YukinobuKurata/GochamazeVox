@@ -158,6 +158,7 @@ Google スプレッドシートで書いた台本を使う場合は、ご自分�
 | [困った時](docs/ja/TROUBLESHOOTING.md) | うまく動かない時の、原因と直し方を説明しています |
 | [Google スプレッドシートの準備](docs/ja/GOOGLE_SHEETS_SETUP.md) | OAuth クライアントの作り方と、ログインの方法を説明しています |
 | [コマンドでの操作（CLI）](docs/ja/CLI.md) | 接続先を確認し、照会・見積もり・生成・書き出しを行います。手順の例は PowerShell で書いています |
+| [Agent Skill の導入](docs/ja/AGENT_SKILL.md) | Codex に台本を照会し、追加テイク数を見積もってもらう |
 | [MCP の使い方](docs/ja/MCP.md) | AI アプリから、このアプリを操作する方法を説明しています |
 | [変更履歴](CHANGELOG.ja.md) | バージョンごとの変更点です |
 

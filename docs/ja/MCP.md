@@ -2,6 +2,8 @@
 
 # MCP の使い方（AI アプリから、このアプリを操作する）
 
+Codex に自然文で追加本数を聞くには、[Agent Skill の導入](AGENT_SKILL.md)をご覧ください。
+
 GochamazeVox 0.9・0.10 には、Claude Code などの AI アプリから、このアプリを操作するための **MCP サーバー**が入っています。
 
 **このガイドで使う言葉**

@@ -154,6 +154,7 @@ For the detailed steps, see **[Google Sheets setup](docs/GOOGLE_SHEETS_SETUP.md)
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | What to do when something goes wrong |
 | [Google Sheets setup](docs/GOOGLE_SHEETS_SETUP.md) | Creating the OAuth client and signing in |
 | [Command line (CLI)](docs/CLI.md) | Verify the connection, query the app, preview generation, generate and export. Examples use PowerShell |
+| [Agent Skill setup](docs/AGENT_SKILL.md) | Ask Codex to estimate additional takes for a script |
 | [Using MCP](docs/MCP.md) | Control this app from AI apps |
 | [Changelog](CHANGELOG.md) | Changes in each version |
 

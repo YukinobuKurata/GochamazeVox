@@ -1,0 +1,106 @@
+[日本語](ja/AGENT_SKILL.md) | **English**
+
+# Estimate additional takes with Codex
+
+Ask “How many more takes do I need to bring each line to three?” The **Agent Skill** provides instructions for the assistant. **MCP** connects it to the running app. The **CLI** lets you run commands yourself.
+
+This walkthrough uses Windows 11, GochamazeVox v0.10.1 (DB 9) and the interactive Codex CLI 0.177.4. The skill version is `0.10-automation.3`. The folder retains its original `v09` identifier. Version 0.8 of the app is outside its scope.
+
+## 1. Prepare a sample and check your installation
+
+Follow [Getting started](GETTING_STARTED.md), then run `app\start.bat`. Check the URL in your browser and identify the expected data folder independently. In the standard layout, `app` and `user-data` are siblings. The latter contains `gochamazevox.sqlite3`. Replace `C:\Tools\GochamazeVox` and port `8766` throughout with your values.
+
+Your AI service may receive lines, speaker names and paths. Review its terms and usage charges. Start with a fictional script. Save this example as UTF-8 CSV, create a project from the file in the app, name it “朝の駅・隔離試験” and assign a working voice to 案内役 in [speaker settings](USER_GUIDE.md). Keep the Japanese column headings and values.
+
+```csv
+ID,並び順,話者,セリフ,読み上げ,生成
+A,10,案内役,今日は晴れです。,きょうははれです。,
+B,20,案内役,朝の電車です。,あさのでんしゃです。,
+C,30,案内役,場面転換。,ばめんてんかん。,しない
+```
+
+## 2. Install in a working folder
+
+Download the [skill ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.10.1/gochamazevox-v09-0.10-automation.3.zip) and its [SHA-256 checksum](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.10.1/gochamazevox-v09-0.10-automation.3.sha256) from the v0.10.1 release. Check that the checksum lists the skill ZIP by name. Keep the app download and checksum elsewhere. Save the two skill files in a new folder called `candidate` and open PowerShell in its parent folder.
+
+If you already have this skill, see the update instructions below. This example installs it for the local `project` folder.
+
+```powershell
+$skillZip = Join-Path $PWD.Path 'candidate\gochamazevox-v09-0.10-automation.3.zip'
+$expected = ((Get-Content -LiteralPath (Join-Path (Split-Path $skillZip) 'gochamazevox-v09-0.10-automation.3.sha256') -Raw) -split '\s+')[0]
+if ($expected -notmatch '^[0-9a-f]{64}$') { throw 'Invalid checksum' }
+if ((Get-FileHash -LiteralPath $skillZip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
+$skills = Join-Path $PWD.Path 'project\.agents\skills'
+if (Test-Path -LiteralPath (Join-Path $skills 'gochamazevox-v09')) { throw 'Already installed' }
+Expand-Archive -LiteralPath $skillZip -DestinationPath $skills
+Get-Item -LiteralPath (Join-Path $skills 'gochamazevox-v09\SKILL.md') | Select-Object FullName
+```
+
+Check for `project\.agents\skills\gochamazevox-v09\SKILL.md`. If the folder name appears twice, move the folder containing SKILL.md directly under skills. Queries use the instructions alone. For optional checks of your own WAV exports and trusted receipts, the included `scripts/verify_export.py` requires Python 3.11 or later.
+
+## 3. Register a read-only connection
+
+Close Codex, back up the active configuration file (usually `%USERPROFILE%\.codex\config.toml`) and append the following section. If the name already exists, inspect that entry or choose a unique name. Use absolute paths for both files and the data folder. Keep spaces inside the quotes.
+
+```toml
+[mcp_servers.gv_skill_qa]
+command = 'C:/Tools/GochamazeVox/app/backend/.venv/Scripts/python.exe'
+args = ['C:/Tools/GochamazeVox/app/backend/mcp_server.py', '--url', 'http://127.0.0.1:8766', '--expect-data-dir', 'C:/Tools/GochamazeVox/user-data', '--read-only']
+```
+
+The server setting applies to your user account. Run `codex` from `project` and start a new conversation. Check that the skill list shows one active `gochamazevox-v09` and that `/mcp` shows `gv_skill_qa`. [Codex skills](https://developers.openai.com/codex/skills/) · [MCP settings](https://developers.openai.com/codex/mcp/)
+
+## 4. Ask for three estimates
+
+> For “朝の駅・隔離試験” in GochamazeVox, estimate additional takes for each scenario independently. (1) Bring lines with no takes to three each. (2) Bring all enabled lines to three each. (3) Add three takes to line B. Explain which lines were excluded and why. Read the instructions in the working folder first. Use only the specified read-only MCP connection to access the app. Do not generate or change anything.
+
+If prompted, check the connection and tool names. Allow only queries and previews. The first call, `get_app_info`, must show the expected port, DB 9, `data_dir_verified: true` and `read_only: true`. Stop on a mismatch. With no pending jobs for A or B and C disabled, expect the following.
+
+| Existing takes | (1) Empty lines to three | (2) All enabled to three | (3) Add three to B |
+|---|---:|---:|---:|
+| Just imported (A 0, B 0) | 6 | 6 | 3 |
+| A 0, B 2 | 3 | 4 | 3 |
+
+Each column starts from the same state. When B already has two takes, scenario 2 adds one to B. Scenario 3 adds three to B. If you see warnings, check the speaker and model settings.
+
+## 5. Optional production workflow
+
+In Orca, follow [Using MCP](MCP.md) to register a separate connection with `--production`. Verify the port, DB 9, data folder match and both `production` and `client_confirmation` set to true.
+
+Tool permission and confirmation of a production request are separate steps. Look at the bottom of the chat where you requested production. Check the port, action, project, script IDs and counts before answering the form yourself. Listen in the app and choose a take in the lower-right Takes panel (「テイク」). Look for 「● 採用」. Export requires a separate confirmation for one WAV per adopted line plus manifests. Stop on refusal, disconnection, expiry or restart. Check generation using the original request ID before considering any new submission.
+
+## 6. Optional CLI checks
+
+Open PowerShell in the app's `app` folder. The CLI operates independently of MCP permissions. Never use it to bypass a restriction or pending confirmation. Run the blocks in order and stop on errors. Replace the port in both the URL and the check.
+
+```powershell
+$target = @('--url', 'http://127.0.0.1:8766', '--expect-data-dir', 'C:\Tools\GochamazeVox\user-data')
+$info = .\gochamazevox.cmd health @target --json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $info.port -ne 8766 -or $info.schema_version -ne 9 -or $info.data_dir_verified -ne $true) { throw 'Check URL and data folder' }
+.\gochamazevox.cmd project list @target --json
+```
+
+Use the project ID from the list to preview a request.
+
+```powershell
+$projectId = Read-Host 'Project ID'
+.\gochamazevox.cmd generate --project-id $projectId --filter ungenerated --takes 3 --mode total --dry-run @target --json
+```
+
+If a previous [CLI](CLI.md) generation request lost its response, use the original request ID to check its status.
+
+```powershell
+$requestId = Read-Host 'Original request ID'
+.\gochamazevox.cmd job status --request-id $requestId @target --json
+```
+
+## Troubleshooting, updates and removal
+
+- If the connection fails, check the running app, URL, Python and script paths and data folder. Recheck in a new chat using the same port.
+- If the skill is missing, check the working folder, double nesting and duplicate names. If a production form is missing, check client support and mode. Stay with queries until confirmation works.
+- To update, close Codex and move the old folder outside skill search paths before extracting the new ZIP. To undo the update, move the new copy aside and restore the old folder.
+- To uninstall, move this skill out of the search path and remove only the TOML section you added. Check both lists in a fresh conversation.
+
+## Tested scope
+
+The candidate was tested for queries and estimates in interactive Codex CLI. Earlier tests covered confirmed production in Codex on Orca, estimates in Antigravity CLI with temporary permissions, direct checks of the MCP server registered for Claude Code, and initialization and tool discovery in Copilot CLI. Gemini CLI remains untested.

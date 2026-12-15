@@ -32,9 +32,27 @@ def test_agent_skill():
     docs = "\n".join((skill / path).read_text(encoding="utf-8")
                      for path in re.findall(r"\((references/[^)]+)\)", body))
     assert {s["name"] for s in specs} == set(re.findall(r"`([a-z_]+)`", docs))
+    cli = (skill / "references/cli.md").read_text(encoding="utf-8")
+    # Only expand the documented PowerShell array. Never execute text from the skill.
+    target = "$target = @('--url', $url, '--expect-data-dir', $data)"
+    assert re.findall(r"(?m)^\$target\s*=.*$", cli) == [target]
+    assert cli.index(target) < cli.index("gochamazevox.cmd")
+    url, data = "http://127.0.0.1:18877", "試験 データ"
     commands = re.findall(r"gochamazevox\.cmd ([^|\n]+)", docs)
-    assert len(commands) >= 6
+    operations = set()
     for command in commands:
-        parse(command.split())
+        words = command.split()
+        assert words.count("@target") == 1 and "--json" in words
+        index = words.index("@target")
+        words[index:index + 1] = ["--url", url, "--expect-data-dir", data]
+        args = parse(words)
+        assert (args.url, args.expect_data_dir) == (url, data)
+        operations.add((args.command, getattr(args, "action", None), getattr(args, "dry_run", False)))
+    assert {
+        ("health", None, False), ("project", "list", False), ("line", "list", False),
+        ("generate", None, True), ("generate", None, False),
+        ("job", "status", False), ("job", "retry", False),
+        ("export", None, True), ("export", None, False),
+    } <= operations
     for obsolete in ("8765", "generate_and_wait", "gochamazevox-cli", ":\\"):
         assert obsolete not in docs + body

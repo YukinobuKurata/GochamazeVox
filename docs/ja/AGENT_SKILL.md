@@ -1,0 +1,106 @@
+**日本語** | [English](../AGENT_SKILL.md)
+
+# Codex で追加テイク数を見積もる
+
+「未生成のセリフを各3本にそろえるには、あと何本必要？」と聞いてみましょう。**Agent Skill** は AI が読む操作手順です。**MCP** が起動中のアプリに接続します。**CLI** は自分でコマンドを入力して操作するときに使えます。
+
+ここでは Windows 11、GochamazeVox v0.10.1（DB 9）、Codex CLI 0.177.4 の対話画面を使います。スキルの版は `0.10-automation.3` です。フォルダー名の `v09` は従来からの識別子です。0.8 系は対象外です。
+
+## 1. 試す台本と接続先を決める
+
+[アプリの導入手順](GETTING_STARTED.md)に沿ってセットアップし、`app\start.bat` で起動します。画面の URL と、使うデータフォルダーを手元で確認してください。標準配置では `app` と `user-data` が隣にあり、データフォルダー直下に `gochamazevox.sqlite3` があります。以下の例のルート `C:\Tools\GochamazeVox` とポート `8766` は実際の値に置き換えます。
+
+照会した台本、話者名、パスなどが AI サービスに渡る場合があります。契約の料金とデータの扱いを確認し、最初は架空の台本を使ってください。次の例を UTF-8 の CSV に保存し、画面の「元の台本から作る」で取り込めます。プロジェクト名を「朝の駅・隔離試験」とし、[話者の設定](USER_GUIDE.md)で「案内役」に使える声を割り当ててください。
+
+```csv
+ID,並び順,話者,セリフ,読み上げ,生成
+A,10,案内役,今日は晴れです。,きょうははれです。,
+B,20,案内役,朝の電車です。,あさのでんしゃです。,
+C,30,案内役,場面転換。,ばめんてんかん。,しない
+```
+
+## 2. 作業フォルダーにスキルを置く
+
+v0.10.1 の配布ページから、[スキルの ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.10.1/gochamazevox-v09-0.10-automation.3.zip)と[スキル用の SHA-256 チェックサム](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.10.1/gochamazevox-v09-0.10-automation.3.sha256)をダウンロードします。両方を新しい作業場所の `candidate` に保存し、その親フォルダーで PowerShell を開きます。チェックサムのファイル名欄がスキルの ZIP と一致することを確認してください。アプリ用の ZIP とチェックサムは別の場所に保管します。
+
+既に同名スキルを使っている場合は、末尾の更新手順を先に読んでください。次の例ではこの作業場所の `project` にだけ導入します。
+
+```powershell
+$skillZip = Join-Path $PWD.Path 'candidate\gochamazevox-v09-0.10-automation.3.zip'
+$expected = ((Get-Content -LiteralPath (Join-Path (Split-Path $skillZip) 'gochamazevox-v09-0.10-automation.3.sha256') -Raw) -split '\s+')[0]
+if ($expected -notmatch '^[0-9a-f]{64}$') { throw 'Invalid checksum' }
+if ((Get-FileHash -LiteralPath $skillZip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
+$skills = Join-Path $PWD.Path 'project\.agents\skills'
+if (Test-Path -LiteralPath (Join-Path $skills 'gochamazevox-v09')) { throw 'Already installed' }
+Expand-Archive -LiteralPath $skillZip -DestinationPath $skills
+Get-Item -LiteralPath (Join-Path $skills 'gochamazevox-v09\SKILL.md') | Select-Object FullName
+```
+
+`project\.agents\skills\gochamazevox-v09\SKILL.md` が見つかれば完了です。同名フォルダーが二重になった場合は、SKILL.md のある階層を直接 skills の下に置きます。照会だけなら同梱の Python スクリプトの実行は不要です。書き出し後の照合には、必要に応じて Python 3.11 以降で `scripts/verify_export.py` を使えます。対象は自分で保存した WAV の受領票と出力です。
+
+## 3. 照会専用の接続を登録する
+
+Codex を閉じ、使用中の設定ファイル（通常は `%USERPROFILE%\.codex\config.toml`）を別名で保存してから、次の節を追記します。同名の節がある場合は重複を避け、別名にするか既存設定を確認してください。2つのファイルと保存先は絶対パスで入力します。パス内の空白も引用符の中に入れます。
+
+```toml
+[mcp_servers.gv_skill_qa]
+command = 'C:/Tools/GochamazeVox/app/backend/.venv/Scripts/python.exe'
+args = ['C:/Tools/GochamazeVox/app/backend/mcp_server.py', '--url', 'http://127.0.0.1:8766', '--expect-data-dir', 'C:/Tools/GochamazeVox/user-data', '--read-only']
+```
+
+この設定はユーザー単位です。スキルを置いた `project` で `codex` を起動し、新しい会話を開きます。スキル一覧で `gochamazevox-v09` が1件、`/mcp` で `gv_skill_qa` が有効になっているか確認します。[Codex のスキル設定](https://developers.openai.com/codex/skills/)・[MCP 設定](https://developers.openai.com/codex/mcp/)
+
+## 4. 追加本数を聞く
+
+> GochamazeVox の「朝の駅・隔離試験」で、①未生成のセリフだけを各3テイクにそろえる場合、②生成対象の全セリフを各3テイクにそろえる場合、③台本ID B に3テイク追加する場合に、何本ずつ追加が必要ですか？ それぞれ今の状態から見積もり、対象と除外理由を教えてください。照会専用の接続だけを使い、生成や変更はしないでください。 作業フォルダーの操作手順を先に読み、アプリへの接続は指定したMCPだけに限定してください。
+
+ツール使用の確認が出たら接続名と操作を読み、照会と見積もりだけを許可します。最初の `get_app_info` でポート、DB 9、`data_dir_verified: true`、`read_only: true` を照合します。違っていたら止めてください。生成対象の A と B に待機中のジョブがなく、C は対象外の場合の目安です。
+
+| 現在のテイク数 | ① 未生成だけ各3本 | ② 全対象を各3本 | ③ B に3本追加 |
+|---|---:|---:|---:|
+| 取り込み直後（A 0本、B 0本） | 6本 | 6本 | 3本 |
+| A 0本、B 2本 | 3本 | 4本 | 3本 |
+
+各列は同じ開始状態からの見積もりです。B に2本あるとき、②では不足する1本、③では指定した3本が B の追加分です。警告が出た場合は話者やモデルの設定を確認します。
+
+## 5. 制作を依頼する場合
+
+Orca で本人確認付き制作を試す場合は、[MCP の使い方](MCP.md)に沿って別の登録名で `--production` を指定します。ポート、DB 9、保存先一致、`production` と `client_confirmation` がともに true であることを確認します。
+
+ツールの使用許可に続き、制作を依頼したチャットの末尾に実行内容の確認フォームが出ます。ポート、操作名、プロジェクト、台本 ID、本数を確認して本人が回答します。生成後はアプリで試聴し、右下の「テイク」で採用します。「● 採用」が目印です。書き出しは別の確認で、採用済みの行別 WAV と管理ファイルが対象です。拒否・切断・期限切れ・再起動時は処理を止め、生成は同じ依頼 ID で状態を確認します。結果が分かるまで再送しません。
+
+## 6. 自分で CLI を使う場合
+
+アプリの `app` フォルダーで PowerShell を開きます。MCP の照会専用設定は CLI に引き継がれません。本人確認や権限の制限を CLI で代行しないでください。各例は順に実行し、エラーがあれば停止します。URL と照合するポートは両方書き換えてください。
+
+```powershell
+$target = @('--url', 'http://127.0.0.1:8766', '--expect-data-dir', 'C:\Tools\GochamazeVox\user-data')
+$info = .\gochamazevox.cmd health @target --json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $info.port -ne 8766 -or $info.schema_version -ne 9 -or $info.data_dir_verified -ne $true) { throw 'Check URL and data folder' }
+.\gochamazevox.cmd project list @target --json
+```
+
+一覧から対象の ID を入力して見積もります。
+
+```powershell
+$projectId = Read-Host 'Project ID'
+.\gochamazevox.cmd generate --project-id $projectId --filter ungenerated --takes 3 --mode total --dry-run @target --json
+```
+
+[CLI](CLI.md) で以前に生成を依頼し、結果が分からない場合だけ、記録した元の依頼 ID を使います。
+
+```powershell
+$requestId = Read-Host 'Original request ID'
+.\gochamazevox.cmd job status --request-id $requestId @target --json
+```
+
+## 困ったときと取り外し
+
+- 接続できない場合はアプリの起動、URL、Python とスクリプトのパス、保存先を確認し、新規会話で再確認します。別のポートに切り替えないでください。
+- スキルが見えない場合は作業フォルダー、二重展開、同名スキルの重複を調べます。制作フォームが出ない場合はクライアントの対応と接続モードを確認し、照会までにとどめます。
+- 更新時は Codex を閉じ、旧フォルダーをスキル検索範囲外に退避してから新しい ZIP を展開します。元に戻すには新版を退避し、旧版を元の場所に戻します。
+- 取り外すにはこのスキルフォルダーを検索範囲外に移し、今回追加した TOML の節だけを取り除きます。新しい会話で一覧を確認してください。
+
+## 確認した範囲
+
+今回の候補は通常の Codex CLI で照会と見積もりを検証しました。従来版で Orca 上の Codex は本人確認付き制作、Antigravity CLI は試験用権限での見積もり、Claude Code は登録済み MCP の直接照合、Copilot CLI は接続初期化とツール一覧まで確認しました。Gemini CLI は未確認です。
