@@ -128,17 +128,21 @@ $requestId = Read-Host 'Original request ID'
 
 - If the connection fails, check the running app, URL, Python and script paths and data folder. Recheck in a new chat using the same port.
 - If the skill is missing, check the working folder, double nesting and duplicate names. If a production form is missing, check client support and mode. Stay with queries until confirmation works.
-- To update, close the client and move the old folder outside skill search paths before extracting the new ZIP. To undo the update, move the new copy aside and restore the old folder.
+- Before updating, close the client and look for folders named `gochamazevox-v09`. In Antigravity CLI, check the project's `.agents/skills/` as well as `~/.agents/skills/` and `~/.gemini/config/skills/`. Moving a shared skill affects other projects too.
+- Record each location and the `metadata.version` in its `SKILL.md`. In PowerShell, check each folder with `Get-Item -LiteralPath 'full path to the folder' | Select-Object FullName, LinkType, Target`. If the type is `Junction`, record its target too.
+- Move the old skill outside the search paths before installing the new ZIP as in step 2. If a junction points to the same folder, move the junction first and move the physical folder only once.
+- To roll back, close the client, move the new copy outside the search paths and restore the original folders followed by any junctions. After either change, restart the client and try the estimates in step 4 in a fresh chat. Even if only one suggestion appears, check the path of the `SKILL.md` the client actually read in the tool history and verify the version in that file.
 - To uninstall, move this skill out of the search path and, for Codex, remove only the TOML section you added. Check both lists in a fresh conversation.
 
 ## Tested scope
 
-We tested skill `0.10-automation.3` with app v0.10.1 (DB 9). The interactive test in Antigravity CLI 1.5.31 used default permissions, a profile with no older copy of the skill and a prompt naming the MCP connection. The other tests specified the skill path.
+We tested skill `0.10-automation.3` with app v0.10.1 (DB 9). The interactive test in Antigravity CLI 1.5.31 used default permissions, a profile with no older copy of the skill and a prompt naming the MCP connection. The update and rollback test with `--print` in the same CLI also omitted the skill path. When shared version `0.10-automation.2` and the project copy were both present, the interactive menu showed one suggestion and `--print` read the project copy. This result applies to the layout we tested. The other tests specified the skill path.
 
 | Client | Skill loaded | MCP connection and estimates | Production with user confirmation |
 |---|---|---|---|
 | Codex CLI 0.177.4 (interactive) | Released skill in the working folder | All three estimates in step 4 matched in read-only mode | Untested |
 | Antigravity CLI 1.5.31 (interactive) | Automatically selected the released skill in the working folder | All three estimates in step 4 matched in read-only mode | Untested |
+| Antigravity CLI 1.5.31 (`--print`) | Verified the original, released and restored versions by path and hash | All three estimates matched after updating. Ungenerated lines needed 3 takes before updating and after rollback | Untested |
 | Antigravity CLI 1.5.30 (`--print`) | Released skill in the working folder | All three estimates in step 4 matched in read-only mode | Untested |
 | Codex in Orca (Orca CLI 1.4.310) | Direct path to the released skill | One line previewed in production mode | Declining left the data unchanged. After approval, the user listened to the one new take and selected it. A separate confirmation exported both selected takes as individual WAV files. |
 
