@@ -11,14 +11,21 @@ from typing import Any
 from app.local_client import ToolError
 from app.operations import _IDS, _NON_EMPTY_STR, Tools
 
+_LINE_IDS = {**_IDS, "items": _NON_EMPTY_STR}
+
 ACTIONS = {
-    "csv": ("CSVを新規プロジェクトに取り込む", {"name": _NON_EMPTY_STR, "filename": _NON_EMPTY_STR}),
+    "csv": ("CSVを新規プロジェクトに取り込む", {"name": _NON_EMPTY_STR, "filename": _NON_EMPTY_STR},
+            ["name", "filename"]),
     "reading": ("読みだけを1行変更する", {"project_id": _NON_EMPTY_STR, "line_id": _NON_EMPTY_STR,
-                                 "reading": _NON_EMPTY_STR}),
+                                 "reading": _NON_EMPTY_STR},
+                ["project_id", "line_id", "reading"]),
     "generation": ("ローカル音声生成（LoRAなし）", {
         "project_id": _NON_EMPTY_STR, "line_ids": _IDS, "count": {"type": "integer", "minimum": 1, "maximum": 20},
-        "mode": {"type": "string", "enum": ["total", "add"]}, "request_id": _NON_EMPTY_STR}),
-    "export": ("採用済みの行別WAVのみを既定の保存先へ出力", {"project_id": _NON_EMPTY_STR}),
+        "mode": {"type": "string", "enum": ["total", "add"]}, "request_id": _NON_EMPTY_STR},
+        ["project_id", "line_ids", "count", "mode", "request_id"]),
+    "export": ("採用済みの行別WAVのみを既定の保存先へ出力（line_ids指定時は対象セリフのみ）",
+               {"project_id": _NON_EMPTY_STR, "line_ids": _LINE_IDS},
+               ["project_id"]),
 }
 INSTRUCTIONS = (
     "GochamazeVox 制作専用。最初に get_app_info で接続を確認。prepare_* は見積もり。"
@@ -66,8 +73,16 @@ def _project_confirmation(operation: str, args: dict, quote: dict, port: int) ->
             head.append(f"台本ID {line}／{speaker}／追加 {row['add']}本")
     else:
         rows = quote["adopted"]
+        if quote.get("scope") == "selected":
+            requested = quote.get("requested_count", len(args.get("line_ids") or ()))
+            skipped = quote.get("skipped_count", max(0, requested - quote["audio_count"]))
+            summary = f"指定 {requested}セリフのうち採用済み音声 {quote['audio_count']}セリフ"
+            if skipped:
+                summary += f"（出力対象外 {skipped}セリフ）"
+        else:
+            summary = f"このプロジェクトの採用済み音声 {quote['audio_count']}セリフ"
         head.extend([
-            f"このプロジェクトの採用済み音声 {quote['audio_count']}セリフ",
+            summary,
             f"出力　行別WAV {quote['audio_count']}本、管理ファイル2件",
             "保存先　このアプリの既定の書き出しフォルダー",
         ])
@@ -110,6 +125,7 @@ class Production:
         self.client = tools.client
         self.ask = ask
         self.instance = None
+        self.automation: list[str] = []
         self.pending: dict[str, tuple] = {}
         self.enabled = False
         allowed = allowed | {"list_speakers", "get_speaker", "get_request"}
@@ -117,10 +133,10 @@ class Production:
         self.handlers = {name: self.guarded(handler) for name, handler in tools.handlers.items()
                          if name in allowed}
         self.handlers["get_app_info"] = self.info
-        for operation, (label, fields) in ACTIONS.items():
+        for operation, (label, fields, required) in ACTIONS.items():
             tools._add("prepare_" + operation, label + "見積もり。CSVはproduction-inbox内のファイル名のみ。"
                        "変更なし。確認番号は15分・1回限り。",
-                       {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False},
+                       {"type": "object", "properties": fields, "required": required, "additionalProperties": False},
                        lambda args, op=operation: self.prepare(op, args))
             self.specs.append(tools.specs[-1])
             self.handlers["prepare_" + operation] = tools.handlers["prepare_" + operation]
@@ -144,22 +160,29 @@ class Production:
         if token != self.instance:
             self.pending.clear()
         self.instance = None
+        self.automation = []
         if not info.get("data_dir_verified") or not isinstance(token, str) or not re.fullmatch("[0-9a-f]{32}", token):
             raise ToolError({"error": "unsupported_automation"})
         self.instance = token
+        self.automation = list(info.get("automation") or [])
         return {key: info[key] for key in ("app_name", "version", "schema_version", "automation",
                                             "port", "data_dir_verified")} | {
             "read_only": False, "production": True, "client_confirmation": self.enabled,
         }
 
     def check(self):
-        if not self.instance or self.client.call("GET", "/app/info").get("production_instance") != self.instance:
+        info = self.client.call("GET", "/app/info") if self.instance else None
+        if not info or info.get("production_instance") != self.instance:
             self.pending.clear()
             self.instance = None
+            self.automation = []
             raise ToolError({"error": "verify_connection"})
+        self.automation = list(info.get("automation") or [])
 
     def prepare(self, operation, args):
         self.check()
+        if operation == "export" and "line_ids" in args and "production_export_selected" not in self.automation:
+            raise ToolError({"status": 409, "error": "unsupported_automation"})
         path = f"/production/{self.instance}/{operation}"
         response = self.client.call("POST", path, args)
         field = "preview_id" if operation == "csv" else "preview_token"
@@ -179,6 +202,9 @@ class Production:
                    + json.dumps([args, display], ensure_ascii=False, separators=(",", ":")))
         elif operation in ("generation", "export"):
             quote = response if operation == "generation" else response["changes"]
+            if operation == "export" and "line_ids" in args:
+                if quote.get("scope") != "selected" or quote.get("requested_count") != len(args["line_ids"]):
+                    raise ToolError({"status": 409, "error": "unsupported_automation"})
             msg = _project_confirmation(operation, args, quote, self.client.port)
         else:
             msg = (f"GochamazeVox 制作 / 127.0.0.1:{self.client.port}\n{ACTIONS[operation][0]}\n"

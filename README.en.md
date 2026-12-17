@@ -9,6 +9,12 @@
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
 </p>
 
+**Intro video: As Voices Gather, the Curtain Rises (Japanese audio and captions)**
+
+https://github.com/user-attachments/assets/dc353c41-a7da-4acc-9708-a00068c853c9
+
+[Watch on YouTube](https://www.youtube.com/watch?v=a9RUDLn-vVo)
+
 **Intro video: As Many Voices as There Are Stars (Japanese audio and captions)**
 
 https://github.com/user-attachments/assets/9f270d4f-8847-4dca-964c-68d158fa9a14
@@ -21,12 +27,6 @@ https://github.com/user-attachments/assets/cbfa1b5c-e0d4-44bf-a9dc-f4c3f00dfb3a
 
 [Watch on YouTube](https://www.youtube.com/watch?v=H03_h1NZexI)
 
-**Intro video: Minutes to Curtain (Japanese audio and captions)**
-
-https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
-
-[Watch on YouTube](https://www.youtube.com/watch?v=rsKDuvqAJFE)
-
 **Intro video: How to use the app (v0.9.0 interface, Japanese audio and captions)**
 
 https://github.com/user-attachments/assets/66c8a49c-3c0d-489f-98f6-3fd109f1fc7b
@@ -35,7 +35,7 @@ https://github.com/user-attachments/assets/66c8a49c-3c0d-489f-98f6-3fd109f1fc7b
 
 GochamazeVox is an app that makes voice audio for the lines of characters in a script, such as a story or a dialogue drama.
 
-You can register a particular voice as a "speaker" (character), generate several clips of one line at once, generate many lines in one batch, compare the clips and choose with 5-star ratings, set the speaking speed, register several scripts, manage the audio for each script, generate with the cloud GPUs of Google Colab, and control the app from AI agents through MCP.
+You can register a particular voice as a "speaker" (character), generate several clips of one line at once, generate many lines in one batch, compare the clips and choose with 5-star ratings, set the speaking speed, register several scripts, manage the audio for each script, generate with the cloud GPUs of Google Colab, and work with AI agents through an Agent Skill, MCP and the CLI.
 
 Note: this is an app for Windows 11. It uses the voice generation AI model [**Irodori-TTS**](https://github.com/Aratako/Irodori-TTS) v5.
 
@@ -44,25 +44,11 @@ Note: this is an app for Windows 11. It uses the voice generation AI model [**Ir
 
 ---
 
-## What it does
+## Screens
 
 <p align="center">
   <img src="docs/images/readme-project-en.png" alt="The Projects screen shows the line list on the left (with speakers Uki Ugayama, Kasane Mochigusa and Akari Koketsubaki), line details at the top right, and star-rated takes at the bottom right" width="100%" />
 </p>
-
-| Step | Details |
-|---|---|
-| Import the script | Google Sheets, Excel, CSV, or pasted text. Your edits can be written back to the source script |
-| Set up voices | For each speaker, register reference audio (recordings whose voice is imitated), a voice description in words, a LoRA, and more. Fix pronunciation with dictionaries |
-| Make | Make several clips per line (on this PC's GPU or on Google Colab). One clip is called a "take" |
-| Choose | Compare takes with waveforms, rate them with ★, and "adopt" the one to use. Actions can be undone with Ctrl+Z |
-| Export | Put the adopted audio into one folder with export file names, plus one combined audio file (WAV), subtitles (SRT), and a manifest (CSV and JSON) |
-| Protect | Daily automatic backups, full backup and restore, and project ZIPs |
-| Use from AI | Query scripts and takes and preview generation through MCP. Clients that support human confirmation can also request generation and export adopted audio |
-
----
-
-## Screens
 
 <table>
   <tr>
@@ -107,9 +93,69 @@ Note: this is an app for Windows 11. It uses the voice generation AI model [**Ir
       <strong>Export</strong><br />
       Export adopted takes with export file names. You can also create subtitles (SRT) and a combined audio file (WAV).
     </td>
-    <td width="50%"></td>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-ai-estimate-en.png" alt="The Codex CLI window shows the request for project 朝の駅・隔離試験 and the answer: additional takes for three scenarios (3, 4 and 3), the excluded lines and why, and a note that nothing was generated or changed" width="100%" /><br />
+      <strong>Ask an AI agent for an estimate</strong><br />
+      An example in Codex CLI. Following the Agent Skill, the agent estimates additional takes through a read-only MCP connection.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-ai-confirm-ja.png" alt="At the bottom of a Codex chat in Orca, the GochamazeVox confirmation form shows the connection 127.0.0.1:18766, the action Generate audio, project 朝の駅・隔離試験 and one take to add for script ID A, followed by Yes and No (form text in Japanese)" width="100%" /><br />
+      <strong>Confirm before an AI agent's action runs</strong><br />
+      The confirmation form that appears when an AI agent (Codex on Orca) asks, through MCP, to generate or export audio. It runs only after you check the connection, project and number of takes and approve. In v0.10.1 the form text is in Japanese.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-activity-en.png" alt="The Activity window lists rating and adoption from the GUI, and generation requests and results from MCP and the CLI, newest first" width="100%" /><br />
+      <strong>Check the activity</strong><br />
+      Changes made by AI agents or the CLI are recorded in this app's Activity window. The Origin column tells GUI (this app's screen), MCP and the CLI apart.
+    </td>
   </tr>
 </table>
+
+---
+
+## What it does
+
+| Step | Details |
+|---|---|
+| Import the script | Google Sheets, Excel, CSV, or pasted text. Your edits can be written back to the source script |
+| Set up voices | For each speaker, register reference audio (recordings whose voice is imitated), a voice description in words, a LoRA, and more. Fix pronunciation with dictionaries |
+| Make | Make several clips per line (on this PC's GPU or on Google Colab). One clip is called a "take" |
+| Choose | Compare takes with waveforms, rate them with ★, and "adopt" the one to use. Actions can be undone with Ctrl+Z |
+| Export | Put the adopted audio into one folder with export file names, plus one combined audio file (WAV), subtitles (SRT), and a manifest (CSV and JSON) |
+| Protect | Daily automatic backups, full backup and restore, and project ZIPs |
+| Work with AI agents | Ask AI agents such as Codex to check scripts and takes and to estimate generation. AI apps that support confirmation forms can also request generation and export of adopted audio. See [Working with AI agents](#working-with-ai-agents) below |
+
+### Working with AI agents
+
+You can ask AI agents such as Codex to do work in this app in plain language. For example, ask "How many more takes do I need to bring each line with no takes to three?" and the agent checks this app and answers.
+
+| Part | Role | Guide |
+|---|---|---|
+| Agent Skill | Instructions for the agent on how to use this app: how to verify the connection, how to estimate takes and how to handle confirmation. Download the ZIP file from the [v0.10.1 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1) | [Agent Skill setup](docs/AGENT_SKILL.md) |
+| MCP | Lets an AI app connect to this app while it is running. You can register a read-only connection (query and estimate only) and a production connection with confirmation separately | [Using MCP](docs/MCP.md) |
+| Command line (CLI) | Type commands to query, estimate, generate and export | [Command line (CLI)](docs/CLI.md) |
+
+We recommend starting with the Agent Skill and a read-only MCP connection.
+
+With the CLI, you can list projects and estimate generation while verifying the connection, for example (replace `PROJECT_ID` with a project `id` from the list):
+
+```powershell
+$target = @('--url', 'http://127.0.0.1:8766', '--expect-data-dir', 'C:\Tools\GochamazeVox\user-data')
+.\gochamazevox.cmd project list @target --json
+.\gochamazevox.cmd generate --project-id PROJECT_ID --filter ungenerated --takes 3 --mode total --dry-run @target --json
+```
+
+Safety when you work with AI:
+
+- Neither MCP nor the CLI can delete, restore or change settings. You cannot hand those actions to AI.
+- With a production MCP connection, generation and export run only after you review the details in the confirmation form shown by the AI app and approve them.
+- MCP and the CLI verify the port and data folder you specify, so they do not operate on the wrong app or data.
+- In the Agent Skill workflow, you rate (★) and adopt takes yourself in this app.
+- The **Activity** window shows in its Origin column whether each change came from the GUI (this app's screen), MCP or the CLI.
+
+The tested AI apps and scope are listed in [Agent Skill setup](docs/AGENT_SKILL.md#tested-scope) and [Using MCP](docs/MCP.md). Confirmation forms and button names differ between AI apps.
 
 ---
 
@@ -162,7 +208,7 @@ For the detailed steps, see **[Google Sheets setup](docs/GOOGLE_SHEETS_SETUP.md)
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | What to do when something goes wrong |
 | [Google Sheets setup](docs/GOOGLE_SHEETS_SETUP.md) | Creating the OAuth client and signing in |
 | [Command line (CLI)](docs/CLI.md) | Verify the connection, query the app, preview generation, generate and export. Examples use PowerShell |
-| [Agent Skill setup](docs/AGENT_SKILL.md) | Ask Codex to estimate additional takes for a script |
+| [Agent Skill setup](docs/AGENT_SKILL.md) | Install the Agent Skill and ask AI agents such as Codex to estimate additional takes |
 | [Using MCP](docs/MCP.md) | Control this app from AI apps |
 | [Changelog](CHANGELOG.md) | Changes in each version |
 

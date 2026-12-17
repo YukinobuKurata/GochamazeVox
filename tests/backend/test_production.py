@@ -253,3 +253,138 @@ def test_wrong_instance_and_output_folder(make_client, tmp_path):  # noqa: F811
     refused(s, p)
     assert not list(external.iterdir())
     assert not list(container(c).paths.exports_dir.rglob("*.wav"))
+
+
+def test_selected_export_confirmation_and_boundaries(make_client, tmp_path, monkeypatch):  # noqa: F811
+    c = make_client()
+    pid, ids = setup_project(c, [*[{} for _ in range(10)], {"generate": False}])
+    other_pid, other_ids = setup_project(c, [{}], with_character=False)
+    assert other_pid != pid
+    s = start(c)
+    apply(s, call(s, "prepare_generation", project_id=pid, line_ids=ids[:9], count=2, mode="total",
+                  request_id="sel-gen"))
+    wait_idle(c)
+    for lid in ids[:9]:
+        tks = takes_of(c, lid)
+        assert c.post(f"/api/v1/lines/{lid}/adopt", json={"take_id": tks[0]["id"]}).is_success
+    saved = json.dumps({"audio_format": "mp3", "combined_srt": True, "combined_wav": True, "per_line_srt": True})
+    with container(c).db.transaction() as conn:
+        conn.execute("UPDATE projects SET export_prefs_json=? WHERE id=?", (saved, pid))
+
+    # 1. Reversed line_ids + unadopted + disabled -> script order, exact counts, decline writes nothing.
+    messages = []
+    s.tools.ask = lambda message: messages.append(message) or False
+    requested = [ids[4], ids[1], ids[9], ids[10]]
+    quote = call(s, "prepare_export", project_id=pid, line_ids=requested)
+    changes = quote["changes"]
+    assert changes["scope"] == "selected"
+    assert changes["requested_count"] == 4
+    assert changes["skipped_count"] == 2
+    assert changes["audio_count"] == 2
+    assert [row["line_id"] for row in changes["adopted"]] == [ids[1], ids[4]]
+    refused(s, quote)
+    msg = messages[-1]
+    assert "指定 4セリフのうち採用済み音声 2セリフ（出力対象外 2セリフ）" in msg
+    assert "出力　行別WAV 2本、管理ファイル2件" in msg
+    first_label = f"台本ID {changes['adopted'][0]['id']}／テイク 1"
+    second_label = f"台本ID {changes['adopted'][1]['id']}／テイク 1"
+    assert msg.index(first_label) < msg.index(second_label)
+    assert not list(container(c).paths.exports_dir.rglob("*.wav"))
+
+    # 2. Approve selected export -> only 2 WAVs, verify_export passes with full lines snapshot, GUI prefs preserved.
+    s.tools.ask = lambda message: messages.append(message) or True
+    quote = call(s, "prepare_export", project_id=pid, line_ids=requested)
+    all_lines = call(s, "list_lines", project_id=pid)
+    receipt = apply(s, quote)
+    assert receipt["audio_count"] == 2
+    assert [item["line_id"] for item in receipt["verification"]["items"]] == [ids[1], ids[4]]
+    verifier = Path(__file__).parents[2] / "skills/gochamazevox-v09/scripts/verify_export.py"
+    if verifier.is_file():
+        report = runpy.run_path(str(verifier))["verify"](receipt, lines=all_lines)
+        assert report["verified"] and report["snapshot_checked"] and report["adopted"] == 2
+    with container(c).db.readonly() as conn:
+        assert conn.execute("SELECT export_prefs_json FROM projects WHERE id=?", (pid,)).fetchone()[0] == saved
+
+    # 3. Over 8 adopted selected lines -> shows "ほか 1セリフ" without skipped label.
+    s.tools.ask = lambda message: messages.append(message) or False
+    quote9 = call(s, "prepare_export", project_id=pid, line_ids=ids[:9])
+    assert quote9["changes"]["requested_count"] == 9 and quote9["changes"]["skipped_count"] == 0
+    refused(s, quote9)
+    assert "指定 9セリフのうち採用済み音声 9セリフ\n" in messages[-1]
+    assert "出力対象外" not in messages[-1]
+    assert "ほか 1セリフ" in messages[-1]
+
+    # 4. Invalid selections and no-audio selections must be rejected (never silently widened to all).
+    for bad in ([], [""], ["   "], [ids[0], ids[0]], ["missing-id"], [other_ids[0]], [ids[9], ids[10]]):
+        err, failed = tool(s, "prepare_export", project_id=pid, line_ids=bad)
+        assert failed, (bad, err)
+    assert c.post(f"/api/v1/production/{container(c).production_instance}/export",
+                  json={"project_id": pid, "line_ids": []}).status_code == 422
+
+    # 5. Token cross-use (all vs selected) and post-preview state changes -> 409 preview_changed.
+    s.tools.ask = lambda _: True
+    pid2, ids2 = setup_project(c, [{}, {}], with_character=False)
+    apply(s, call(s, "prepare_generation", project_id=pid2, line_ids=ids2[:1], count=1, mode="add",
+                  request_id="sel-gen-2"))
+    wait_idle(c)
+    tk2 = takes_of(c, ids2[0])[0]
+    assert c.post(f"/api/v1/lines/{ids2[0]}/adopt", json={"take_id": tk2["id"]}).is_success
+    prod_ep = f"/api/v1/production/{container(c).production_instance}/export"
+    all_tok = c.post(prod_ep, json={"project_id": pid2}).json()["preview_token"]
+    sel_tok = c.post(prod_ep, json={"project_id": pid2, "line_ids": [ids2[0]]}).json()["preview_token"]
+    assert c.post(prod_ep, json={"project_id": pid2, "line_ids": [ids2[0]], "preview_token": all_tok}).status_code == 409
+    assert c.post(prod_ep, json={"project_id": pid2, "preview_token": sel_tok}).status_code == 409
+    assert c.post(prod_ep, json={"project_id": pid2, "line_ids": ids2, "preview_token": sel_tok}).status_code == 409
+
+    # Post-preview changes: adoption switch, source_id rename, project rename, disabled line re-enabled.
+    s.tools.ask = lambda _: True
+    q_adopt = call(s, "prepare_export", project_id=pid, line_ids=[ids[0]])
+    assert c.post(f"/api/v1/lines/{ids[0]}/adopt", json={"take_id": takes_of(c, ids[0])[1]["id"]}).is_success
+    refused(s, q_adopt)
+
+    q_src = call(s, "prepare_export", project_id=pid, line_ids=[ids[0]])
+    with container(c).db.transaction() as conn:
+        conn.execute("UPDATE lines SET source_id_text=? WHERE id=?", ("改名後ID", ids[0]))
+    refused(s, q_src)
+
+    q_proj = call(s, "prepare_export", project_id=pid, line_ids=[ids[0]])
+    with container(c).db.transaction() as conn:
+        conn.execute("UPDATE projects SET name=? WHERE id=?", ("改名後作品", pid))
+    refused(s, q_proj)
+
+    q_gen = call(s, "prepare_export", project_id=pid, line_ids=[ids[0], ids[10]])
+    with container(c).db.transaction() as conn:
+        conn.execute("UPDATE lines SET generate=1 WHERE id=?", (ids[10],))
+    refused(s, q_gen)
+
+    # 6. Custom destination folder blocks selected export too.
+    external = tmp_path / "custom-selected"
+    external.mkdir()
+    with container(c).db.transaction() as conn:
+        conn.execute("UPDATE projects SET export_prefs_json=? WHERE id=?",
+                     (json.dumps({"folder": str(external)}), pid))
+    err, failed = tool(s, "prepare_export", project_id=pid, line_ids=[ids[0]])
+    assert failed and err["error"]["error"]["code"] == "export_path_invalid"
+    with container(c).db.transaction() as conn:
+        conn.execute("UPDATE projects SET export_prefs_json=? WHERE id=?", ("{}", pid))
+
+    # 7. Old application server without "production_export_selected" rejects line_ids without POSTing,
+    #    while full export (line_ids omitted) remains backward-compatible.
+    orig_call = s.tools.client.call
+    seen_export_posts = []
+
+    def legacy_call(method, path, body=None):
+        if path.endswith("/export"):
+            seen_export_posts.append(body)
+        res = orig_call(method, path, body)
+        if path == "/app/info":
+            res = {**res, "automation": [a for a in res["automation"] if a != "production_export_selected"]}
+        return res
+
+    monkeypatch.setattr(s.tools.client, "call", legacy_call)
+    err, failed = tool(s, "prepare_export", project_id=pid, line_ids=[ids[0]])
+    assert failed and err["error"] == "unsupported_automation"
+    assert not seen_export_posts
+    legacy_all = call(s, "prepare_export", project_id=pid)
+    assert seen_export_posts == [{"project_id": pid}]
+    assert legacy_all["changes"]["audio_count"] == 9

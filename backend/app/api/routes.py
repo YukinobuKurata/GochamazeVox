@@ -25,7 +25,10 @@ def app_info(c: Container = Depends(get_container)) -> dict[str, Any]:
         "app_name": APP_NAME,
         "version": APP_VERSION,
         "production_instance": c.production_instance,
-        "automation": ["jobs", "job_query", "request_id", "generation_preview", "activity", "reviewed_edits", "export_receipt"],
+        "automation": [
+            "jobs", "job_query", "request_id", "generation_preview",
+            "activity", "reviewed_edits", "export_receipt", "production_export_selected",
+        ],
         "schema_version": c.db.user_version(),
         "latest_schema_version": latest_version(),
         "python_version": platform.python_version(),

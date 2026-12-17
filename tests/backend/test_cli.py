@@ -350,3 +350,115 @@ def test_cli_preview_matrix_preview_changed_and_url_isolation(tmp_path, monkeypa
                        "--request-id", "lost-reply", "--wait")
         assert replayed["reconnected"] is True and replayed["done"] == 1
         assert len(client_a.call("GET", "/generation/jobs?active=false")) == jobs_count_before_loss + 1
+
+
+def _stdio_production_export(url: str, data_dir: Path, project_id: str, line_ids: list[str], *, approve: bool):
+    proc = subprocess.Popen(
+        [sys.executable, str(BACKEND / "mcp_server.py"), "--url", url, "--expect-data-dir", str(data_dir), "--production"],
+        cwd=BACKEND, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        encoding="utf-8", text=True,
+    )
+    assert proc.stdin is not None and proc.stdout is not None
+
+    def send(msg: dict):
+        proc.stdin.write(json.dumps(msg, ensure_ascii=False) + "\n")
+        proc.stdin.flush()
+
+    def recv() -> dict:
+        line = proc.stdout.readline()
+        assert line, proc.stderr.read() if proc.stderr else ""
+        return json.loads(line)
+
+    try:
+        send({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+              "params": {"protocolVersion": "2025-06-18", "capabilities": {"elicitation": {}}}})
+        assert recv()["id"] == 1
+        send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        send({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+              "params": {"name": "get_app_info", "arguments": {}}})
+        info_reply = recv()
+        assert info_reply["id"] == 2 and not info_reply["result"]["isError"]
+        send({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+              "params": {"name": "prepare_export", "arguments": {"project_id": project_id, "line_ids": line_ids}}})
+        prep_reply = recv()
+        assert prep_reply["id"] == 3 and not prep_reply["result"]["isError"]
+        prep_body = json.loads(prep_reply["result"]["content"][0]["text"])
+        send({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+              "params": {"name": "apply_production", "arguments": {"review_id": prep_body["review_id"]}}})
+        challenge = recv()
+        assert challenge["method"] == "elicitation/create"
+        prompt_message = challenge["params"]["message"]
+        if approve:
+            send({"jsonrpc": "2.0", "id": challenge["id"],
+                  "result": {"action": "accept", "content": {"approve": True}}})
+        else:
+            send({"jsonrpc": "2.0", "id": challenge["id"], "result": {"action": "decline"}})
+        apply_reply = recv()
+        assert apply_reply["id"] == 4
+        return prep_body, prompt_message, apply_reply["result"]["isError"], json.loads(apply_reply["result"]["content"][0]["text"])
+    finally:
+        proc.stdin.close()
+        proc.wait(timeout=15)
+
+
+def test_production_mcp_and_cli_selected_export_parity(tmp_path):
+    import runpy
+
+    data = tmp_path / "parity data"
+    with local_server(data) as (url, client, holder):
+        pid, ids = setup_project(holder, [
+            {"text": "1行目"},
+            {"text": "2行目未採用"},
+            {"text": "3行目採用非選択"},
+            {"text": "4行目"},
+            {"text": "5行目対象外", "generate": 0},
+        ])
+        assert cli(url, "generate", "--project-id", pid, "--line-id", ids[0], "--line-id", ids[2],
+                   "--line-id", ids[3], "--takes", "1", "--wait")["done"] == 3
+        for idx in (0, 2, 3):
+            tk = client.call("GET", f"/lines/{ids[idx]}/takes")[0]
+            client.call("POST", f"/lines/{ids[idx]}/adopt", {"take_id": tk["id"]})
+
+        # Pass line_ids in reversed order with unadopted + disabled mixed in.
+        requested = [ids[3], ids[0], ids[1], ids[4]]
+
+        # 1. Production MCP decline writes nothing.
+        prep, msg, is_err, declined = _stdio_production_export(url, data, pid, requested, approve=False)
+        assert prep["changes"]["scope"] == "selected" and prep["changes"]["audio_count"] == 2
+        assert "指定 4セリフのうち採用済み音声 2セリフ（出力対象外 2セリフ）" in msg
+        assert is_err and declined["error"] == "approval_declined"
+        assert not list((data / "exports").rglob("*.wav"))
+
+        # 2. Production MCP approve -> selected WAV export.
+        _, _, is_err, mcp_receipt = _stdio_production_export(url, data, pid, requested, approve=True)
+        assert not is_err and mcp_receipt["audio_count"] == 2
+
+        # 3. CLI selected export with equivalent WAV-only options -> must match MCP on target, order, count, SHA-256 and manifests.
+        cli_args = [
+            "export", "--project-id", pid, "--expect-data-dir", str(data),
+            "--no-combined-wav", "--no-combined-srt", "--no-per-line-srt",
+        ]
+        for lid in requested:
+            cli_args.extend(["--line-id", lid])
+        cli_preview = cli(url, *cli_args, "--dry-run")
+        assert cli_preview["audio_count"] == 2 and cli_preview["unadopted_count"] == 1
+        cli_receipt = cli(url, *cli_args)
+
+        assert mcp_receipt["audio_count"] == cli_receipt["audio_count"] == 2
+        assert mcp_receipt["verification"]["items"] == cli_receipt["verification"]["items"]
+        assert [it["line_id"] for it in mcp_receipt["verification"]["items"]] == [ids[0], ids[3]]
+
+        mcp_dir, cli_dir = Path(mcp_receipt["folder"]), Path(cli_receipt["folder"])
+        mcp_manifest = json.loads((mcp_dir / "manifest.json").read_text(encoding="utf-8"))
+        cli_manifest = json.loads((cli_dir / "manifest.json").read_text(encoding="utf-8"))
+        assert mcp_manifest["lines"] == cli_manifest["lines"]
+        assert [row["order"] for row in mcp_manifest["lines"]] == [1, 2, 4]
+        assert (mcp_dir / "manifest.csv").read_bytes() == (cli_dir / "manifest.csv").read_bytes()
+
+        all_lines = client.call("GET", f"/projects/{pid}/lines")["lines"]
+        verifier = Path(__file__).parents[2] / "skills/gochamazevox-v09/scripts/verify_export.py"
+        if verifier.is_file():
+            verify_fn = runpy.run_path(str(verifier))["verify"]
+            for receipt in (mcp_receipt, cli_receipt):
+                report = verify_fn(receipt, lines=all_lines)
+                assert report["verified"] and report["snapshot_checked"] and report["adopted"] == 2

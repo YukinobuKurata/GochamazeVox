@@ -81,9 +81,17 @@ def generation(body: Generation, c: App) -> dict:
                                 no_lora=True, location="local", production=True)
 
 
+class Export(Reviewed):
+    line_ids: list[str] | None = Field(default=None, min_length=1, max_length=5000)
+
+
 @router.post("/export")
-def export(body: Reviewed, c: App) -> dict:
-    request = AudioExportRequest(audio_format="wav", combined_srt=False, combined_wav=False, per_line_srt=False,
-                                 include_verification=True)
+def export(body: Export, c: App) -> dict:
+    request = AudioExportRequest(
+        audio_format="wav", combined_srt=False, combined_wav=False, per_line_srt=False,
+        include_verification=True,
+        scope="selected" if body.line_ids is not None else "all",
+        line_ids=body.line_ids or [],
+    )
     return AudioExportService(c.db, c.paths, c.settings, c.lines).export(
         body.project_id, request, review=Review(body.preview_token))

@@ -101,13 +101,13 @@ Keep the read-only entry. Register the same command, URL and data folder under a
 - Copy a local CSV into `production-inbox` under the data folder. Give `prepare_csv` the filename and a new project name. Use “skip” for excluded rows. Blank means enabled.
 - Use `prepare_reading` with project ID, line ID and the new reading. This preserves the original text.
 - Use `prepare_generation` with project ID, line IDs, count, mode (total or add) and a unique request_id. Generation is local with LoRA disabled.
-- After listening and adopting in the GUI, use `prepare_export` with the project ID to check individual adopted WAVs and manifests. The export preserves the project's GUI preferences. Custom destinations are blocked.
+- After listening and adopting in the GUI, use `prepare_export` with the project ID (and optional `line_ids` to limit the export to specific lines) to check individual adopted WAVs and manifests in script order. The export preserves the project's GUI preferences. Custom destinations are blocked.
 
 Stop here for an estimate. To proceed, pass the returned `review_id` to `apply_production` on the same connection. Review the details and explicitly select the affirmative option in the client before submitting. A review expires after 15 minutes or one attempt. After a decline, timeout, restart, changed input or lost response, inspect current state before proceeding. Use `get_request` for generation. Never blindly resend. Adoption, rejection and ratings stay in the GUI. These controls apply to this MCP entry only. Other clients and the HTTP API retain their own behavior.
 
-For generation and export, check the port, operation, project name and ID in the confirmation form. For generation, the number of new takes is shown separately from the target total. For export, check the selected takes and the number of individual WAV files. If the form omits some lines, check the full estimate for the same request.
+For generation and export, check the port, operation, project name and ID in the confirmation form. For generation, the number of new takes is shown separately from the target total. For export, check whether it covers the whole project or selected lines, along with the adopted takes and the number of individual WAV files (and any excluded count for selected lines). If the form omits some lines, check the full estimate for the same request.
 
-If the MCP adapter has been updated while an older app process is still running, the generation form may omit the project name and script IDs. Check the estimate and internal IDs, or request a fresh estimate after restarting the app.
+If the MCP adapter has been updated while an older app process is still running, the generation form may omit the project name and script IDs, and `prepare_export` with `line_ids` stops with `unsupported_automation`. Check the estimate and internal IDs, or request a fresh estimate after restarting the app.
 
 ### Try queries and production in interactive Claude Code
 

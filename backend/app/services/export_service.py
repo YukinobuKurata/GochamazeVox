@@ -358,10 +358,18 @@ class AudioExportService:
             chosen = [{"line_id": line.id, "take_id": line.audio.take_id,
                        "id": line.values["line_id"], "take": line.values["take_no"]}
                       for line in lines if line.audio]
+            diff: dict[str, Any] = {
+                "project_id": project_id, "project": name, "parent": str(parent),
+                "scope": request.scope,
+                "audio_count": len(chosen), "adopted": chosen, "preferences": prefs.model_dump(),
+            }
+            if request.scope == "selected":
+                diff["requested_count"] = len(request.line_ids)
+                diff["skipped_count"] = len(request.line_ids) - len(chosen)
             preview = review.preview(
-                {"project_id": project_id, "project": name, "parent": str(parent),
-                 "audio_count": len(chosen), "adopted": chosen, "preferences": prefs.model_dump()},
-                [[line.id, line.values, line.subtitle, line.passthrough] for line in lines],
+                diff,
+                [request.scope, sorted(request.line_ids),
+                 [[line.id, line.values, line.subtitle, line.passthrough] for line in lines]],
             )
             if preview:
                 return preview

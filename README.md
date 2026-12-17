@@ -9,6 +9,12 @@
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
 </p>
 
+**紹介動画「声がそろえば、幕が上がる」**
+
+https://github.com/user-attachments/assets/dc353c41-a7da-4acc-9708-a00068c853c9
+
+[YouTubeで見る](https://www.youtube.com/watch?v=a9RUDLn-vVo)
+
 **紹介動画「声の数は、星の数ほど」**
 
 https://github.com/user-attachments/assets/9f270d4f-8847-4dca-964c-68d158fa9a14
@@ -21,12 +27,6 @@ https://github.com/user-attachments/assets/cbfa1b5c-e0d4-44bf-a9dc-f4c3f00dfb3a
 
 [YouTubeで見る](https://www.youtube.com/watch?v=H03_h1NZexI)
 
-**紹介動画「開演まで、あと少し」**
-
-https://github.com/user-attachments/assets/7dd7711a-6063-45ef-a444-5d44c5179061
-
-[YouTubeで見る](https://www.youtube.com/watch?v=rsKDuvqAJFE)
-
 **紹介動画 操作説明（v0.9.0 の画面）**
 
 https://github.com/user-attachments/assets/66c8a49c-3c0d-489f-98f6-3fd109f1fc7b
@@ -35,7 +35,7 @@ https://github.com/user-attachments/assets/66c8a49c-3c0d-489f-98f6-3fd109f1fc7b
 
 GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの台本（脚本）から、登場人物やキャラクターの、セリフの読み上げ音声を作ることができるアプリです。
 
-特定の声を「話者」（キャラクター）として登録できたり、ひとつのセリフを1回で複数個生成できたり、複数のセリフを一括生成できたり、作った音声を聞き比べて5つ星評価で選定したり、話速を指定できたり、複数の台本を登録できたり、台本ごとに音声を管理できたり、Google Colab（グーグルコラボ）のクラウドGPUを利用して生成ができたり、AIエージェントからMCP経由で操作できたり、といったことができます。
+特定の声を「話者」（キャラクター）として登録できたり、ひとつのセリフを1回で複数個生成できたり、複数のセリフを一括生成できたり、作った音声を聞き比べて5つ星評価で選定したり、話速を指定できたり、複数の台本を登録できたり、台本ごとに音声を管理できたり、Google Colab（グーグルコラボ）のクラウドGPUを利用して生成ができたり、Agent Skill・MCP・CLI を使って AI エージェントと連携できたり、といったことができます。
 
 ※Windows 11 向けアプリです。音声生成AIモデルの [**Irodori-TTS**](https://github.com/Aratako/Irodori-TTS) v5 を使用します。
 
@@ -44,25 +44,11 @@ GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの�
 
 ---
 
-## できること
+## 画面の例
 
 <p align="center">
   <img src="docs/images/readme-project-ja.png" alt="プロジェクトの画面。左側にセリフの一覧、右上にセリフの詳細、右下に★で評価したテイクの一覧が表示されている" width="100%" />
 </p>
-
-| 作業の流れ | できること |
-|---|---|
-| 台本を取り込む | Google スプレッドシート・Excel・CSV のファイルから、または文を貼り付けて、台本を取り込みます。このアプリの中で直した内容は、元の台本に書き戻すことができます |
-| 声を決める | 話者ごとに、参照音声（声をまねるための、お手本の録音）・声質（声の特徴の、言葉での指定）・LoRA などを登録します。辞書を使って、言葉の読み方を直すこともできます |
-| 音声を作る | 1つのセリフにつき、何本かの音声を作ります（このパソコンの GPU か、Google Colab を使います）。1回の生成で作られた1本の音声のことを、「テイク」と呼びます |
-| 選ぶ | 波形を見ながらテイクを聞き比べて、★（星）で評価し、実際に使う1本を「採用」します。操作は、キーボードの Ctrl キー＋Z キーで、元に戻すことができます |
-| 書き出す | 採用したテイクを、書き出し用のファイル名を付けて、1つのフォルダに書き出します。すべてのセリフを1つにつないだ音声（WAV）、字幕（SRT）、manifest（CSV・JSON）のファイルも、一緒に書き出せます |
-| データを守る | 毎日の自動バックアップ、全体のバックアップと復元、プロジェクトの ZIP での保存ができます |
-| AI から使う | MCP 対応クライアントで台本とテイクを照会し、生成を見積もれます。本人確認に対応するクライアントでは、生成や採用済み音声の書き出しも依頼できます |
-
----
-
-## 画面の例
 
 <table>
   <tr>
@@ -107,9 +93,69 @@ GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの�
       <strong>書き出す</strong><br />
       採用したテイクを、ファイル名を付けて書き出します。字幕（SRT）やつないだ音声（WAV）も一緒に作れます。
     </td>
-    <td width="50%"></td>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-ai-estimate-ja.png" alt="Codex CLI のウィンドウに、プロジェクト「朝の駅・隔離試験」で3つの条件ごとに追加するテイクの本数（3本・4本・3本）と、対象外のセリフとその理由、生成や変更をしていないことが表示されている" width="100%" /><br />
+      <strong>AI エージェントに見積もりを頼む</strong><br />
+      Codex CLI の画面の例です。Agent Skill の手順に沿って、照会専用の MCP で、追加するテイクの本数を見積もります。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-ai-confirm-ja.png" alt="Orca の Codex のチャットの一番下に、GochamazeVox の確認フォームが表示されている。接続先 127.0.0.1:18766、操作「音声を生成」、プロジェクト「朝の駅・隔離試験」、台本 ID A に追加1本と書かれ、その下に Yes と No の選択肢がある" width="100%" /><br />
+      <strong>AI エージェントの操作は、実行の前に本人が確かめる</strong><br />
+      AI エージェント（Orca の Codex）が、MCP を使って音声の生成や書き出しを頼んだ時に出る、確認フォームの例です。接続先・プロジェクト・本数などを、あなたが確かめて許可した時だけ実行されます。
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/readme-activity-ja.png" alt="「操作履歴」のウィンドウに、GUI での評価と採用、MCP と CLI からの生成の依頼と生成が、新しい順に並んでいる" width="100%" /><br />
+      <strong>操作履歴で確かめる</strong><br />
+      AI や CLI がした操作も、このアプリの「操作履歴」に残ります。「操作元」で、GUI（このアプリの画面）・MCP・CLI を見分けられます。
+    </td>
   </tr>
 </table>
+
+---
+
+## できること
+
+| 作業の流れ | できること |
+|---|---|
+| 台本を取り込む | Google スプレッドシート・Excel・CSV のファイルから、または文を貼り付けて、台本を取り込みます。このアプリの中で直した内容は、元の台本に書き戻すことができます |
+| 声を決める | 話者ごとに、参照音声（声をまねるための、お手本の録音）・声質（声の特徴の、言葉での指定）・LoRA などを登録します。辞書を使って、言葉の読み方を直すこともできます |
+| 音声を作る | 1つのセリフにつき、何本かの音声を作ります（このパソコンの GPU か、Google Colab を使います）。1回の生成で作られた1本の音声のことを、「テイク」と呼びます |
+| 選ぶ | 波形を見ながらテイクを聞き比べて、★（星）で評価し、実際に使う1本を「採用」します。操作は、キーボードの Ctrl キー＋Z キーで、元に戻すことができます |
+| 書き出す | 採用したテイクを、書き出し用のファイル名を付けて、1つのフォルダに書き出します。すべてのセリフを1つにつないだ音声（WAV）、字幕（SRT）、manifest（CSV・JSON）のファイルも、一緒に書き出せます |
+| データを守る | 毎日の自動バックアップ、全体のバックアップと復元、プロジェクトの ZIP での保存ができます |
+| AI エージェントと連携する | Codex などの AI エージェントに、台本やテイクの確認と、生成の見積もりを頼めます。本人の確認に対応した AI アプリでは、生成や、採用した音声の書き出しも頼めます。くわしくは、下の「[AI エージェントとの連携](#ai-エージェントとの連携)」をご覧ください |
+
+### AI エージェントとの連携
+
+Codex などの AI エージェントに、話しかけるように、このアプリの作業を頼めます。たとえば「未生成のセリフを各3本にそろえるには、あと何本必要？」と聞くと、AI がこのアプリに問い合わせて答えます。
+
+| 部品 | 役割 | 説明書 |
+|---|---|---|
+| Agent Skill | AI が読む、このアプリの操作の手順です。接続先の確かめ方、見積もりの出し方、本人の確認の進め方などを、AI に教えます。[v0.10.1 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1)から、ZIP のファイルでダウンロードできます | [Agent Skill の導入](docs/ja/AGENT_SKILL.md) |
+| MCP | AI アプリが、起動しているこのアプリにつなぐための仕組みです。照会専用（調べる・見積もるだけ）と、本人の確認付きの制作用を、別々に登録できます | [MCP の使い方](docs/ja/MCP.md) |
+| コマンドでの操作（CLI） | コマンドを入力して、照会・見積もり・生成・書き出しを行います | [コマンドでの操作（CLI）](docs/ja/CLI.md) |
+
+はじめは、Agent Skill と照会専用の MCP の組み合わせから試すことをおすすめします。
+
+CLI では、たとえば次のように、接続先を照合しながら、プロジェクトの一覧を表示したり、生成の本数を見積もったりできます（`PROJECT_ID` は、一覧に表示されるプロジェクトの `id` に置き換えます）。
+
+```powershell
+$target = @('--url', 'http://127.0.0.1:8766', '--expect-data-dir', 'C:\Tools\GochamazeVox\user-data')
+.\gochamazevox.cmd project list @target --json
+.\gochamazevox.cmd generate --project-id PROJECT_ID --filter ungenerated --takes 3 --mode total --dry-run @target --json
+```
+
+AI に任せる時の、安全のための仕組み：
+
+- 消す・復元する・設定を変えるなど、取り返しのつかない操作は、MCP にも CLI にもありません。AI に任せることはできません。
+- 制作用の MCP では、生成や書き出しは、AI アプリに表示される確認フォームで、あなたが内容を確かめて許可した時だけ行われます。
+- MCP と CLI では、つなぐ先のポートとデータのフォルダを指定して照合し、違うアプリやデータを操作しないようにします。
+- Agent Skill の手順では、テイクの評価（★）と採用は、あなたがこのアプリの画面で行います。
+- 「操作履歴」のウィンドウの「操作元」で、GUI（このアプリの画面）・MCP・CLI のどれから操作したかを確かめられます。
+
+確かめた AI アプリと、確かめた範囲は、「[Agent Skill の導入](docs/ja/AGENT_SKILL.md#確認した範囲)」と「[MCP の使い方](docs/ja/MCP.md)」に書いてあります。確認フォームの見え方やボタンの名前は、AI アプリによって違います。
 
 ---
 
@@ -166,7 +212,7 @@ Google スプレッドシートで書いた台本を使う場合は、ご自分�
 | [困った時](docs/ja/TROUBLESHOOTING.md) | うまく動かない時の、原因と直し方を説明しています |
 | [Google スプレッドシートの準備](docs/ja/GOOGLE_SHEETS_SETUP.md) | OAuth クライアントの作り方と、ログインの方法を説明しています |
 | [コマンドでの操作（CLI）](docs/ja/CLI.md) | 接続先を確認し、照会・見積もり・生成・書き出しを行います。手順の例は PowerShell で書いています |
-| [Agent Skill の導入](docs/ja/AGENT_SKILL.md) | Codex に台本を照会し、追加テイク数を見積もってもらう |
+| [Agent Skill の導入](docs/ja/AGENT_SKILL.md) | Agent Skill を入れて、Codex などの AI エージェントに、追加するテイクの本数を見積もってもらう方法を説明しています |
 | [MCP の使い方](docs/ja/MCP.md) | AI アプリから、このアプリを操作する方法を説明しています |
 | [変更履歴](CHANGELOG.ja.md) | バージョンごとの変更点です |
 

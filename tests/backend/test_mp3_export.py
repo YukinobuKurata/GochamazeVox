@@ -466,3 +466,70 @@ def test_ffmpeg_unavailable_allows_wav_to_wav_and_rejects_mp3_paths_cleanly(
             corrupt = client.post(endpoint, json={"audio_format": "wav"})
             assert corrupt.status_code == 400
             assert corrupt.json()["error"] == {"code": "export_take_unavailable", "params": {"line": "001"}}
+
+
+def test_production_selected_export_matches_cli_with_mixed_wav_and_mp3(client: TestClient) -> None:
+    c = client.app.state.container
+    with use_codec_for_tests(FakeMp3Codec()):
+        with c.db.transaction() as conn:
+            project = repo.create_project(conn, "混在選択比較")
+            l1 = repo.create_line(conn, project["id"], source_id_text="001", speaker="あかり", text="WAV選択", order_value=10)
+            l2 = repo.create_line(conn, project["id"], source_id_text="002", speaker="あかり", text="MP3選択", order_value=20)
+            l3 = repo.create_line(conn, project["id"], source_id_text="003", speaker="あかり", text="WAV非選択", order_value=30)
+            l4 = repo.create_line(conn, project["id"], source_id_text="004", speaker="あかり", text="未採用選択", order_value=40)
+            l5 = repo.create_line(conn, project["id"], source_id_text="005", speaker="あかり", text="対象外選択", order_value=50, generate=False)
+            _insert_adopted_take(conn, c.paths, project, l1, fmt="wav", sample=150, frames=4800)
+            _insert_adopted_take(conn, c.paths, project, l2, fmt="mp3", sample=250, frames=2400)
+            _insert_adopted_take(conn, c.paths, project, l3, fmt="wav", sample=350, frames=2400)
+
+        pid = project["id"]
+        gui_url = f"/api/v1/projects/{pid}/exports/audio"
+        # Save MP3 + combined prefs first to ensure production selected export still forces WAV and preserves prefs.
+        assert client.post(
+            gui_url,
+            json={"audio_format": "mp3", "combined_srt": True, "combined_wav": True, "per_line_srt": True},
+        ).status_code == 200
+        with c.db.readonly() as conn:
+            saved_before = conn.execute("SELECT export_prefs_json FROM projects WHERE id = ?", (pid,)).fetchone()[0]
+
+        requested = [l2["id"], l1["id"], l4["id"], l5["id"]]
+        prod_url = f"/api/v1/production/{c.production_instance}/export"
+        prep = client.post(prod_url, json={"project_id": pid, "line_ids": requested})
+        assert prep.status_code == 200, prep.text
+        prep_body = prep.json()
+        assert prep_body["changes"]["scope"] == "selected"
+        assert prep_body["changes"]["requested_count"] == 4
+        assert prep_body["changes"]["skipped_count"] == 2
+        assert [row["id"] for row in prep_body["changes"]["adopted"]] == ["001", "002"]
+
+        prod_res = client.post(
+            prod_url,
+            json={"project_id": pid, "line_ids": requested, "preview_token": prep_body["preview_token"]},
+        )
+        assert prod_res.status_code == 200, prod_res.text
+        prod_receipt = prod_res.json()
+
+        # Verify GUI prefs unchanged before running CLI-equivalent WAV-only selected export.
+        with c.db.readonly() as conn:
+            assert conn.execute("SELECT export_prefs_json FROM projects WHERE id = ?", (pid,)).fetchone()[0] == saved_before
+
+        cli_equiv = client.post(
+            gui_url,
+            json={
+                "scope": "selected", "line_ids": requested, "audio_format": "wav",
+                "combined_wav": False, "combined_srt": False, "per_line_srt": False,
+                "include_verification": True,
+            },
+        )
+        assert cli_equiv.status_code == 200, cli_equiv.text
+        cli_receipt = cli_equiv.json()
+
+        assert prod_receipt["audio_count"] == cli_receipt["audio_count"] == 2
+        assert prod_receipt["verification"]["items"] == cli_receipt["verification"]["items"]
+        prod_dir, cli_dir = Path(prod_receipt["folder"]), Path(cli_receipt["folder"])
+        assert json.loads((prod_dir / "manifest.json").read_bytes())["lines"] == json.loads((cli_dir / "manifest.json").read_bytes())["lines"]
+        assert (prod_dir / "manifest.csv").read_bytes() == (cli_dir / "manifest.csv").read_bytes()
+
+        lines = client.get(f"/api/v1/projects/{pid}/lines").json()["lines"]
+        assert _run_verifier(prod_receipt, lines=lines)["verified"] is True
+        assert _run_verifier(cli_receipt, lines=lines)["verified"] is True
