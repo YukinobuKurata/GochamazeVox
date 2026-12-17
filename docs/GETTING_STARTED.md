@@ -1,13 +1,15 @@
 [日本語](ja/GETTING_STARTED.md) | **English**
 
-# Getting Started (GochamazeVox 0.10)
+# Getting Started (GochamazeVox 0.11)
 
-This guide walks you through everything you need before you start using GochamazeVox 0.10. If you are not very familiar with computers, see the [Getting Started (for beginners)](EASY_GUIDE.md) first. For every feature, see the [User Guide](USER_GUIDE.md). If something goes wrong, see [Troubleshooting](TROUBLESHOOTING.md).
+This guide walks you through everything you need before you start using GochamazeVox 0.11. If you are not very familiar with computers, see the [Getting Started (for beginners)](EASY_GUIDE.md) first. For every feature, see the [User Guide](USER_GUIDE.md). If something goes wrong, see [Troubleshooting](TROUBLESHOOTING.md).
 
 > [!IMPORTANT]
-> **GochamazeVox version 0.10 works only with Irodori-TTS v5.** It is not an update of version 0.8, but a separate app. If you use 0.8, read "[For version 0.8 users](FOR_V08_USERS.md)" before extracting.
+> **GochamazeVox version 0.11 works only with Irodori-TTS v5.** It is not an update of version 0.8, but a separate app. If you use 0.8, read "[For version 0.8 users](FOR_V08_USERS.md)" before extracting.
 
 ---
+
+After generating a take with the standard model, you can [add the optional DeNA PDD 4-step model](PDD4.md).
 
 ## 1. What this app does
 
@@ -32,6 +34,7 @@ GochamazeVox makes voice audio for each line of a script (for videos and similar
 | Internet | Needed for the first setup, to download the Python parts and the models |
 | Disk space | About 15 GB for the models and Python environments, plus room for the audio you make |
 | Git | Used to get Irodori-TTS v5 ([Git for Windows](https://gitforwindows.org/)) |
+| Microsoft Visual C++ Redistributable (x64) | PyTorch needs this runtime. If it is missing, install the latest x64 package from [Microsoft](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). A missing runtime can cause a `c10.dll` error (WinError 126). Restart the app and run the worker check again. |
 | uv | A tool that creates Python environments. The app's first setup tries to install it with WinGet if missing. If you prepare Irodori-TTS v5 first using the steps below, [install uv](https://docs.astral.sh/uv/getting-started/installation/) beforehand |
 | FFmpeg | Used to save and convert MP3 takes and to export audio involving MP3. Put it on PATH or set its location under Settings → File names |
 
@@ -57,11 +60,11 @@ The Windows ZIP includes the built interface and can start without Node.js or Co
 
 ## 4. Extract this app
 
-To carry over an existing installation, follow the steps for [updating from 0.9](#update-from-09) or [updating from v0.10.0](#update-from-v0100). If you use 0.8, read the [instructions for setting up in a separate folder](FOR_V08_USERS.md#3-where-to-extract-09) first.
+To carry over an existing installation, follow the steps for [updating from 0.9](#update-from-09) or [updating from v0.10.x](#update-from-v010x). If you use 0.8, read the [instructions for setting up in a separate folder](FOR_V08_USERS.md#3-where-to-extract-09) first.
 
 ### New installation
 
-1. Download `GochamazeVox-v0.10.1-win11.zip` from the [v0.10.1 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1).
+1. Download `GochamazeVox-v0.11.0-win11.zip` from the [v0.11.0 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0).
 2. Right-click the ZIP → **Extract All**, and extract it into a folder named `app` at a short path (for example `C:\Tools\GochamazeVox\app`).
    - Do not run files from inside the ZIP without extracting it.
    - Avoid folders synced by OneDrive and very long paths.
@@ -71,15 +74,15 @@ To carry over an existing installation, follow the steps for [updating from 0.9]
 
 1. In the old app, open Settings → Backup and restore, create a **full backup that includes audio**, and check where the ZIP was saved.
 2. Run `stop.bat` and rename the old `app` folder to something like `app-0.9.1`.
-3. Download the [v0.10.1 release ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1). Create a new `app` folder in the same location, extract the ZIP into it and leave the neighboring `user-data` in place. Run `start.bat` from the new folder.
+3. Download the [v0.11.0 release ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0). Create a new `app` folder in the same location, extract the ZIP into it and leave the neighboring `user-data` in place. Run `start.bat` from the new folder.
 4. Check your scripts and adopted audio. The first launch upgrades a schema 8 database to schema 9. If you already use schema 9, follow the same update steps starting with the full backup. See the [recovery instructions](TROUBLESHOOTING.md#returning-to-an-older-version-after-a-schema-9-upgrade) if you need to return to an older version.
 
-### Update from v0.10.0
+### Update from v0.10.x
 
 1. Open Settings → Backup and restore, and create a **full backup that includes audio**.
-2. Run `stop.bat` in the old version and keep the old `app` folder as `app-0.10.0`.
-3. Extract the [v0.10.1 release ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1) into a new `app` folder beside the existing `user-data`. Start the new app with `start.bat` and check your scripts and adopted audio. The database stays at schema 9.
-4. To return to v0.10.0, stop the new app and make a copy of the current `user-data` folder with its audio. Restore the saved `app-0.10.0` folder as `app` and open the same `user-data`.
+2. Run `stop.bat` in the old version and copy the entire `user-data` folder to a safe location while the app is stopped. Keep the old `app` folder as `app-0.10.1`.
+3. Extract the [v0.11.0 release ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0) into a new `app` folder beside the existing `user-data`. Start the new app with `start.bat` and check your scripts and adopted audio. The database stays at schema 9.
+4. To return to v0.10.x, stop the new app and make a copy of the current `user-data` folder with its audio. Restore the saved `app-0.10.1` and the **pre-update** data copy as `app` and `user-data` in a separate folder. Changes made after the update remain in the newer copy only.
 
 ---
 
@@ -108,7 +111,7 @@ This app has been verified with Irodori-TTS v5 commit **`8761685`** (`8761685dfc
 In the same folder, run the following. It installs Python 3.12 and parts such as PyTorch into `.venv` (it downloads several GB).
 
 ```powershell
-uv sync --extra cu128
+uv sync --extra cu128 --python 3.12
 ```
 
 - When it finishes, `C:\Tools\Irodori-TTS-v5\.venv\Scripts\python.exe` exists. This app normally uses this Python.
@@ -167,6 +170,8 @@ cd C:\Tools\Irodori-TTS-v5
 .\.venv\Scripts\hf.exe download Aratako/Semantic-DACVAE-Japanese-32dim
 .\.venv\Scripts\hf.exe download sony/silentcipher
 ```
+
+Download the [standard codec](https://huggingface.co/Aratako/Semantic-DACVAE-Japanese-32dim) and [SilentCipher weights](https://huggingface.co/sony/silentcipher) separately. Check the terms on each distribution page before use. The [SilentCipher code license](https://github.com/sony/silentcipher#license) refers to the code.
 
 They go into the shared Hugging Face cache (usually `%USERPROFILE%\.cache\huggingface\hub`).
 

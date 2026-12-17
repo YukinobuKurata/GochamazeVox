@@ -6,9 +6,11 @@ To ask Codex for an estimate in plain language, follow [Agent Skill setup](AGENT
 
 The CLI lets you control the app by typing commands. `gochamazevox.cmd` also runs from Command Prompt and Git Bash. Use `.\gochamazevox.cmd` in Command Prompt and `./gochamazevox.cmd` in Git Bash. The examples on this page use PowerShell, which is included with Windows 11. In another shell, adapt the variable syntax (such as `$data` and `@target`) and PowerShell commands such as `ConvertFrom-Json`.
 
-These examples connect to a running GochamazeVox 0.9 or 0.10 server on this PC with database schema 9. Set up speakers and lines in the GUI, listen to takes and adopt the ones you want there. [MCP](MCP.md) uses the same projects.
+These examples connect to a running GochamazeVox 0.9, 0.10 or 0.11 server on this PC with database schema 9. Set up speakers and lines in the GUI, listen to takes and adopt the ones you want there. [MCP](MCP.md) uses the same projects.
 
 The production [MCP](MCP.md) confirmation form applies only to that registration. Do not use CLI writes to bypass pending, declined or failed requests. Pin the same URL and data folder for diagnostics.
+
+Select Standard in Settings before generating with the CLI. PDD generation is available in the local GUI.
 
 ## Verify the running application
 

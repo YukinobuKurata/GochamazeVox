@@ -1,3 +1,4 @@
+import { usePddMode } from '../../app/PddMode'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { getSettings } from '../../api/settings'
 import type { Speaker } from '../../api/speakers'
@@ -74,6 +75,7 @@ function SpeakerTrial({ speaker, normalModel, draft, setDraft, locationNote, sub
   const [style, setStyle] = useState<string | null>(null)
   const [groupId, setGroupId] = useState('')
   const [comparing, setComparing] = useState(false)
+  const pdd = usePddMode()
   const results = useTrials({ kind: 'trial', character_id: speaker.id })
   const hasReference = speaker.voice_mode === 'reference'
   const group = hasReference
@@ -148,7 +150,8 @@ function SpeakerTrial({ speaker, normalModel, draft, setDraft, locationNote, sub
         </label>
         <button type="submit" className="btn primary" disabled={disabled}>{t('speaker.trial.generate')}</button>
       </div>
-      <button type="button" className="btn speaker-compare-toggle" disabled={disabled} aria-expanded={comparing}
+      {pdd && <p className="speaker-muted">{t('settings.engine.pddCfg')}</p>}
+      <button type="button" className="btn speaker-compare-toggle" disabled={disabled || pdd} aria-expanded={comparing}
         aria-controls={`${id}-compare`} onClick={() => setComparing(!comparing)}>{t('speaker.compare.open')}</button>
       <div className="speaker-muted speaker-trial-notes">
         {busy ? <p role="status">{t('speaker.trial.submitting')}</p> : problem && <p>{t(problem)}</p>}
@@ -156,7 +159,7 @@ function SpeakerTrial({ speaker, normalModel, draft, setDraft, locationNote, sub
         <p>{t('speaker.trial.dictionary')}</p>
       </div>
     </form>
-    <div id={`${id}-compare`} hidden={!comparing}>
+    <div id={`${id}-compare`} hidden={!comparing || pdd}>
       {comparing && <CompareStrengths cfg={speaker.cfg} disabled={disabled} onCompare={(cfg_override) => {
         void submit(async () => {
           const [seed] = crypto.getRandomValues(new Uint32Array(1))

@@ -30,18 +30,18 @@ https://github.com/user-attachments/assets/66c8a49c-3c0d-489f-98f6-3fd109f1fc7b
 
 [YouTubeで見る](https://www.youtube.com/watch?v=3P_GU3nJmn0)
 
-GochamazeVox（ごちゃまぜボックス）は、物語や会話劇などの台本（脚本）から、登場人物やキャラクターの、セリフの読み上げ音声を作ることができるアプリです。
+GochamazeVox（ごちゃまぜボックス）は、台本から登場人物のセリフやナレーションの音声を作る Windows 11 向けアプリです。音声の生成には [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5 を使います。
 
-特定の声を「話者」（キャラクター）として登録できたり、ひとつのセリフを1回で複数個生成できたり、複数のセリフを一括生成できたり、作った音声を聞き比べて5つ星評価で選定したり、話速を指定できたり、複数の台本を登録できたり、台本ごとに音声を管理できたり、Google Colab（グーグルコラボ）のクラウドGPUを利用して生成ができたり、Agent Skill・MCP・CLI を使って AI エージェントと連携できたり、といったことができます。
-
-※Windows 11 向けアプリです。音声生成AIモデルの [**Irodori-TTS**](https://github.com/Aratako/Irodori-TTS) v5 を使用します。
+登場人物ごとに声を決め、話す速さを調整して、複数のセリフをまとめて作れます。同じセリフを何通りか生成したら、聞き比べて星を付け、気に入ったテイクを採用します。台本と音声はプロジェクトごとに管理できます。
 
 > [!IMPORTANT]
-> **GochamazeVox バージョン 0.10 は、Irodori-TTS v5 専用です。** バージョン 0.8 を更新したものではなく、別のアプリです。0.8 を使っている方は、展開する前に「[バージョン 0.8 を使っている方へ](docs/ja/FOR_V08_USERS.md)」を読んでください。
+> **GochamazeVox バージョン 0.11 は、Irodori-TTS v5 専用です。** バージョン 0.8 を更新したものではなく、別のアプリです。0.8 を使っている方は、展開する前に「[バージョン 0.8 を使っている方へ](docs/ja/FOR_V08_USERS.md)」を読んでください。
+
+**v0.11.0 では、この PC で音声を作るときに高速版を選べるようになりました。** 複数のテイクを作って聞き比べたいときに便利です。まず通常版で音声を作ってから、[高速版の設定](docs/ja/PDD4.md)に進んでください。
 
 > [!WARNING]
-> **0.9系・v0.10.0から更新する方へ**
-> 設定の「バックアップと復元」で**音声を含む全体バックアップ**を作成してから、[0.9系の更新手順](docs/ja/GETTING_STARTED.md#09系から更新する)または[v0.10.0の更新手順](docs/ja/GETTING_STARTED.md#v0100-から更新する)に進んでください。DB 8 は初回起動時に DB 9 に更新されます。v0.10.0 の DB 9 はそのまま使えます。
+> **0.9系・v0.10.xから更新する方へ**
+> 設定の「バックアップと復元」で**音声を含む全体バックアップ**を作成してから、[0.9系の更新手順](docs/ja/GETTING_STARTED.md#09系から更新する)または[v0.10.xの更新手順](docs/ja/GETTING_STARTED.md#v010x-から更新する)に進んでください。DB 8 は初回起動時に DB 9 に更新されます。v0.10.x の DB 9 はそのまま使えます。
 
 ---
 
@@ -134,9 +134,11 @@ Codex などの AI エージェントに、話しかけるように、このア�
 
 | 部品 | 役割 | 説明書 |
 |---|---|---|
-| Agent Skill | AI が読む、このアプリの操作の手順です。接続先の確かめ方、見積もりの出し方、本人の確認の進め方などを、AI に教えます。[v0.10.1 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1)から、ZIP のファイルでダウンロードできます | [Agent Skill の導入](docs/ja/AGENT_SKILL.md) |
+| Agent Skill | AI に接続先の確認や生成本数の見積もり、実行前の確認方法を伝える手順書です。[v0.11.0 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0)から、アプリとは別に Skill の ZIP と照合用ファイルを入手できます | [Agent Skill の導入](docs/ja/AGENT_SKILL.md) |
 | MCP | AI アプリが、起動しているこのアプリにつなぐための仕組みです。照会専用（調べる・見積もるだけ）と、本人の確認付きの制作用を、別々に登録できます | [MCP の使い方](docs/ja/MCP.md) |
 | コマンドでの操作（CLI） | コマンドを入力して、照会・見積もり・生成・書き出しを行います | [コマンドでの操作（CLI）](docs/ja/CLI.md) |
+
+制作用の MCP と CLI では、セリフを指定して、そのセリフで採用した音声だけを行ごとの WAV ファイルに書き出せます。
 
 はじめは、Agent Skill と照会専用の MCP の組み合わせから試すことをおすすめします。
 
@@ -148,7 +150,7 @@ $target = @('--url', 'http://127.0.0.1:8766', '--expect-data-dir', 'C:\Tools\Goc
 .\gochamazevox.cmd generate --project-id PROJECT_ID --filter ungenerated --takes 3 --mode total --dry-run @target --json
 ```
 
-AI に任せる時の、安全のための仕組み：
+**AI に作業を頼むときの確認事項**
 
 - 消す・復元する・設定を変えるなど、取り返しのつかない操作は、MCP にも CLI にもありません。AI に任せることはできません。
 - 制作用の MCP では、生成や書き出しは、AI アプリに表示される確認フォームで、あなたが内容を確かめて許可した時だけ行われます。
@@ -165,9 +167,17 @@ AI に任せる時の、安全のための仕組み：
 - Windows 11（64 ビット版）
 - NVIDIA の GPU（作者のパソコンの RTX 4090 では、通常版のモデルで生成している間に、約 6 GB の GPU メモリを使いました。省メモリ版のモデルなら、その約半分で済みます）
 - Microsoft Edge（マイクロソフト・エッジ）
-- [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5 の推論環境（このアプリで確かめた版：`8761685`）と、v5 のモデル（[通常版](https://huggingface.co/Aratako/Irodori-TTS-v5-Small)／[省メモリ版](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-Quantized)）
+- ローカル生成には [Microsoft Visual C++ 再頒布可能パッケージ（x64）](https://learn.microsoft.com/ja-jp/cpp/windows/latest-supported-vc-redist) と Irodori-TTS v5 が必要です。モデルはアプリの ZIP に含まれないので、別途ダウンロードしてください。
 
-このパソコンの GPU の代わりに、ご自分の Google アカウントの Google Colab（グーグルコラボ）を使って、音声を生成することもできます。
+| モデル | こんなときに | 確認した Irodori-TTS の版 |
+|---|---|---|
+| [通常版](https://huggingface.co/Aratako/Irodori-TTS-v5-Small)（既定・40ステップ） | 初めて使うときや、声や話し方の指示がどの程度反映されるかを調整したいとき | `8761685` |
+| [省メモリ版](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-Quantized)（INT8） | GPU メモリの使用量を抑えたいとき | 通常版と共通 |
+| [高速版](docs/ja/PDD4.md)（DeNA PDD・4ステップ） | この PC で複数のテイクを作って聞き比べたいとき | `671c62b`（専用のフォルダと Python が必要） |
+
+モデルの選択は全プロジェクトに共通です。待機中や一時停止中のジョブも含め、すべてのジョブが終わってから切り替えてください。高速版で声が二重に聞こえたり、途中で話し方が変わったりするときは、別のテイクや通常版を試してください。CFG の調整、LoRA、Speaker Inversion、Colab、外部タスク、CLI・MCP からの生成には通常版をお使いください。
+
+通常版では、ご自分の Google アカウントで Google Colab の GPU を使って音声を生成することもできます。
 
 ---
 
@@ -175,12 +185,10 @@ AI に任せる時の、安全のための仕組み：
 
 パソコンにあまり詳しくない方は、**[利用開始の手引き（初心者向け）](docs/ja/EASY_GUIDE.md)** を、上から順番に進めてください。くわしい手順は、**[利用開始の手引き（標準版）](docs/ja/GETTING_STARTED.md)** に書いてあります。
 
-おおまかな流れは、次のとおりです。
+**更新する方**は、音声を含む全体バックアップを作ってから、[0.9 系の手順](docs/ja/GETTING_STARTED.md#09系から更新する)または [0.10 系の手順](docs/ja/GETTING_STARTED.md#v010x-から更新する)に進んでください。
 
-**0.9系をお使いの方**は、上の注意を先に読み、全体バックアップを作ってから、[更新手順](docs/ja/GETTING_STARTED.md#09系から更新する)に進んでください。
-
-1. [v0.10.1 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1)から、`GochamazeVox-v0.10.1-win11.zip` をダウンロードします。この ZIP は画面をビルド済みで、Node.js を用意せずに起動できます。ZIP を右クリックして「すべて展開」を選び、短いパスの `app` フォルダ（例：`C:\Tools\GochamazeVox\app`）に展開します。台本やテイクは、その隣の `user-data` に保存されます。
-2. Irodori-TTS v5 の推論環境とモデルを用意します。
+1. [v0.11.0 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0)から、`GochamazeVox-v0.11.0-win11.zip` をダウンロードします。この ZIP は画面をビルド済みで、Node.js を用意せずに起動できます。ZIP を右クリックして「すべて展開」を選び、短いパスの `app` フォルダ（例：`C:\Tools\GochamazeVox\app`）に展開します。台本やテイクは、その隣の `user-data` に保存されます。
+2. [初期設定の手順](docs/ja/GETTING_STARTED.md)に沿って、Git、uv、Visual C++ x64、通常版の推論環境、モデル、コーデック、透かし用のデータを用意します。
 3. 展開したフォルダの中にある `start.bat` のファイルを、ダブルクリックします。最初の1回だけ、このアプリの準備が自動で行われます。
 4. このアプリのウィンドウの上部にある「設定」タブを押し、設定の画面の「Irodori-TTS とモデル」の所で、v5 のフォルダとモデルの場所を入力して、「環境の確認」をします。
 
@@ -224,7 +232,7 @@ Google スプレッドシートで書いた台本を使う場合は、ご自分�
 ## 安全のための仕組み
 
 - このアプリは、このパソコンの中だけ（`127.0.0.1`）で動きます。ほかのパソコンからは、このアプリにつなぐことはできません。
-- 作ったテイクと参照音声のファイルを、このアプリが勝手に上書きしたり、移動したり、削除したりすることはありません。
+- 生成したテイクや参照音声のファイルは、利用者の操作なしに上書き・移動・削除されることはありません。
 - Irodori-TTS v5 のフォルダとモデルは、読むだけで、書き換えることはありません。
 - Google のログイン情報は、データのフォルダの中にだけ保存し、ログやバックアップには含めません。
 

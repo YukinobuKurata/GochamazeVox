@@ -1,3 +1,4 @@
+import { usePddMode } from '../../app/PddMode'
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { lines as linesApi, type Line, type SendPreview } from '../../api/work'
 import { goToSpeaker, speakerGroups, speakers as speakersApi, type SpeakerGroup, type SpeakerSummary } from '../../api/speakers'
@@ -51,6 +52,7 @@ type DraftSave = {
 
 export function LineDetail({ line, saveRef, revision }: { line: Line | null; saveRef?: Ref<DetailSaver>; revision?: string }) {
   const { t } = useI18n()
+  const pdd = usePddMode()
   const work = useWork()
   const [draft, setDraft] = useState<Draft | null>(() => line ? toDraft(line) : null)
   const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
@@ -273,11 +275,12 @@ export function LineDetail({ line, saveRef, revision }: { line: Line | null; sav
           <div className="formrow"><label htmlFor="f-speed">{t('work.speed')}</label><input autoComplete="off" id="f-speed" type="number" step="0.05" min="0.25" max="4" value={draft.speed} placeholder="1.0" onChange={(e) => edit('speed', e.target.value)} /></div>
           <div className="formrow"><label htmlFor="f-seed">{t('work.seed')}</label><input autoComplete="off" id="f-seed" type="number" min="0" value={draft.seed} onChange={(e) => edit('seed', e.target.value)} /></div>
           <div className="formrow"><label>{t('work.generate')}</label><label className="inline"><input type="checkbox" checked={line.generate} onChange={(e) => patchNow({ generate: e.target.checked })} />{t('work.generate.on')}</label></div>
-          <h3>{t('work.cfg')} <button className="btn small" type="button" disabled={Object.keys(cfg).length === 0} onClick={() => patchNow({ cfg_override_json: {} })}>{t('work.cfg.reset')}</button></h3>
+          <h3>{t('work.cfg')} <button className="btn small" type="button" disabled={pdd || Object.keys(cfg).length === 0} onClick={() => patchNow({ cfg_override_json: {} })}>{t('work.cfg.reset')}</button></h3>
+          {pdd && <p className="muted">{t('settings.engine.pddCfg')}</p>}
           {CFG.map((c) => (
             <div className="cfgrow" key={c.key}>
               <label>{t(c.label)}</label>
-              <input autoComplete="off" type="number" min="0" max="10" step="0.5" value={cfg[c.key] ?? ''} placeholder={String(c.def)} aria-label={t(c.label)}
+              <input disabled={pdd} autoComplete="off" type="number" min="0" max="10" step="0.5" value={cfg[c.key] ?? ''} placeholder={String(c.def)} aria-label={t(c.label)}
                 onChange={(e) => setCfg(c.key, e.target.value === '' ? null : Number(e.target.value))} />
               <span className="num">{t(c.hint)}</span>
             </div>

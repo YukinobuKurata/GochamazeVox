@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from app.domain.audio_io import probe_ffmpeg
-from app.engine.engine import VERIFIED_V5_COMMIT, Engine, default_python
+from app.engine.engine import PDD4_COMMIT, VERIFIED_V5_COMMIT, Engine, default_python, runtime_paths
 
 
 def git_commit(folder: Path) -> str | None:
@@ -43,16 +43,18 @@ def _item(key: str, ok: bool, value: Any = None, hint: str | None = None) -> dic
 
 def check_environment(settings: dict[str, Any], engine: Engine | None = None) -> dict[str, Any]:
     items: list[dict[str, Any]] = []
-    folder_text = (settings.get("itts_v5_dir") or "").strip()
+    pdd = settings.get("model_kind") == "pdd4"
+    expected_commit = PDD4_COMMIT if pdd else VERIFIED_V5_COMMIT
+    folder_text, executable = runtime_paths(settings)
     folder = Path(folder_text) if folder_text else None
     folder_ok = bool(folder and folder.is_dir() and (folder / "irodori_tts").is_dir())
     items.append(_item("itts_v5_dir", folder_ok, folder_text or None, "setup_v5_folder"))
     if folder_ok and folder is not None:
         commit = git_commit(folder)
-        items.append(_item("itts_v5_commit", commit == VERIFIED_V5_COMMIT, commit, "setup_v5_version"))
-        python = Path(settings.get("itts_v5_python") or default_python(folder))
+        items.append(_item("itts_v5_commit", commit == expected_commit, commit, "setup_v5_version"))
+        python = Path(executable or default_python(folder))
         items.append(_item("itts_v5_python", python.is_file(), str(python), "setup_v5_python"))
-    for kind in ("normal", "int8"):
+    for kind in (("pdd4",) if pdd else ("normal", "int8")):
         path_text = (settings.get(f"model_{kind}_path") or "").strip()
         if not path_text:
             items.append(_item(f"model_{kind}", kind != settings.get("model_kind"), None, "setup_model"))
@@ -61,9 +63,11 @@ def check_environment(settings: dict[str, Any], engine: Engine | None = None) ->
         items.append(_item(f"model_{kind}", path.is_file(), path_text, "setup_model"))
         if path.is_file():
             tokenizer = bundled_tokenizer(path)
+            if pdd and tokenizer and not (tokenizer / "tokenizer.json").is_file():
+                tokenizer = None
             items.append(_item(f"tokenizer_{kind}", tokenizer is not None, str(tokenizer) if tokenizer else None, "setup_tokenizer"))
     result: dict[str, Any] = {
-        "verified_commit": VERIFIED_V5_COMMIT,
+        "verified_commit": expected_commit,
         "items": items,
         "worker": None,
         "ffmpeg": probe_ffmpeg(settings.get("ffmpeg_path", "")),
@@ -72,6 +76,8 @@ def check_environment(settings: dict[str, Any], engine: Engine | None = None) ->
         try:
             reply = engine.probe(settings)
             hello, probe = reply["hello"] or {}, reply["probe"]
+            if pdd:
+                items.append(_item("pdd4_weights", bool(probe.get("pdd4_weights")), None, "setup_model"))
             gpu = hello.get("gpu")
             items.append(_item("gpu", bool(gpu), gpu, "setup_gpu"))
             items.append(_item("codec_cached", bool(probe.get("codec_cached")), None, "setup_codec"))

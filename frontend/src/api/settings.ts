@@ -3,7 +3,7 @@ import type { Locale } from '../i18n'
 import type { GoogleStatus } from './work'
 
 export type ColorMode = 'system' | 'light' | 'dark'
-export type ModelKind = 'normal' | 'int8'
+export type ModelKind = 'normal' | 'int8' | 'pdd4'
 export type GenerationLocation = 'local' | 'colab'
 export type NotifyMethod = 'sound' | 'windows' | 'both'
 export type ColabGpu = 'A100' | 'L4' | 'T4' | 'G4' | 'H100'
@@ -19,6 +19,9 @@ export type Settings = {
   itts_v5_python?: string
   model_kind?: ModelKind
   model_normal_path?: string
+  pdd4_dir?: string
+  pdd4_python?: string
+  model_pdd4_path?: string
   model_int8_path?: string
   take_filename_template?: string
   export_filename_template?: string

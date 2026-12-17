@@ -99,6 +99,9 @@ const KNOWN_ITEM_KEYS = new Set([
   'model_normal',
   'tokenizer_normal',
   'model_int8',
+  'model_pdd4',
+  'tokenizer_pdd4',
+  'pdd4_weights',
   'tokenizer_int8',
   'gpu',
   'codec_cached',
@@ -172,8 +175,30 @@ export function EngineSection({ settings, envCheck, envChecking, envError, onRec
               />
               <span>{t('settings.engine.modelKind.int8')}</span>
             </label>
+            <label className="settings-check-label">
+              <input type="radio" name="model-kind" checked={modelKind === 'pdd4'}
+                onChange={() => onChange({ model_kind: 'pdd4' })} />
+              <span>{t('settings.engine.modelKind.pdd4')}</span>
+            </label>
           </div>
         </div>
+
+        {modelKind === 'pdd4' && <fieldset className="speaker-fieldset">
+          <legend>{t('settings.engine.modelKind.pdd4')}</legend>
+          <p>{t('settings.engine.pddNote')}</p>
+          <PathSettingRow id="pdd4-dir" label={t('settings.engine.pddDir')}
+            placeholder={t('settings.engine.pddDir')} value={settings.pdd4_dir ?? ''}
+            pickerKind="folder" buttonLabel={t('settings.chooseFolder')}
+            onSave={(pdd4_dir) => onChange({ pdd4_dir })} />
+          <PathSettingRow id="pdd4-python" label={t('settings.engine.pddPython')}
+            placeholder={t('settings.engine.pddPython')} value={settings.pdd4_python ?? ''}
+            pickerKind="file" buttonLabel={t('settings.chooseFile')}
+            onSave={(pdd4_python) => onChange({ pdd4_python })} />
+          <PathSettingRow id="model-pdd4-path" label={t('settings.engine.modelPddPath')}
+            placeholder={t('settings.engine.modelPddPath')} value={settings.model_pdd4_path ?? ''}
+            pickerKind="file" buttonLabel={t('settings.chooseFile')}
+            onSave={(model_pdd4_path) => onChange({ model_pdd4_path })} />
+        </fieldset>}
 
         <PathSettingRow
           id="model-normal-path"
@@ -215,7 +240,9 @@ export function EngineSection({ settings, envCheck, envChecking, envError, onRec
                     : item.key
                   const detail = formatCheckValue(item)
                   const hint = !item.ok && item.hint && KNOWN_HINTS.has(item.hint)
-                    ? t(`settings.engine.hint.${item.hint}` as MessageKey)
+                    ? modelKind === 'pdd4' && item.hint.startsWith('setup_') && !['setup_codec', 'setup_gpu'].includes(item.hint)
+                      ? t('settings.engine.hint.pdd')
+                      : t(`settings.engine.hint.${item.hint}` as MessageKey)
                     : null
                   return (
                     <li key={item.key} className="settings-check-item">

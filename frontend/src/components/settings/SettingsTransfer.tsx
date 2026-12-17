@@ -16,6 +16,9 @@ export const TRANSFERABLE_KEYS = [
   'itts_v5_python',
   'model_kind',
   'model_normal_path',
+  'pdd4_dir',
+  'pdd4_python',
+  'model_pdd4_path',
   'model_int8_path',
   'take_filename_template',
   'export_filename_template',
@@ -63,6 +66,9 @@ export function isValidSettingValue(key: TransferableKey, value: unknown): boole
     case 'itts_v5_dir':
     case 'itts_v5_python':
     case 'model_normal_path':
+    case 'pdd4_dir':
+    case 'pdd4_python':
+    case 'model_pdd4_path':
     case 'model_int8_path':
     case 'colab_cli_path':
     case 'ffmpeg_path':
@@ -72,7 +78,7 @@ export function isValidSettingValue(key: TransferableKey, value: unknown): boole
     case 'take_mp3_bitrate_kbps':
       return value === 128 || value === 192
     case 'model_kind':
-      return value === 'normal' || value === 'int8'
+      return value === 'normal' || value === 'int8' || value === 'pdd4'
     case 'take_filename_template':
     case 'export_filename_template':
       return isText(value, 300)
@@ -188,6 +194,9 @@ const KEY_LABELS: Record<TransferableKey, MessageKey> = {
   itts_v5_python: 'settings.engine.v5Python',
   model_kind: 'settings.engine.modelKind',
   model_normal_path: 'settings.engine.modelNormalPath',
+  pdd4_dir: 'settings.engine.pddDir',
+  pdd4_python: 'settings.engine.pddPython',
+  model_pdd4_path: 'settings.engine.modelPddPath',
   model_int8_path: 'settings.engine.modelInt8Path',
   take_filename_template: 'settings.files.takeTemplate',
   export_filename_template: 'settings.files.exportTemplate',

@@ -206,6 +206,52 @@ def test_line_errors_fail_only_that_line(make_client) -> None:
     assert takes_of(client, bad_set) == []
 
 
+def test_pdd_local_only_switching_queue_retry_and_history(make_client) -> None:
+    client = make_client()
+    project, (line,) = setup_project(client, [{}])
+    payload = {"project_id": project, "line_ids": [line], "count": 6, "base_seed": 61}
+    api = "/api/v1/"
+    settings = api + "settings"
+    jobs = api + "generation/jobs"
+    assert client.get(settings).json()["model_kind"] == "normal"
+    client.post(jobs, json={**payload, "count": 1}).raise_for_status()
+    wait_idle(client)
+    engine = container(client).generation.runners["local"].engine
+    original = engine._client
+    client.patch(settings, json={"model_kind": "pdd4", "model_pdd4_path": "fixture.safetensors"}).raise_for_status()
+    assert not original.alive and engine.snapshot()["state"] == "stopped"
+    for origin in ("CLI", "MCP"):
+        response = client.post(jobs, json=payload, headers={"X-GochamazeVox-Client": origin})
+        assert response.json()["error"]["code"] == "pdd4_local_only"
+    assert client.post(jobs, json={**payload, "location": "colab"}).status_code == 409
+    assert client.patch(settings, json={"generation_location": "colab"}).status_code == 409
+    assert client.post(api + "generation/tasks/export", json=payload).status_code == 409
+    assert client.post(api + "generation/tasks/import", json={"path": "ignored"}).status_code == 409
+    assert len(jobs_of(client)) == 1
+    client.post(api + "generation/pause").raise_for_status()
+    jid = client.post(jobs, json=payload).json()["job_ids"][0]
+    for change in ({"model_kind": "normal"}, {"pdd4_python": "new"}, {"model_pdd4_path": "new"}):
+        assert client.patch(settings, json=change).json()["error"]["code"] == "model_settings_busy"
+    client.post(api + "generation/cancel").raise_for_status()
+    client.post(jobs + "/" + jid + "/retry").raise_for_status()
+    client.post(api + "generation/resume").raise_for_status()
+    wait_idle(client)
+    assert not original.alive
+    distilled = engine._client
+    rows = takes_of(client, line)
+    assert [row["seed"] for row in rows[1:]] == [61 + i * 100000 for i in range(6)]
+    for row in rows[1:]:
+        cond = loads_json(row["conditions_json"], {})
+        assert cond["model"]["kind"] == "pdd4" and cond["model"]["num_steps"] == 4
+        assert not any(k.startswith("cfg_") for k in cond["request"])
+    client.patch(settings, json={"model_kind": "normal"}).raise_for_status()
+    client.post(jobs, json={**payload, "count": 1}).raise_for_status()
+    wait_idle(client)
+    assert not distilled.alive
+    latest = loads_json(takes_of(client, line)[-1]["conditions_json"], {})
+    assert latest["model"]["kind"] == "normal" and latest["request"]["cfg_scale_style"] == 5
+
+
 def test_worker_crash_fails_the_job_and_the_next_job_restarts_it(make_client) -> None:
     client = make_client()
     project_id, (crash, ok) = setup_project(client, [{"text": "CRASH"}, {}])

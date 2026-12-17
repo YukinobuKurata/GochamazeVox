@@ -4,7 +4,9 @@
 
 Ask “How many more takes do I need to bring each line to three?” The **Agent Skill** provides instructions for the assistant. **MCP** connects it to the running app. The **CLI** lets you run commands yourself.
 
-This walkthrough uses Windows 11, GochamazeVox v0.10.1 (DB 9) and the interactive Codex CLI 0.177.4. The skill version is `0.10-automation.4`. The folder retains its original `v09` identifier. Version 0.8 of the app is outside its scope.
+This walkthrough uses Windows 11, GochamazeVox v0.11.0 (DB 9) and the interactive Codex CLI 0.177.4. The skill version is `0.11-automation.1`. The folder retains its original `v09` identifier. Version 0.8 of the app is outside its scope.
+
+Use the local GUI for PDD 4-step generation. Select the standard model in Settings before generating via CLI or MCP.
 
 ## 1. Prepare a sample and check your installation
 
@@ -21,13 +23,13 @@ C,30,案内役,場面転換。,ばめんてんかん。,しない
 
 ## 2. Install in a working folder
 
-Download the [skill ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.10.1/gochamazevox-v09-0.10-automation.4.zip) and its [SHA-256 checksum](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.10.1/gochamazevox-v09-0.10-automation.4.sha256) from the v0.10.1 release. Check that the checksum lists the skill ZIP by name. Keep the app download and checksum elsewhere. Save the two skill files in a new folder called `candidate` and open PowerShell in its parent folder.
+Download the [skill ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.11.0/gochamazevox-v09-0.11-automation.1.zip) and its [SHA-256 checksum](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.11.0/gochamazevox-v09-0.11-automation.1.sha256) from the v0.11.0 release. Check that the checksum lists the skill ZIP by name. Keep the app download and checksum elsewhere. Save the two skill files in a new folder called `candidate` and open PowerShell in its parent folder.
 
 If you already have this skill, see the update instructions below. This example installs it for the local `project` folder.
 
 ```powershell
-$skillZip = Join-Path $PWD.Path 'candidate\gochamazevox-v09-0.10-automation.4.zip'
-$expected = ((Get-Content -LiteralPath (Join-Path (Split-Path $skillZip) 'gochamazevox-v09-0.10-automation.4.sha256') -Raw) -split '\s+')[0]
+$skillZip = Join-Path $PWD.Path 'candidate\gochamazevox-v09-0.11-automation.1.zip'
+$expected = ((Get-Content -LiteralPath (Join-Path (Split-Path $skillZip) 'gochamazevox-v09-0.11-automation.1.sha256') -Raw) -split '\s+')[0]
 if ($expected -notmatch '^[0-9a-f]{64}$') { throw 'Invalid checksum' }
 if ((Get-FileHash -LiteralPath $skillZip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 $skills = Join-Path $PWD.Path 'project\.agents\skills'

@@ -20,7 +20,7 @@ class AppUnavailable(RuntimeError):
 
 
 def supported_version(version: object) -> bool:
-    return isinstance(version, str) and re.fullmatch(r"0\.(?:9|10)\.(?:0|[1-9][0-9]*)", version) is not None
+    return isinstance(version, str) and re.fullmatch(r"0\.(?:9|10|11)\.(?:0|[1-9][0-9]*)", version) is not None
 
 
 class ToolError(Exception):

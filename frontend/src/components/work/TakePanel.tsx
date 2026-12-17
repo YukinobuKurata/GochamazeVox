@@ -1,3 +1,4 @@
+import { usePddMode } from '../../app/PddMode'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { generation, takes as takesApi, type Line, type Take } from '../../api/work'
 import { useI18n, type MessageKey } from '../../i18n'
@@ -50,6 +51,7 @@ export function TakePanel({ line, saveDetail, onLineChanged }: {
   onLineChanged?: () => void
 }) {
   const { t } = useI18n()
+  const pdd = usePddMode()
   const work = useWork()
   const player = usePlayer()
   const { updateTakeQueue } = player
@@ -221,6 +223,7 @@ export function TakePanel({ line, saveDetail, onLineChanged }: {
         cfg_override_json: cfgOverride,
       }
     }
+    if (pdd || tk.conditions.model === 'pdd4') delete next.cfg_override_json
     void work.run(async () => {
       if (await saveDetail?.current?.() === false) return
       const entry = await work.patchLine(project, line, next, {
@@ -394,12 +397,12 @@ export function TakePanel({ line, saveDetail, onLineChanged }: {
       <Dialog open={Boolean(conditions)} onClose={() => setConditions(null)} title={t('work.cond.title')} subtitle={conditions ? `ID ${line.source_id} ${takeLabel(conditions.take_no)}` : undefined}
         footer={<><span className="spacer" /><button className="btn" type="button" onClick={() => setConditions(null)}>{t('common.close')}</button></>}>
         {conditions && <dl className="kv">
-          <dt>{t('work.cond.model')}</dt><dd>{conditions.conditions.model} ／ v5 {conditions.conditions.irodori_commit?.slice(0, 7)}</dd>
+          <dt>{t('work.cond.model')}</dt><dd>{conditions.conditions.model === 'pdd4' ? t('settings.engine.modelKind.pdd4') : conditions.conditions.model} ／ v5 {conditions.conditions.irodori_commit?.slice(0, 7)}</dd>
           <dt>{t('work.cond.text')}</dt><dd>{conditions.conditions.text}</dd>
           <dt>{t('work.style')}</dt><dd>{conditions.conditions.style_caption ?? '—'}</dd>
           <dt>{t('work.cond.voice')}</dt><dd>{JSON.stringify(conditions.conditions.voice)}</dd>
           <dt>{t('work.speed')}</dt><dd>{conditions.conditions.speed}</dd>
-          <dt>{t('work.cfg')}</dt><dd>{Object.entries(conditions.conditions.cfg).map(([k, v]) => `${k.replace('cfg_scale_', '')} ${v}`).join(' ／ ')}</dd>
+          <dt>{t('work.cfg')}</dt><dd>{conditions.conditions.model === 'pdd4' ? '—' : Object.entries(conditions.conditions.cfg).map(([k, v]) => `${k.replace('cfg_scale_', '')} ${v}`).join(' ／ ')}</dd>
           <dt>{t('work.seed')}</dt><dd>{conditions.seed}（{t('work.cond.base')} {conditions.base_seed} ＋ {conditions.candidate_index}）</dd>
           <dt>{t('work.cond.place')}</dt><dd>{t(`work.place.${conditions.location}` as MessageKey)}{conditions.gpu_name ? `（${conditions.gpu_name}）` : ''}</dd>
           <dt>{t('work.cond.path')}</dt><dd>{conditions.path}</dd>

@@ -141,6 +141,26 @@ describe('SettingsScreen', () => {
     expect(screen.queryByRole('button', { name: /アップデート/ })).toBeNull()
   })
 
+  it('round-trips PDD settings and keeps paths when importing older settings', () => {
+    const pdd = fullSettings({ model_kind: 'pdd4', pdd4_dir: 'D:/tts', pdd4_python: 'D:/venv/python.exe',
+      model_pdd4_path: 'D:/model.safetensors' })
+    const fresh = fullSettings()
+    expect(planSettingsImport(buildExportPayload(pdd), fresh)?.patch).toMatchObject({
+      model_kind: 'pdd4', model_pdd4_path: pdd.model_pdd4_path, pdd4_dir: pdd.pdd4_dir, pdd4_python: pdd.pdd4_python,
+    })
+    expect(planSettingsImport({ model_kind: 'normal' }, pdd)?.patch).toEqual({ model_kind: 'normal' })
+  })
+
+  it('separates PDD paths and can return to the standard model', async () => {
+    setupMocks()
+    const { onChange } = renderSettings(fullSettings({ model_kind: 'pdd4', pdd4_dir: 'D:/pdd' }))
+    expect(screen.getByRole('radio', { name: /DeNA PDD/ })).toHaveProperty('checked', true)
+    expect(screen.getByDisplayValue('D:/pdd')).toBeTruthy()
+    expect(screen.getByText(/ローカル生成専用/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: /^通常版/ }))
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ model_kind: 'normal' }))
+  })
+
   it('saves General, Engine, File names, Google, and Generation settings and rejects out-of-range numbers (ST-2..ST-6)', async () => {
     setupMocks({ choosePath: 'D:\\Models\\Irodori-TTS-v5' })
     const { onChange } = renderSettings(fullSettings({ colab_consented: true, colab_max_units_per_run: 0 }))

@@ -197,6 +197,8 @@ class TaskExchange:
         if count < 1 or count > MAX_TAKES_PER_LINE:
             raise AppError("validation_error", status=422, params={"fields": ["count"]})
         settings = self.settings.get_all()
+        if settings["model_kind"] == "pdd4":
+            raise AppError("pdd4_local_only", status=409)
         model = model_fingerprint(settings)
         with self.db.readonly() as conn:
             project = conn.execute("SELECT * FROM projects WHERE id = ? AND deleted_at IS NULL", (project_id,)).fetchone()
@@ -276,6 +278,8 @@ class TaskExchange:
 
     # ---------------------------------------------------------------------------- import
     def import_results(self, source: str) -> dict[str, Any]:
+        if self.settings.get_all()["model_kind"] == "pdd4":
+            raise AppError("pdd4_local_only", status=409)
         src = Path(source.strip().strip('"'))
         if not src.is_absolute() or not src.exists():
             raise AppError("not_found", status=404, params={"what": "results"})

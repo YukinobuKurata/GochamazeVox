@@ -78,7 +78,7 @@ class LocalRunner:
             "runtime": {
                 "location": self.location,
                 "gpu_name": (hello.get("gpu") or {}).get("name"),
-                "model": dict(self.engine.loaded_key or {}),
+                "model": {**(self.engine.loaded_key or {}), "num_steps": request.get("num_steps", 40)},
                 "versions": hello.get("versions") or {},
             },
         }

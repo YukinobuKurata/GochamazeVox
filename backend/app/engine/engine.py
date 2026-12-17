@@ -20,6 +20,7 @@ from app.engine.client import WorkerClient, WorkerCommand, WorkerCrashed, Worker
 log = logging.getLogger(__name__)
 
 VERIFIED_V5_COMMIT = "8761685dfca6fa5fd56a4f1db0316f8254a4ee6a"
+PDD4_COMMIT = "671c62b078acc6477662488d12da8e5814029e45"
 WORKER_SCRIPT = "backend/worker/itts_v5_worker.py"
 
 
@@ -33,11 +34,16 @@ def default_python(itts_dir: Path) -> Path:
     return itts_dir / ".venv" / "Scripts" / "python.exe"
 
 
+def runtime_paths(settings: dict[str, Any]) -> tuple[str, str]:
+    prefix = "pdd4" if settings.get("model_kind") == "pdd4" else "itts_v5"
+    return tuple((settings.get(f"{prefix}_{key}") or "").strip() for key in ("dir", "python"))
+
+
 def model_runtime_key(settings: dict[str, Any]) -> dict[str, Any]:
     """RuntimeKey fields for the chosen model (same as the stage-1 trials: model and codec on CUDA,
     codec FP32; INT8 weight-only runs in BF16)."""
     kind = settings.get("model_kind", "normal")
-    path = settings.get("model_int8_path" if kind == "int8" else "model_normal_path") or ""
+    path = settings.get(f"model_{kind}_path") or ""
     if not path:
         raise EngineNotConfigured("model_path")
     return {
@@ -50,18 +56,22 @@ def model_runtime_key(settings: dict[str, Any]) -> dict[str, Any]:
 
 
 def v5_worker_command(settings: dict[str, Any]) -> WorkerCommand:
-    folder = (settings.get("itts_v5_dir") or "").strip()
+    folder, executable = runtime_paths(settings)
     if not folder:
         raise EngineNotConfigured("itts_v5_dir")
     itts_dir = Path(folder)
-    python = Path(settings.get("itts_v5_python") or default_python(itts_dir))
+    python = Path(executable or default_python(itts_dir))
     if not itts_dir.is_dir():
         raise EngineNotConfigured("itts_v5_dir")
     if not python.is_file():
         raise EngineNotConfigured("itts_v5_python")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("VIRTUAL_ENV", "PYTHONPATH", "UV_"))}
     env.update({"HF_HUB_OFFLINE": "1", "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"})
-    return WorkerCommand([str(python), str(repo_root() / WORKER_SCRIPT)], itts_dir, env)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    args = [str(python), str(repo_root() / WORKER_SCRIPT)]
+    if settings.get("model_kind") == "pdd4":
+        args.append("--pdd4")
+    return WorkerCommand(args, itts_dir, env)
 
 
 def fake_worker_command(extra_env: dict[str, str] | None = None) -> WorkerCommand:
@@ -81,6 +91,7 @@ class Engine:
         self.command_factory = command_factory
         self.on_event = on_event
         self._client: WorkerClient | None = None
+        self._worker_identity = None
         self._lock = threading.RLock()
         self.state = "stopped"  # stopped / starting / idle / loading / generating
         self.hello: dict[str, Any] | None = None
@@ -101,10 +112,25 @@ class Engine:
             "last_error": self.last_error,
         }
 
+    @staticmethod
+    def _identity(settings: dict[str, Any]) -> tuple[bool, str, str]:
+        return (settings.get("model_kind") == "pdd4", *runtime_paths(settings))
+
+    def stop_if_changed(self, settings: dict[str, Any]) -> None:
+        """Release the old runtime immediately, including when the new paths are incomplete."""
+        with self._lock:
+            if self._client and self.state == "idle" and self._worker_identity != self._identity(settings):
+                self.stop()
+
     def _ensure_started(self, settings: dict[str, Any]) -> WorkerClient:
         with self._lock:
+            identity = self._identity(settings)
             if self._client is not None and self._client.alive:
-                return self._client
+                if self._worker_identity == identity:
+                    return self._client
+                if self.state == "generating":
+                    raise WorkerReplyError("GENERATION_RUNNING")
+                self.stop()
             if self._client is not None:
                 log.warning("The worker stopped; starting it again")
             self._forget()
@@ -117,12 +143,15 @@ class Engine:
                 self.state = "stopped"
                 client.stop(timeout=2)
                 raise
+            self._worker_identity = identity
             self._client = client
             self.state = "idle"
             return client
 
     def _forget(self) -> None:
         self._client = None
+        self._worker_identity = None
+        self.hello = None
         self.loaded_key = None
         self.chunk_size = INITIAL_CHUNK
 
@@ -132,6 +161,7 @@ class Engine:
         with self._lock:
             if self.loaded_key == key:
                 return client
+            self.loaded_key = None
             self.state = "loading"
             try:
                 client.request("load", runtime_key=key)
@@ -152,8 +182,9 @@ class Engine:
     ) -> dict[str, Any]:
         if canceled():
             raise WorkerReplyError("CANCELED")
-        client = self.ensure_loaded(settings)
-        self.state = "generating"
+        with self._lock:
+            client = self.ensure_loaded(settings)
+            self.state = "generating"
         try:
             return client.request("generate", job_id=job_id, request=request, out_paths=out_paths, canceled=canceled)
         except WorkerCrashed:
@@ -183,7 +214,8 @@ class Engine:
 
     def probe(self, settings: dict[str, Any]) -> dict[str, Any]:
         client = self._ensure_started(settings)
-        checkpoints = {"normal": settings.get("model_normal_path"), "int8": settings.get("model_int8_path")}
+        kinds = ("pdd4",) if settings.get("model_kind") == "pdd4" else ("normal", "int8")
+        checkpoints = {kind: settings.get(f"model_{kind}_path") for kind in kinds}
         return {"hello": self.hello, "probe": client.request("probe_env", timeout=120, checkpoints=checkpoints)}
 
     def stop(self) -> None:

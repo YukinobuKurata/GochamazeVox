@@ -2,7 +2,7 @@
 
 # Getting Started (for beginners)
 
-This guide explains how to start using GochamazeVox 0.10, written for **people who are not very familiar with computers or AI**. Go through it from the top, one step at a time.
+This guide explains how to start using GochamazeVox 0.11, written for **people who are not very familiar with computers or AI**. Go through it from the top, one step at a time.
 
 - If you are comfortable with computers or want detailed settings, see [Getting Started](GETTING_STARTED.md).
 - Setup takes **about 1–2 hours in total**. Most of that is waiting for downloads.
@@ -25,6 +25,8 @@ This guide explains how to start using GochamazeVox 0.10, written for **people w
 
 ---
 
+After generating a take with the standard model, you can [add the optional DeNA PDD 4-step model](PDD4.md).
+
 ## 1. What you need (checklist)
 
 Before you start, check the following.
@@ -40,7 +42,7 @@ Before you start, check the following.
 
 ---
 
-## 2. Install two setup tools
+## 2. Install the prerequisites
 
 ### 2-1. Install Git
 
@@ -62,6 +64,12 @@ uv is a tool that prepares Python (which runs programs).
 
 3. When it says the installation finished, **close the terminal** (uv becomes usable only after you close and reopen it).
 
+If `winget` is unavailable, follow the [Windows instructions for uv](https://docs.astral.sh/uv/getting-started/installation/).
+
+### 2-3. Check the Visual C++ runtime
+
+In Windows Settings, go to **Apps → Installed apps** and search for “Visual C++”. If the **x64** Microsoft Visual C++ Redistributable is missing, install the latest x64 version from [Microsoft](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). The x86 package alone is insufficient for audio generation.
+
 ---
 
 ## 3. Make a working folder
@@ -79,7 +87,7 @@ If you use another place or another folder name, replace `C:\Tools` in the comma
 
 **Updating from 0.9?** Start with the [backup and update instructions](GETTING_STARTED.md#update-from-09).
 
-1. Open the [v0.10.1 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1) and download `GochamazeVox-v0.10.1-win11.zip`. Its interface is ready to use without Node.js.
+1. Open the [v0.11.0 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0) and download `GochamazeVox-v0.11.0-win11.zip`. Its interface is ready to use without Node.js.
 2. Right-click the downloaded ZIP → **Extract All**.
 3. Change the destination field to the following, then press **Extract**.
 
@@ -134,7 +142,7 @@ If the line starts with `PS C:\Tools\Irodori-TTS-v5>`, you are ready.
 ### 5-3. Install the Python parts (this takes a while)
 
 ```powershell
-uv sync --extra cu128
+uv sync --extra cu128 --python 3.12
 ```
 
 - It downloads several GB, so it takes **about 10–30 minutes**. Lots of text scrolls by; just wait.
@@ -203,6 +211,8 @@ Download the voice model (about 5 GB) and the parts used to make voices. Keep us
 <p align="center">
   <img src="images/easy-settings-en.png" alt="The Irodori-TTS and model settings, with fields for the folder and the model location" width="90%" />
 </p>
+
+This screenshot shows an earlier version. In v0.11.0, you will also see Fast. Leave Standard selected for this setup.
 
 > [!NOTE]
 > It is fine if "Low-memory model" and "Low-memory model tokenizer" have no ✓ (they are needed only when you use the low-memory model). If other items have no ✓, follow the hint shown for that item, or see [Troubleshooting](TROUBLESHOOTING.md#2-items-without-a--in-the-environment-check).

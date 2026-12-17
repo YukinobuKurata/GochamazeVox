@@ -7,6 +7,10 @@ from typing import Any
 from app.core.errors import AppError
 from app.db.database import Database, dumps_json, loads_json, utc_now_iso
 from app.domain.filenames import DEFAULT_TAKE_TEMPLATE
+from app.domain.voice import MODEL_KINDS
+
+ENGINE_SETTINGS = {"itts_v5_dir", "itts_v5_python", "pdd4_dir", "pdd4_python", "model_kind",
+                   *(f"model_{kind}_path" for kind in MODEL_KINDS)}
 
 
 def _one_of(*allowed: str) -> Callable[[Any], bool]:
@@ -42,7 +46,10 @@ SETTING_SPECS: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     # Irodori-TTS v5 (decisions 18-8, 18-12, 26-7). Empty python = <folder>\.venv\Scripts\python.exe
     "itts_v5_dir": ("", _text()),
     "itts_v5_python": ("", _text()),
-    "model_kind": ("normal", _one_of("normal", "int8")),
+    "model_kind": ("normal", _one_of(*MODEL_KINDS)),
+    "pdd4_dir": ("", _text()),
+    "pdd4_python": ("", _text()),
+    "model_pdd4_path": ("", _text()),
     "model_normal_path": ("", _text()),
     "model_int8_path": ("", _text()),
     "take_filename_template": (DEFAULT_TAKE_TEMPLATE, _text(300)),
@@ -99,6 +106,13 @@ class SettingsService:
                 raise AppError("validation_error", status=422, params={"fields": [key]})
         now = utc_now_iso()
         with self.db.transaction() as conn:
+            current = self.get_all()
+            if any(current[k] != changes[k] for k in ENGINE_SETTINGS.intersection(changes)):
+                if conn.execute("SELECT 1 FROM generation_jobs WHERE status IN ('queued','running','paused') LIMIT 1").fetchone():
+                    raise AppError("model_settings_busy", status=409)
+            effective = current | changes
+            if effective["model_kind"] == "pdd4" and effective["generation_location"] != "local":
+                raise AppError("pdd4_local_only", status=409)
             for key, value in changes.items():
                 conn.execute(
                     "INSERT INTO app_settings (key, value_json, updated_at) VALUES (?, ?, ?) "

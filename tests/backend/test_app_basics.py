@@ -16,7 +16,7 @@ def test_health(client: TestClient) -> None:
 
 
 def test_version_is_0_10_1() -> None:
-    assert __version__ == "0.10.1"
+    assert __version__ == "0.11.0"
 
 
 def test_startup_creates_data_folders_and_database(client: TestClient, data_dir: Path) -> None:

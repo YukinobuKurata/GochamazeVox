@@ -15,7 +15,7 @@ DEFAULT_CFG: dict[str, float] = {"text": 3.0, "speaker": 5.0, "voice": 3.0, "sty
 CFG_KEYS = tuple(DEFAULT_CFG)
 
 # Model kinds (decision 18-8, 24-1). LoRA and Speaker Inversion: normal model only (6-8).
-MODEL_KINDS = ("normal", "int8")
+MODEL_KINDS = ("normal", "int8", "pdd4")
 
 
 @dataclass(frozen=True)
@@ -97,7 +97,7 @@ def resolve_voice(
     if character:
         cfg.update({k: float(v) for k, v in character.cfg.items() if k in DEFAULT_CFG})
     cfg.update({k: float(v) for k, v in line.cfg_override.items() if k in DEFAULT_CFG})
-    plan.cfg = cfg
+    plan.cfg = {} if model_kind == "pdd4" else cfg
 
     column_caption = _clean(line.voice_caption)
     if character is None:
@@ -162,10 +162,12 @@ def resolve_voice(
         else:
             plan.warnings.append("no_voice")
 
-    if character.lora_path is not None and use_lora:
+    if character.lora_path is not None and (use_lora or model_kind == "pdd4"):
         if model_kind == "normal":
             plan.lora_path = character.lora_path
             plan.lora_sha256 = character.lora_sha256
+        elif model_kind == "pdd4":
+            plan.error = "pdd4_lora"
         else:
             plan.warnings.append("lora_skipped_model")  # 6-8
     if _clean(line.ref_set_name) and mode != "reference":
@@ -179,13 +181,12 @@ def sampling_fields(plan: VoicePlan, text: str) -> dict[str, Any]:
         "text": text,
         "style_caption": plan.style_caption,
         "duration_scale": 1.0 / plan.speed,  # D-5: speed is a rate, v5 wants a length scale
-        "cfg_guidance_mode": "independent",
-        "cfg_scale_text": plan.cfg["text"],
-        "cfg_scale_speaker": plan.cfg["speaker"],
-        "cfg_scale_voice": plan.cfg["voice"],
-        "cfg_scale_style": plan.cfg["style"],
-        "cfg_scale_tag": plan.cfg["tag"],
     }
+    if plan.cfg:
+        fields["cfg_guidance_mode"] = "independent"
+        fields.update({f"cfg_scale_{key}": value for key, value in plan.cfg.items()})
+    else:
+        fields["num_steps"] = 4
     if plan.voice_caption:
         fields["voice_caption"] = plan.voice_caption
     if len(plan.ref_paths) == 1:

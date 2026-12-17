@@ -2,14 +2,16 @@
 
 # 利用開始の手引き（標準版）
 
-このガイドでは、GochamazeVox 0.10 を使い始めるまでの準備を、順番に説明します。パソコンにあまり詳しくない方は、先に [利用開始の手引き（初心者向け）](EASY_GUIDE.md) をご覧ください。
+このガイドでは、GochamazeVox 0.11 を使い始めるまでの準備を、順番に説明します。パソコンにあまり詳しくない方は、先に [利用開始の手引き（初心者向け）](EASY_GUIDE.md) をご覧ください。
 
 このアプリのすべての機能の説明は [使い方](USER_GUIDE.md) に、うまくいかない時の対処は [困った時](TROUBLESHOOTING.md) に書いてあります。
 
 > [!IMPORTANT]
-> **GochamazeVox バージョン 0.10 は、Irodori-TTS v5 専用です。** バージョン 0.8 を更新したものではなく、別のアプリです。0.8 を使っている方は、展開する前に「[バージョン 0.8 を使っている方へ](FOR_V08_USERS.md)」を読んでください。
+> **GochamazeVox バージョン 0.11 は、Irodori-TTS v5 専用です。** バージョン 0.8 を更新したものではなく、別のアプリです。0.8 を使っている方は、展開する前に「[バージョン 0.8 を使っている方へ](FOR_V08_USERS.md)」を読んでください。
 
 ---
+
+通常版で音声を生成できたら、必要に応じて[高速版（DeNA PDD・4ステップ）を追加](PDD4.md)できます。
 
 ## 1. このアプリでできること
 
@@ -35,6 +37,7 @@ GochamazeVox は、動画などの台本のセリフごとに、[Irodori-TTS](ht
 | FFmpeg | MP3 の保存、変換、MP3 を含む書き出しに使います。PATH に追加するか、設定の「ファイル名」で場所を指定します |
 | 空き容量 | モデルと Python の環境のために、15 GB くらい必要です。そのほかに、作った音声を保存する分の容量も必要です |
 | Git | Irodori-TTS v5 を、インターネットから取ってくるために使います（[Git for Windows](https://gitforwindows.org/)） |
+| Microsoft Visual C++ 再頒布可能パッケージ（x64） | 音声生成に使う PyTorch に必要です。入っていない場合は [Microsoft の配布ページ](https://learn.microsoft.com/ja-jp/cpp/windows/latest-supported-vc-redist) から最新版の x64 をインストールしてください。不足していると `c10.dll` のエラー（WinError 126）が出ることがあります。導入後はアプリを起動し直し、ワーカーの確認を再実行してください。 |
 | uv | Python の環境を作るための道具です。アプリの初回準備では、uv が見つからない場合に WinGet で導入を試みます。次の手順で Irodori-TTS v5 を先に準備する場合は、[uv をインストール](https://docs.astral.sh/uv/getting-started/installation/)してください |
 
 Windows 用の配布 ZIP はビルド済みの画面を同梱しているため、Node.js や Corepack の準備は不要です。
@@ -59,11 +62,11 @@ Windows 用の配布 ZIP はビルド済みの画面を同梱しているため�
 
 ## 4. このアプリを展開する
 
-既存の環境を引き継ぐ場合は、[0.9系の更新手順](#09系から更新する)または[v0.10.0の更新手順](#v0100-から更新する)へ進んでください。0.8 を使っている場合は、[0.8 と別フォルダに導入する手順](FOR_V08_USERS.md#3-09-を展開する場所)を確認してから進んでください。
+既存の環境を引き継ぐ場合は、[0.9系の更新手順](#09系から更新する)または[v0.10.xの更新手順](#v010x-から更新する)へ進んでください。0.8 を使っている場合は、[0.8 と別フォルダに導入する手順](FOR_V08_USERS.md#3-09-を展開する場所)を確認してから進んでください。
 
 ### 新規導入
 
-1. GitHub の [v0.10.1 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1)から、`GochamazeVox-v0.10.1-win11.zip` をダウンロードします。
+1. GitHub の [v0.11.0 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0)から、`GochamazeVox-v0.11.0-win11.zip` をダウンロードします。
 2. ダウンロードした ZIP のファイルを右クリックして、表示されたメニューの中の「すべて展開」を押し、短いフルパスの場所にある、`app` という名前のフォルダに展開します（例：`C:\Tools\GochamazeVox\app`）。
    - ZIP のファイルを開いたまま、その中のファイルを実行しないでください。
    - OneDrive で同期しているフォルダや、とても長いフルパスの場所は、避けてください。
@@ -73,15 +76,15 @@ Windows 用の配布 ZIP はビルド済みの画面を同梱しているため�
 
 1. 旧版の「設定」→「バックアップと復元」で**音声を含む全体バックアップ**を作り、ZIP の保存先を確認します。
 2. `stop.bat` で旧版を停止し、今の `app` を `app-0.9.1` などに改名して残します。
-3. [v0.10.1 の配布 ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1) をダウンロードし、同じ場所に新しい `app` を作って展開します。隣の `user-data` を引き継いで、新しい `app` の `start.bat` で起動します。
+3. [v0.11.0 の配布 ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0) をダウンロードし、同じ場所に新しい `app` を作って展開します。隣の `user-data` を引き継いで、新しい `app` の `start.bat` で起動します。
 4. 台本と採用音声を確認します。DB 8 からは初回起動時に DB 9 へ移行します。すでに DB 9 を使っている場合も、全体バックアップから始める同じ更新手順を使います。旧版へ戻す場合は[復旧手順](TROUBLESHOOTING.md#db-9-に更新したあとで旧版に戻したい)に進んでください。
 
-### v0.10.0 から更新する
+### v0.10.x から更新する
 
 1. 「設定」→「バックアップと復元」で**音声を含む全体バックアップ**を作ります。
-2. 旧版の `stop.bat` で停止し、今の `app` を `app-0.10.0` として残します。
-3. [v0.10.1 の配布 ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1) を新しい `app` に展開し、隣の `user-data` を引き継ぎます。新しい `start.bat` で起動し、台本と採用済み音声を確認します。DB は 9 のままです。
-4. v0.10.0 に戻す場合は、新版を停止してから `user-data` を音声ごと別の場所にコピーし、現在の状態を控えます。保存していた `app-0.10.0` を `app` として戻し、同じ `user-data` を開きます。
+2. 旧版の `stop.bat` で停止し、今の `app` を `app-0.10.1` として残します。停止中に更新前の `user-data` フォルダ全体も別の場所にコピーします。
+3. [v0.11.0 の配布 ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0) を新しい `app` に展開し、隣の `user-data` を引き継ぎます。新しい `start.bat` で起動し、台本と採用済み音声を確認します。DB は 9 のままです。
+4. v0.10.x に戻す場合は、新版を停止してから `user-data` を音声ごと別の場所にコピーし、現在の状態を控えます。別の場所で `app-0.10.1` を `app` として、**更新前**の控えを `user-data` として復元します。更新後に追加した音声や編集内容は新版側の控えにのみ残ります。
 
 ---
 
@@ -110,7 +113,7 @@ git checkout 8761685dfca6fa5fd56a4f1db0316f8254a4ee6a
 同じフォルダの中で、次のコマンドを実行します。Python 3.12 と、PyTorch などの部品が、`.venv` というフォルダの中に入ります（数 GB のファイルをダウンロードします）。
 
 ```powershell
-uv sync --extra cu128
+uv sync --extra cu128 --python 3.12
 ```
 
 - 終わると、`C:\Tools\Irodori-TTS-v5\.venv\Scripts\python.exe` というファイルができます。このアプリは、ふだんはこの Python を使って、声を作ります。
@@ -169,6 +172,8 @@ cd C:\Tools\Irodori-TTS-v5
 .\.venv\Scripts\hf.exe download Aratako/Semantic-DACVAE-Japanese-32dim
 .\.venv\Scripts\hf.exe download sony/silentcipher
 ```
+
+[標準コーデック](https://huggingface.co/Aratako/Semantic-DACVAE-Japanese-32dim)と[SilentCipher の重み](https://huggingface.co/sony/silentcipher)は別途取得します。利用前に各配布元の条件を確認してください。[SilentCipher のコード](https://github.com/sony/silentcipher#license)のライセンス表記はコードに関するものです。
 
 ダウンロードしたものは、Hugging Face の共通の置き場所（ふだんは `%USERPROFILE%\.cache\huggingface\hub`）に保存されます。
 

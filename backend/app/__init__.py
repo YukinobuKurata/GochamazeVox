@@ -1,3 +1,3 @@
-"""GochamazeVox 0.10 backend (Irodori-TTS v5 only)."""
+"""GochamazeVox 0.11 backend (Irodori-TTS v5 only)."""
 
-__version__ = "0.10.1"
+__version__ = "0.11.0"

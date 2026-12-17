@@ -1,8 +1,8 @@
 [日本語](ja/USER_GUIDE.md) | **English**
 
-# User Guide (GochamazeVox 0.10)
+# User Guide (GochamazeVox 0.11)
 
-This guide covers the GochamazeVox 0.10 interface. See [Getting Started](EASY_GUIDE.md) for a new installation or the [update instructions](GETTING_STARTED.md#update-from-09) if you use 0.9. For automation, see [Using MCP](MCP.md) or the [command line (CLI) guide](CLI.md).
+This guide covers the GochamazeVox 0.11 interface. See [Getting Started](EASY_GUIDE.md) for a new installation or the upgrade instructions for [0.9](GETTING_STARTED.md#update-from-09) or [0.10](GETTING_STARTED.md#update-from-v010x). For automation, see [Using MCP](MCP.md) or the [command line (CLI) guide](CLI.md).
 
 ## Contents
 
@@ -354,7 +354,7 @@ Saves the lines with the same columns as the source script, to CSV, Excel, or Go
 | Section | Contents |
 |---|---|
 | General | Language (日本語 / English), color mode, completion notices (sound / Windows notification / both; also when stopped partway) |
-| Irodori-TTS and model | Irodori-TTS v5 folder, Python location, model to use (standard / low-memory), model locations, environment check |
+| Irodori-TTS and model | Irodori-TTS v5 folder, Python location, model to use (standard / low-memory / fast), model locations, environment check |
 | File names | Take audio format (WAV / MP3), MP3 quality (192 kbps / 128 kbps), FFmpeg location, and patterns for take file names and export file names |
 | Google Sheets | Register client_secret, sign in, write back to the source script |
 | Generation and Colab | Where you usually generate, Colab consent, CLI location, GPU order and wait times, compute unit limit |
@@ -367,6 +367,19 @@ Saves the lines with the same columns as the source script, to CSV, Excel, or Go
 - Setting the take audio format to **MP3 (smaller size)** saves newly generated takes and test voices as MP3 (existing WAV files stay as they are, and WAV and MP3 takes can be mixed freely for playback, adoption, and export). Saving, exporting, or converting MP3 requires FFmpeg. Leave **FFmpeg location** empty to detect `ffmpeg` on PATH automatically.
 - To free disk space used by existing WAV takes, open **Convert WAV takes to MP3** under **Diagnostics and cleanup** in Settings, choose the target project, MP3 quality, and whether to keep adopted takes as WAV, review the preview, and convert.
 - Windows notifications need Microsoft Edge's notification permission. If no permission prompt appears, follow the steps shown under **General** in Settings.
+
+### Fast model
+
+[Set up the dedicated runtime](PDD4.md) before first use.
+
+Use Fast to generate candidates for listening and selection. The initial load can take longer. Check transitions from whispering to speech and listen for doubled voices, especially at the start of a line. Regenerate affected lines with Standard if needed.
+
+1. Select local generation. Finish or cancel all queued, running and paused jobs. In Settings → Irodori-TTS and model, select Fast (DeNA PDD, 4 steps). This selection applies across projects.
+2. In the Fast section, specify a separate Irodori-TTS checkout at Git commit `671c62b078acc6477662488d12da8e5814029e45` and its Python executable. Keep the existing runtime for Standard and Low-memory.
+3. Select `model.safetensors` from [DeNA v5-Small PDD 4-step](https://huggingface.co/dena-ai/Irodori-TTS-v5-Small-PDD-4step) with the bundled `tokenizer/` alongside it. The runtime needs offline access to the [cached](GETTING_STARTED.md) standard 48 kHz codec and SilentCipher.
+4. Run the GPU and worker check to verify the revision, weights, tokenizer, GPU and caches. Generate a short line and check the model in the take details.
+
+Fast uses fixed guidance. Switch back to Standard to apply saved strengths or to use LoRA, Speaker Inversion, Colab, external generation tasks or CLI/MCP production.
 
 ---
 

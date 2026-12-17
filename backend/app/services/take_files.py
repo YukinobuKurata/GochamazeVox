@@ -135,6 +135,8 @@ def store_local_takes(
                 **audio.conditions(),
                 "line_detail": line_detail(ctx.line),
             }
+            if task["model_kind"] == "pdd4":
+                conditions["line_detail"].pop("cfg_override", None)
             take_id = insert_take(
                 conn, line_id=ctx.line["id"], take_no=take_no,
                 file_rel_path=path.relative_to(paths.data_dir.resolve()).as_posix(),

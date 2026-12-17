@@ -101,7 +101,7 @@ def build_task(
         "count": int(count),
         "out_names": list(out_names) if out_names is not None else None,
     }
-    validate_task(task, strict=False)
+    validate_task(task, strict=False, local=True)
     return task
 
 
@@ -131,7 +131,7 @@ def worker_request(
     return request
 
 
-def validate_task(task: Any, *, strict: bool = True) -> dict[str, Any]:
+def validate_task(task: Any, *, strict: bool = True, local: bool = False) -> dict[str, Any]:
     """Check the shape of a task. ``strict`` (tasks read back from a package) also requires real
     SHA-256 values, because files are matched by them."""
     if not isinstance(task, dict):
@@ -143,7 +143,7 @@ def validate_task(task: Any, *, strict: bool = True) -> dict[str, Any]:
             raise TaskError("bad_task", key)
     if not isinstance(task.get("fingerprint"), str) or not task["fingerprint"]:
         raise TaskError("bad_task", "fingerprint")
-    if task.get("model_kind") not in ("normal", "int8"):
+    if task.get("model_kind") not in ("normal", "int8") and not (local and task.get("model_kind") == "pdd4"):
         raise TaskError("bad_task", "model_kind")
     request = task.get("request")
     if not isinstance(request, dict) or any(k in request for k in (*FILE_FIELDS, "seed", "num_candidates")):

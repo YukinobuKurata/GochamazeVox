@@ -1,3 +1,4 @@
+import { PddMode } from './PddMode'
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
 import { getSettings, patchSettings, type Settings } from '../api/settings'
@@ -95,7 +96,9 @@ export function App() {
 
   return (
     <I18nProvider locale={settings.language}>
-      <Shell settings={settings} onChange={change} loadError={loadError} />
+      <PddMode.Provider value={settings.model_kind === 'pdd4'}>
+        <Shell settings={settings} onChange={change} loadError={loadError} />
+      </PddMode.Provider>
     </I18nProvider>
   )
 }
@@ -171,7 +174,7 @@ function Shell({
         )}
         {tab === 'projects' && <WorkScreen historyStore={history} />}
         <Suspense fallback={<ScreenLoading />}>
-          {tab === 'characters' && <SpeakersScreen normalModel={settings.model_kind !== 'int8'} />}
+          {tab === 'characters' && <SpeakersScreen normalModel={(settings.model_kind ?? 'normal') === 'normal'} />}
           {tab === 'dictionary' && <DictionaryScreen />}
           {tab === 'settings' && <SettingsScreen settings={settings} onChange={onChange} />}
         </Suspense>

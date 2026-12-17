@@ -30,18 +30,18 @@ https://github.com/user-attachments/assets/66c8a49c-3c0d-489f-98f6-3fd109f1fc7b
 
 [Watch on YouTube](https://www.youtube.com/watch?v=3P_GU3nJmn0)
 
-GochamazeVox is an app that makes voice audio for the lines of characters in a script, such as a story or a dialogue drama.
+GochamazeVox turns scripts into character dialogue and narration on Windows 11 using [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5.
 
-You can register a particular voice as a "speaker" (character), generate several clips of one line at once, generate many lines in one batch, compare the clips and choose with 5-star ratings, set the speaking speed, register several scripts, manage the audio for each script, generate with the cloud GPUs of Google Colab, and work with AI agents through an Agent Skill, MCP and the CLI.
-
-Note: this is an app for Windows 11. It uses the voice generation AI model [**Irodori-TTS**](https://github.com/Aratako/Irodori-TTS) v5.
+Give each character a voice, adjust the speaking speed and generate several lines at once. You can audition multiple takes of a line, rate them and choose the one to use. Each project keeps its script and audio together.
 
 > [!IMPORTANT]
-> **GochamazeVox version 0.10 works only with Irodori-TTS v5.** It is not an update of version 0.8, but a separate app. If you use 0.8, read "[For version 0.8 users](docs/FOR_V08_USERS.md)" before extracting.
+> **GochamazeVox version 0.11 works only with Irodori-TTS v5.** It is not an update of version 0.8, but a separate app. If you use 0.8, read "[For version 0.8 users](docs/FOR_V08_USERS.md)" before extracting.
+
+**New in v0.11.0: Fast mode.** After setting up the standard model, follow the [DeNA PDD 4-step guide](docs/PDD4.md) to generate and audition multiple takes locally.
 
 > [!WARNING]
-> **Updating from 0.9 or v0.10.0**
-> Under Settings → Backup and restore, create a **full backup that includes audio**, then follow the instructions for [updating from 0.9](docs/GETTING_STARTED.md#update-from-09) or [updating from v0.10.0](docs/GETTING_STARTED.md#update-from-v0100). The first launch upgrades a schema 8 database to schema 9. A v0.10.0 database stays at schema 9.
+> **Updating from 0.9 or v0.10.x**
+> Under Settings → Backup and restore, create a **full backup that includes audio**, then follow the instructions for [updating from 0.9](docs/GETTING_STARTED.md#update-from-09) or [updating from v0.10.x](docs/GETTING_STARTED.md#update-from-v010x). The first launch upgrades a schema 8 database to schema 9. A v0.10.x database stays at schema 9.
 
 ---
 
@@ -104,7 +104,7 @@ Note: this is an app for Windows 11. It uses the voice generation AI model [**Ir
     <td width="50%" valign="top">
       <img src="docs/images/readme-ai-confirm-ja.png" alt="At the bottom of a Codex chat in Orca, the GochamazeVox confirmation form shows the connection 127.0.0.1:18766, the action Generate audio, project 朝の駅・隔離試験 and one take to add for script ID A, followed by Yes and No (form text in Japanese)" width="100%" /><br />
       <strong>Confirm before an AI agent's action runs</strong><br />
-      The confirmation form that appears when an AI agent (Codex on Orca) asks, through MCP, to generate or export audio. It runs only after you check the connection, project and number of takes and approve. In v0.10.1 the form text is in Japanese.
+      The confirmation form that appears when an AI agent (Codex on Orca) asks, through MCP, to generate or export audio. It runs only after you check the connection, project and number of takes and approve. In v0.11.0 the form text is in Japanese.
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/readme-activity-en.png" alt="The Activity window lists rating and adoption from the GUI, and generation requests and results from MCP and the CLI, newest first" width="100%" /><br />
@@ -134,9 +134,11 @@ You can ask AI agents such as Codex to do work in this app in plain language. Fo
 
 | Part | Role | Guide |
 |---|---|---|
-| Agent Skill | Instructions for the agent on how to use this app: how to verify the connection, how to estimate takes and how to handle confirmation. Download the ZIP file from the [v0.10.1 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1) | [Agent Skill setup](docs/AGENT_SKILL.md) |
+| Agent Skill | Instructions for the agent on how to use this app: how to verify the connection, how to estimate takes and how to handle confirmation. Download the ZIP file from the [v0.11.0 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0) | [Agent Skill setup](docs/AGENT_SKILL.md) |
 | MCP | Lets an AI app connect to this app while it is running. You can register a read-only connection (query and estimate only) and a production connection with confirmation separately | [Using MCP](docs/MCP.md) |
 | Command line (CLI) | Type commands to query, estimate, generate and export | [Command line (CLI)](docs/CLI.md) |
+
+With the production MCP server or CLI, select the lines you need and export their adopted takes as individual WAV files.
 
 We recommend starting with the Agent Skill and a read-only MCP connection.
 
@@ -165,7 +167,15 @@ The tested AI apps and scope are listed in [Agent Skill setup](docs/AGENT_SKILL.
 - Windows 11 (64-bit)
 - An NVIDIA GPU (on the author's RTX 4090, the standard model used about 6 GB of GPU memory; the low-memory model uses about half)
 - Microsoft Edge
-- An [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5 inference environment (verified version: `8761685`) and the v5 models ([standard](https://huggingface.co/Aratako/Irodori-TTS-v5-Small) / [low-memory](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-Quantized))
+- For local generation, install the [Microsoft Visual C++ Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) and Irodori-TTS v5. Download model weights separately from the app ZIP.
+
+| Model | When to use it | Tested Irodori-TTS revision |
+|---|---|---|
+| [Standard](https://huggingface.co/Aratako/Irodori-TTS-v5-Small) (default, 40 steps) | Getting started or adjusting guidance | `8761685` |
+| [Low-memory](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-Quantized) (INT8) | Reducing GPU memory use | Same as Standard |
+| [Fast](docs/PDD4.md) (DeNA PDD, 4 steps) | Auditioning multiple takes on this PC | `671c62b` in a separate folder with its own Python environment |
+
+The selection applies to all projects. Wait for all jobs to finish, including queued and paused jobs, before switching. If a voice doubles or changes abruptly in Fast mode, try another take or switch to Standard. Use Standard for CFG adjustments, LoRA, Speaker Inversion, Colab, external tasks and CLI or MCP generation.
 
 Instead of this PC's GPU, you can also generate with Google Colab on your own Google account.
 
@@ -173,10 +183,10 @@ Instead of this PC's GPU, you can also generate with Google Colab on your own Go
 
 ## Getting started
 
-**Updating from 0.9?** Read the warning above first and create a full backup, then follow the [update instructions](docs/GETTING_STARTED.md#update-from-09).
+**Upgrading?** Make a full backup including audio and follow the steps for [0.9](docs/GETTING_STARTED.md#update-from-09) or [0.10](docs/GETTING_STARTED.md#update-from-v010x).
 
-1. Download `GochamazeVox-v0.10.1-win11.zip` from the [v0.10.1 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.10.1). The ZIP includes the built interface and can start without Node.js. Right-click the ZIP, choose **Extract All**, and extract it into an `app` folder at a short path, such as `C:\Tools\GochamazeVox\app`. Scripts and takes are saved in the neighboring `user-data` folder.
-2. Prepare the Irodori-TTS v5 inference environment and the models.
+1. Download `GochamazeVox-v0.11.0-win11.zip` from the [v0.11.0 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0). The ZIP includes the built interface and can start without Node.js. Right-click the ZIP, choose **Extract All**, and extract it into an `app` folder at a short path, such as `C:\Tools\GochamazeVox\app`. Scripts and takes are saved in the neighboring `user-data` folder.
+2. Follow the [setup guide](docs/GETTING_STARTED.md) to install Git, uv, Visual C++ x64, the Standard runtime and weights, the codec and the watermarking files.
 3. Double-click `start.bat` in the extracted folder. The first time, setup runs automatically.
 4. In **Settings** → **Irodori-TTS and model**, enter the v5 folder and model locations, and run the **Environment check**.
 

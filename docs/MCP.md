@@ -4,13 +4,15 @@
 
 To ask Codex for an estimate in plain language, follow [Agent Skill setup](AGENT_SKILL.md).
 
-GochamazeVox 0.9 and 0.10 include an **MCP server** that lets AI apps such as Claude Code control this app.
+GochamazeVox 0.9, 0.10 and 0.11 include an **MCP server** that lets AI apps such as Claude Code control this app.
 
 **Words**
 - **MCP** (Model Context Protocol): a standard way for AI apps to call features of other apps.
 - **MCP server**: a small program that offers this app's features to AI apps. The AI app starts it.
 
 ---
+
+Use the local GUI for PDD 4-step generation. Select the standard model in Settings before generating via CLI or MCP.
 
 ## 1. How it works, and safety
 
@@ -47,7 +49,7 @@ When importing from the source script, the MCP server tells the AI to show you t
 
 The table describes full access for an isolated test installation. A full registration offers 31 tools and a read-only registration offers 11. Start daily use with a read-only registration. Add a separate production registration for actions you intend to approve in a confirmation form. Verify both `tools/list` and `get_app_info`. Data-folder verification for read-only and production registrations requires a supported version and schema 9. [Start with a separate data directory](CLI.md#start-an-isolated-test-copy) for trials.
 
-When switching the app from 0.9 to 0.10, restart the MCP connection with the updated files. Recheck the port, schema and data directory, then request a fresh estimate. Production export writes individual WAV files and management files, including when the adopted take is MP3.
+When upgrading the app from 0.9 or 0.10 to 0.11, restart the MCP connection with the updated files. Recheck the port, schema and data directory, then request a fresh estimate. Production export writes individual WAV files and management files, including when the adopted take is MP3.
 
 | Tool | Purpose |
 |---|---|
@@ -158,7 +160,7 @@ For a pinned connection, specify both the port and folder explicitly and verify 
 
 ### When version 0.8 is also connected to an AI app
 
-If you registered 0.8 as `gochamazevox`, give the 0.9 or 0.10 connection a separate name, such as `gochamazevox-main` or `gochamazevox-test`. Check the launcher, URL and data folder for each registration.
+If you registered 0.8 as `gochamazevox`, give the 0.9, 0.10 or 0.11 connection a separate name, such as `gochamazevox-main` or `gochamazevox-test`. Check the launcher, URL and data folder for each registration.
 
 ---
 

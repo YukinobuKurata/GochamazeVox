@@ -464,8 +464,12 @@ def test_preview_changed_blocks_retry_and_stale_conditions(make_client, monkeypa
     d_prev = call(s, "add_dictionary_entry", dictionary_id=pid, surface="朝露", reading="あさつゆ")
     call(s, "add_dictionary_entry", dictionary_id=pid, surface="朝露", reading="あさつゆ",
          preview_token=d_prev["preview_token"])
-    # Change model_kind setting (affects all lines including l_setting).
-    c.patch("/api/v1/settings", json={"model_kind": "int8", "model_int8_path": "Z:/gochamazevox-test-fixtures/int8.safetensors"}).raise_for_status()
+    # Active queues reject API changes. Simulate stale settings from an older app
+    # directly in this fixture so the second line of defense is still exercised.
+    change = c.patch("/api/v1/settings", json={"model_kind": "int8"})
+    assert change.status_code == 409 and change.json()["error"]["code"] == "model_settings_busy"
+    with container(c).db.transaction() as conn:
+        conn.execute("UPDATE app_settings SET value_json=? WHERE key='model_normal_path'", ('"changed.safetensors"',))
     # Swap reference clip asset on character.
     ref2 = container(c).paths.characters_dir / "akari" / "refs" / "b.wav"
     ref2.write_bytes(b"RIFF")

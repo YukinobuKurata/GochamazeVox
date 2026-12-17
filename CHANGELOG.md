@@ -4,6 +4,12 @@
 
 All notable public releases of **GochamazeVox** will be documented in this file.
 
+## [0.11.0]
+
+- Added optional DeNA PDD 4-step generation for auditioning takes locally. [Set up the separate runtime and weights](docs/PDD4.md). Standard (40 steps) is the default.
+- Export selected adopted lines as individual WAV files via production MCP or CLI. Refresh your connection and use the separate Agent Skill 0.11-automation.1 for automation.
+- v0.10.x data stays at schema 9. Create a full backup with audio before updating.
+
 ## [0.10.1]
 
 - MP3 generation uses a separate directory for temporary WAV files on each run. Existing temporary files with the same name are preserved.

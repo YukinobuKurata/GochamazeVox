@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends
 from app.api.deps import Container, get_container
 from app.core.config import APP_NAME, APP_VERSION
 from app.db.migrations import latest_version
+from app.services.settings_service import ENGINE_SETTINGS
 
 router = APIRouter(prefix="/api/v1")
 
@@ -44,4 +45,7 @@ def get_settings(c: Container = Depends(get_container)) -> dict[str, Any]:
 @router.patch("/settings")
 def patch_settings(body: dict[str, Any], c: Container = Depends(get_container)) -> dict[str, Any]:
     # The service accepts only known keys with valid values.
-    return c.settings.update(body)
+    saved = c.settings.update(body)
+    if ENGINE_SETTINGS.intersection(body):
+        c.generation.engine.stop_if_changed(saved)
+    return saved

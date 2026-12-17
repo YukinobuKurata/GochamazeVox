@@ -82,6 +82,9 @@ def test_speaker_inversion_and_lora_need_the_normal_model() -> None:  # 6-8
     assert resolve_voice(line(), si, model_kind="normal", use_lora=False).lora_path is None
     ref_lora = CharacterVoice(slug="r", display_name="r", voice_mode="reference",
                               ref_sets=(RefSet("a", True, (CLIP_A,)),), lora_path=Path("X:/lora"))
+    assert resolve_voice(line(), si, model_kind="pdd4").error == "speaker_inversion_needs_normal_model"
+    for use in (True, False):
+        assert resolve_voice(line(), ref_lora, model_kind="pdd4", use_lora=use).error == "pdd4_lora"
     plan = resolve_voice(line(), ref_lora, model_kind="int8")
     assert plan.lora_path is None and "lora_skipped_model" in plan.warnings
 

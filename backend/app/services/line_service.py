@@ -41,10 +41,14 @@ BULK_SET_FIELDS = {"speaker", "ref_set_name", "style_caption", "speed", "voice_c
 
 def model_fingerprint(settings: dict[str, Any]) -> dict[str, Any]:
     """The ``model`` part of the fingerprint (docs/ARCHITECTURE.md chapter 5). Used by generation too."""
+    if settings["model_kind"] == "pdd4":
+        return {"kind": "pdd4", "num_steps": 4, "guidance": "distilled"}
     return {"kind": settings["model_kind"], "num_steps": "default", "guidance": "independent"}
 
 
 def model_label(kind: str) -> str:
+    if kind == "pdd4":
+        return "Irodori-TTS v5-Small PDD 4step (DeNA)"
     return "Irodori-TTS v5-Small" + (" (INT8)" if kind == "int8" else "")
 
 

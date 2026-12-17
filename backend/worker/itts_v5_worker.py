@@ -88,7 +88,18 @@ def _hf_cached(repo: str) -> bool:
         cache = Path(constants.HF_HUB_CACHE)
     except Exception:
         cache = Path.home() / ".cache" / "huggingface" / "hub"
-    return (cache / ("models--" + repo.replace("/", "--"))).is_dir()
+    folder = cache / ("models--" + repo.replace("/", "--"))
+    if not PDD4:
+        return folder.is_dir()
+    from huggingface_hub import try_to_load_from_cache
+
+    files = ["weights.pth"] if repo == CODEC_REPO else [
+        "44_1_khz/73999_iteration/" + name for name in ("hparams.yaml", "enc_c.ckpt", "dec_m_0.ckpt", "dec_c.ckpt")
+    ]
+    return all(isinstance(try_to_load_from_cache(repo, name), str) for name in files)
+
+
+PDD4 = "--pdd4" in sys.argv
 
 
 class Worker:
@@ -132,7 +143,11 @@ class Worker:
                 "exists": checkpoint.is_file(),
                 "tokenizer": str(tokenizer) if tokenizer else None,
             }
+        if PDD4:
+            from pdd4 import valid_weights
+
         return {
+            "pdd4_weights": PDD4 and valid_weights(Path(msg["checkpoints"]["pdd4"])),
             "models": models,
             "codec_cached": _hf_cached(CODEC_REPO),
             "watermark_cached": _hf_cached(WATERMARK_REPO),
@@ -152,10 +167,22 @@ class Worker:
         checkpoint = Path(str(key_fields.get("checkpoint", "")))
         if not checkpoint.is_file():
             raise WorkerError("MODEL_NOT_FOUND", str(checkpoint))
+        if PDD4:
+            from irodori_tts.checkpoint import find_bundled_tokenizer
+            from pdd4 import valid_weights
+
+            tokenizer = find_bundled_tokenizer(checkpoint, search_parent_dir=True)
+            if not tokenizer or not (Path(tokenizer) / "tokenizer.json").is_file() or not valid_weights(checkpoint):
+                raise WorkerError("PDD4_WEIGHTS")
         self._unload()
         started = time.perf_counter()
         try:
             self.runtime = InferenceRuntime.from_key(RuntimeKey(**key_fields))
+            if PDD4 and (not self.runtime.watermarker.ready or self.runtime.codec.sample_rate != 48000):
+                self._unload()
+                raise WorkerError("PDD4_CODEC")
+        except WorkerError:
+            raise
         except Exception as exc:  # noqa: BLE001 - reported with its class name
             self._unload()
             raise _classify(exc) from exc
@@ -184,6 +211,8 @@ class Worker:
         for path in out_paths:
             if path.exists():
                 raise WorkerError("FILE_EXISTS", str(path))
+        if PDD4 and (fields.get("num_steps") != 4 or fields.get("ref_embed") or fields.get("lora_adapter")):
+            raise WorkerError("BAD_REQUEST", "Unsupported PDD request")
         req = SamplingRequest(**fields)
         self._check_tokens(req)
         emit({"event": "stage", "job_id": job_id, "stage": "sampling"})
@@ -193,7 +222,7 @@ class Worker:
             if self.cancel_job == job_id:
                 raise Canceled()
             now = time.monotonic()
-            if done >= total or now - last_sent[0] >= STEP_EVENT_INTERVAL:
+            if PDD4 or done >= total or now - last_sent[0] >= STEP_EVENT_INTERVAL:
                 last_sent[0] = now
                 emit({"event": "step", "job_id": job_id, "done": done, "total": total})
 
@@ -204,6 +233,8 @@ class Worker:
         except Exception as exc:  # noqa: BLE001
             raise _classify(exc) from exc
 
+        if self.cancel_job == job_id:
+            raise WorkerError("CANCELED")
         emit({"event": "stage", "job_id": job_id, "stage": "writing"})
         takes = []
         for index, (audio, path) in enumerate(zip(result.audios, out_paths, strict=True)):
@@ -327,6 +358,10 @@ def main() -> None:
     import irodori_tts.inference_runtime  # noqa: F401
     import irodori_tts.request  # noqa: F401
     import torch  # noqa: F401
+    if PDD4:
+        from pdd4 import install
+
+        install(_git_commit(Path.cwd()))
     worker = Worker()
     long_commands = {"load", "generate", "unload", "hello", "probe_env"}
 

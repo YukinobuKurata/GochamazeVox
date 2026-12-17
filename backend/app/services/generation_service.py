@@ -16,6 +16,7 @@ from typing import Any
 
 from app.core.config import AppPaths
 from app.core.errors import AppError
+from app.db.activity import origin
 from app.db.database import Database, dumps_json, loads_json, new_id, utc_now_iso
 from app.domain.audio_io import (
     AudioCodecError,
@@ -40,6 +41,11 @@ log = logging.getLogger(__name__)
 ACTIVE = ("queued", "running", "paused")
 STATUS_INTERVAL = 0.25  # seconds between progress events
 ETA_MIN_TAKES = 3
+
+
+def check_model_location(settings: dict[str, Any], location: str, production: bool = False) -> None:
+    if settings["model_kind"] == "pdd4" and (production or location != "local" or origin.get() in ("CLI", "MCP")):
+        raise AppError("pdd4_local_only", status=409)
 
 
 class GenerationService:
@@ -121,6 +127,7 @@ class GenerationService:
                                                base_seed, respect_generate_flag, location, preview_token, selector])
         settings = self.settings.get_all()
         location = location or settings.get("generation_location", "local")
+        check_model_location(settings, location, production)
         if location not in self.runners:
             raise AppError("location_unavailable", status=409, params={"location": location})
         if location == "colab" and not settings.get("colab_consented"):
@@ -144,12 +151,12 @@ class GenerationService:
                     if signature != previous["signature"]:
                         raise AppError("request_conflict", status=409)
                     return loads_json(previous["result_json"], {})
+            settings = self.settings.get_all()
+            check_model_location(settings, location, production)
             project_name, rows = generation_preview.targets(conn, project_id, line_ids)
             amounts = {}
             conditions = {}
-            if preview or preview_token or request_id or mode == "total":
-                # Read settings after acquiring the writer lock, before comparing the quote.
-                settings = self.settings.get_all()
+            if preview or preview_token or request_id or mode == "total" or settings["model_kind"] == "pdd4":
                 quote, conditions = generation_preview.describe(
                     conn, project_id, rows, settings, options, self.paths.data_dir, count, mode, respect_generate_flag,
                     project_name=project_name if production else None)
@@ -160,6 +167,10 @@ class GenerationService:
                     and not probe_ffmpeg(settings.get("ffmpeg_path", ""))["available"]
                 ):
                     raise AppError("ffmpeg_not_found", status=409)
+                if settings["model_kind"] == "pdd4":
+                    for item in quote["lines"]:
+                        if item["add"] and item["error"]:
+                            raise AppError(item["error"], status=409)
                 amounts = generation_preview.amounts_for_submission(quote, preview_token)
             if not conn.execute(f"SELECT 1 FROM generation_jobs WHERE status IN {ACTIVE}").fetchone():
                 self._session_started = now
@@ -196,6 +207,7 @@ class GenerationService:
         """A trial voice or a dictionary try-read: put in front of every waiting script line (ARCHITECTURE 3)."""
         settings = self.settings.get_all()
         location = location or settings.get("generation_location", "local")
+        check_model_location(settings, location)
         if location not in self.runners:
             raise AppError("location_unavailable", status=409, params={"location": location})
         if location == "colab" and not settings.get("colab_consented"):
@@ -211,6 +223,12 @@ class GenerationService:
         now = utc_now_iso()
         job_id = new_id()
         with self.db.transaction() as conn:
+            settings = self.settings.get_all()
+            check_model_location(settings, location)
+            if settings["model_kind"] == "pdd4":
+                options["model_kind"] = "pdd4"
+                ctx = trial_context(conn, {"options_json": dumps_json(options)}, self.paths.data_dir)
+                prepare(ctx, settings, options, None)
             if not conn.execute(f"SELECT 1 FROM generation_jobs WHERE status IN {ACTIVE}").fetchone():
                 self._session_started = now
                 self._recent.clear()
@@ -291,6 +309,8 @@ class GenerationService:
     def retry(self, job_id: str, *, project_id: str | None = None) -> None:
         with self.db.transaction() as conn:
             settings = self.settings.get_all()
+            if project_id is not None and settings["model_kind"] == "pdd4":
+                raise AppError("pdd4_local_only", status=409)
             if project_id is not None:
                 generation_preview.verify_job(
                     conn, job_id, project_id, retry=True, settings=settings, data_dir=self.paths.data_dir
@@ -303,6 +323,10 @@ class GenerationService:
                 ).fetchone()
                 if job is None or job["status"] not in ("failed", "canceled") or job["done_count"] >= job["requested_count"]:
                     raise AppError("not_found", status=404, params={"what": "job"})
+                options = loads_json(job["options_json"], {})
+                check_model_location(settings, options.get("location", "local"))
+                if job["kind"] != "line" and (options.get("model_kind") == "pdd4") != (settings["model_kind"] == "pdd4"):
+                    raise AppError("preview_changed", status=409)
                 if job["error_code"] in NON_RETRYABLE_ERRORS:
                     raise AppError("preview_changed", status=409)
                 if job["kind"] == "line" and not generation_preview.job_conditions_match(
@@ -760,7 +784,7 @@ class GenerationService:
             current["step"] = {"done": event.get("done"), "total": event.get("total")}
         elif event.get("event") == "stage":
             current["stage"] = event.get("stage")
-        self._publish_status()
+        self._publish_status(force=event.get("event") == "step" and event.get("total") == 4)
 
     def publish_status(self) -> None:
         """Send the current status to the screen now (for example when the Colab GPU stopped)."""

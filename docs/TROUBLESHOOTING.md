@@ -1,6 +1,6 @@
 [日本語](ja/TROUBLESHOOTING.md) | **English**
 
-# Troubleshooting (GochamazeVox 0.10)
+# Troubleshooting (GochamazeVox 0.11)
 
 Common causes and fixes when something does not work. If this does not solve it, ask for help with the information in [the last section](#8-asking-for-help).
 
@@ -37,6 +37,21 @@ You are running `start.bat` from inside the ZIP. Right-click the ZIP → **Extra
 ---
 
 ## 2. Items without a ✓ in the environment check
+
+### The worker reports `c10.dll` or `WinError 126`
+
+A missing Visual C++ runtime can cause this error. Install the latest **x64** redistributable from [Microsoft](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). Stop the app with `stop.bat`, restart with `start.bat` and choose **Also check GPU and worker** under **Settings → Irodori-TTS and model**.
+
+### A model download stalls
+
+Check disk space and connectivity. Make sure another window is not downloading the same files. To retry, stop the affected downloads with `Ctrl+C`. Open a new PowerShell window in the relevant inference folder, run the command below, then repeat the stalled `hf.exe download` command once in that window.
+
+```powershell
+$env:HF_HUB_DISABLE_XET = '1'
+```
+
+This temporarily changes how Hugging Face transfers files. Close the window when finished. New PowerShell sessions will keep their usual settings.
+
 
 How to fix items without a ✓ under **Environment check** in **Irodori-TTS and model** in Settings.
 
@@ -143,37 +158,37 @@ While notifications are not allowed, you are notified with a sound only.
 
 ### My 0.8 projects and characters are missing
 
-0.10 works only with Irodori-TTS v5, and data from 0.8 cannot be carried over. 0.10 saves its data anew in the `user-data` folder next to the 0.10 app folder. You can keep using 0.8 in its own folder.
+0.11 works only with Irodori-TTS v5, and data from 0.8 cannot be carried over. 0.11 saves its data anew in the `user-data` folder next to the 0.11 app folder. You can keep using 0.8 in its own folder.
 
 ### "is a GochamazeVox 0.8 data folder" appears and the app does not start
 
-Version 0.8 also made a `user-data` folder next to its app folder. If the `user-data` next to the 0.10 app folder is a version 0.8 data folder, 0.10 does not use it; it shows this message and stops, so that 0.10 data never mixes with 0.8 data.
+Version 0.8 also made a `user-data` folder next to its app folder. If the `user-data` next to the 0.11 app folder is a version 0.8 data folder, 0.11 does not use it; it shows this message and stops, so that 0.11 data never mixes with 0.8 data.
 
 Fix it in one of these ways:
-- Put the 0.10 app somewhere else from 0.8. For example, extract it into a folder named `app` inside a new folder outside the 0.8 folder, such as `C:\Apps\GochamazeVox\app`.
+- Put the 0.11 app somewhere else from 0.8. For example, extract it into a folder named `app` inside a new folder outside the 0.8 folder, such as `C:\Apps\GochamazeVox\app`.
 - If you no longer use 0.8, rename the 0.8 data folder (for example to `user-data-v0.8-itts-v4`).
 
 ### "is inside a GochamazeVox 0.8 app folder" appears and the app does not start
 
-This message appears in the black window when you double-click the 0.10 `start.bat`. The 0.10 app folder is inside a version 0.8 app folder: for example, 0.8 is in `C:\Tools\GochamazeVox` and 0.10 was extracted into `C:\Tools\GochamazeVox\app`.
+This message appears in the black window when you double-click the 0.11 `start.bat`. The 0.11 app folder is inside a version 0.8 app folder: for example, 0.8 is in `C:\Tools\GochamazeVox` and 0.11 was extracted into `C:\Tools\GochamazeVox\app`.
 
-Nothing of 0.8 is broken. But if you later delete the 0.8 folder because you no longer use 0.8, the 0.10 app and its data inside it would be deleted too. To prevent that, 0.10 stops without writing anything.
+Nothing of 0.8 is broken. But if you later delete the 0.8 folder because you no longer use 0.8, the 0.11 app and its data inside it would be deleted too. To prevent that, 0.11 stops without writing anything.
 
 To fix it:
 1. Close the black window with the ✕ (close button) at its top right.
-2. Move the 0.10 `app` folder out of the 0.8 folder. For example, make a new folder `C:\Apps\GochamazeVox` and move the whole `app` folder into it, so it becomes `C:\Apps\GochamazeVox\app` (0.10 wrote nothing before stopping, so moving it is enough).
-3. Double-click `start.bat` in the moved `app` folder. The 0.10 data is created next to it, in `C:\Apps\GochamazeVox\user-data`.
+2. Move the 0.11 `app` folder out of the 0.8 folder. For example, make a new folder `C:\Apps\GochamazeVox` and move the whole `app` folder into it, so it becomes `C:\Apps\GochamazeVox\app` (0.11 wrote nothing before stopping, so moving it is enough).
+3. Double-click `start.bat` in the moved `app` folder. The 0.11 data is created next to it, in `C:\Apps\GochamazeVox\user-data`.
 
 ### "contains GochamazeVox 0.8 files" appears and the app does not start
 
-This message appears in the black window when you double-click the 0.10 `start.bat`. It happens when the 0.10 release ZIP was extracted over a version 0.8 app folder.
+This message appears in the black window when you double-click the 0.11 `start.bat`. It happens when the 0.11 release ZIP was extracted over a version 0.8 app folder.
 
-- **Your 0.8 data** (the `user-data` folder next to the 0.8 app folder) is untouched. 0.10 stops without writing anything.
-- **The 0.8 app** had some of its files replaced by 0.10 files, so the folder works as neither 0.8 nor 0.10.
+- **Your 0.8 data** (the `user-data` folder next to the 0.8 app folder) is untouched. 0.11 stops without writing anything.
+- **The 0.8 app** had some of its files replaced by 0.11 files, so the folder works as neither 0.8 nor 0.11.
 
 To fix it:
 1. Close the black window with the ✕ (close button) at its top right.
-2. Extract the 0.10 release ZIP again into a new, empty folder outside the 0.8 folder (for example `C:\Apps\GochamazeVox\app`).
+2. Extract the 0.11 release ZIP again into a new, empty folder outside the 0.8 folder (for example `C:\Apps\GochamazeVox\app`).
 3. To keep using 0.8 as well:
    1. Rename the mixed folder (for example `C:\Tools\GochamazeVox`) to another name (for example `GochamazeVox-mixed`). Renaming instead of deleting is just to be safe.
    2. Download `GochamazeVox-v0.8.5-win11.zip` from the [0.8 release](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.8.5).
@@ -217,3 +232,7 @@ Please include one of these when asking for help:
 - The logs in `logs` in the data folder.
 
 Ask in [GitHub Issues](https://github.com/YukinobuKurata/GochamazeVox/issues).
+
+## Fast generation fails
+
+[Check the separate runtime and weights](PDD4.md). Once jobs finish, you can return to the standard model in Settings.

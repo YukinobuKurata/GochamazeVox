@@ -58,7 +58,7 @@ def digest(value: Any) -> str:
 
 
 def condition_digest(parts, line, fixed_seed, settings):
-    active_model = "model_int8_path" if settings["model_kind"] == "int8" else "model_normal_path"
+    active_model = f"model_{settings['model_kind']}_path"
     return digest([parts, line["text"], bool(line["generate"]), line["seed"], fixed_seed,
                    line["speaker"], line["ref_set_name"], settings.get(active_model)])
 
@@ -71,7 +71,8 @@ def job_conditions_match(conn, job, settings, data_dir) -> bool:
     options = loads_json(job["options_json"], {})
     expected = options.get("conditions_digest")
     if not expected:
-        return True
+        # Older unpinned jobs predate PDD. Never retry them with distilled weights.
+        return settings["model_kind"] != "pdd4"
     ctx = repo.line_context(conn, job["line_id"], data_dir)
     if ctx is None or ctx.line["deleted_at"]:
         return False

@@ -1,3 +1,4 @@
+import { usePddMode } from '../../app/PddMode'
 import { useId, useRef, useState } from 'react'
 import { ApiError } from '../../api/client'
 import { speakers, type Speaker, type SpeakerGroup, type SpeakerSettings, type VoiceMode } from '../../api/speakers'
@@ -19,6 +20,7 @@ export function SpeakerSettingsPanel({ speaker, save, onRevealClip, normalModel,
   speakerGroups?: SpeakerGroup[]
 }) {
   const { t } = useI18n()
+  const pdd = usePddMode()
   const [confirmed, setConfirmed] = useState(false)
   const [strengthRevision, setStrengthRevision] = useState(0)
   const { id } = speaker
@@ -90,7 +92,9 @@ export function SpeakerSettingsPanel({ speaker, save, onRevealClip, normalModel,
     </fieldset>
     <details className="speaker-fieldset">
       <summary>{t('speaker.advanced')}</summary>
-      <div className="speaker-settings" key={strengthRevision}>
+      {pdd && <p className="speaker-muted">{t('settings.engine.pddCfg')}</p>}
+      <fieldset className="speaker-settings" disabled={pdd} key={strengthRevision}>
+        <legend>{t('work.cfg')}</legend>
         {Object.entries(STRENGTHS).map(([key, value]) => <AutoField key={key}
           label={t(`work.cfg.${key as keyof typeof STRENGTHS}`)} type="number" min={0} max={20} step="any" required
           value={String(speaker.cfg[key] ?? value)}
@@ -100,7 +104,7 @@ export function SpeakerSettingsPanel({ speaker, save, onRevealClip, normalModel,
           setStrengthRevision((n) => n + 1)
           return updated
         })}>{t('speaker.resetStrengths')}</button>
-      </div>
+      </fieldset>
     </details>
   </div>
 }
