@@ -41,7 +41,7 @@ def _item(key: str, ok: bool, value: Any = None, hint: str | None = None) -> dic
     return {"key": key, "ok": ok, "value": value, "hint": None if ok else hint}
 
 
-def check_environment(settings: dict[str, Any], engine: Engine | None = None) -> dict[str, Any]:
+def runtime_items(settings: dict[str, Any]) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     pdd = settings.get("model_kind") == "pdd4"
     expected_commit = PDD4_COMMIT if pdd else VERIFIED_V5_COMMIT
@@ -66,8 +66,14 @@ def check_environment(settings: dict[str, Any], engine: Engine | None = None) ->
             if pdd and tokenizer and not (tokenizer / "tokenizer.json").is_file():
                 tokenizer = None
             items.append(_item(f"tokenizer_{kind}", tokenizer is not None, str(tokenizer) if tokenizer else None, "setup_tokenizer"))
+    return items
+
+
+def check_environment(settings: dict[str, Any], engine: Engine | None = None) -> dict[str, Any]:
+    items = runtime_items(settings)
+    pdd = settings.get("model_kind") == "pdd4"
     result: dict[str, Any] = {
-        "verified_commit": expected_commit,
+        "verified_commit": PDD4_COMMIT if pdd else VERIFIED_V5_COMMIT,
         "items": items,
         "worker": None,
         "ffmpeg": probe_ffmpeg(settings.get("ffmpeg_path", "")),

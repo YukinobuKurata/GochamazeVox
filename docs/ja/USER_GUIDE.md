@@ -424,7 +424,7 @@
 3. [DeNAのv5-Small PDD 4ステップ版](https://huggingface.co/dena-ai/Irodori-TTS-v5-Small-PDD-4step) の `model.safetensors` を指定します。同じ階層に付属の `tokenizer/` を置きます。専用環境から標準48 kHzコーデックとSilentCipherの[キャッシュ](GETTING_STARTED.md)をオフラインで読めるようにします。
 4. 「GPU・ワーカーも含めて確かめる」で版・重み・トークナイザー・GPU・キャッシュを確認し、短いセリフを生成します。テイクの「生成条件を見る」でモデルを確認できます。
 
-強度（CFG）は高速版では調整できません。「通常版（既定・40ステップ）」を選び直すと保存した強度が使えます。LoRA、Speaker Inversion、Colab、外部生成タスク、CLI・MCPでの制作には通常版を選んでください。
+強度（CFG）は高速版では調整できません。「通常版（既定・40ステップ）」を選び直すと保存した強度が使えます。LoRA、Speaker Inversion、Colab、外部生成タスク、CLI・直接生成MCPでの制作には通常版を選んでください。
 
 ---
 

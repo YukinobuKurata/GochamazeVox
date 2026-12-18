@@ -33,7 +33,9 @@ GochamazeVox（ごちゃまぜボックス）は、台本から登場人物の�
 > [!IMPORTANT]
 > **GochamazeVox バージョン 0.11 は、Irodori-TTS v5 専用です。** バージョン 0.8 を更新したものではなく、別のアプリです。0.8 を使っている方は、展開する前に「[バージョン 0.8 を使っている方へ](docs/ja/FOR_V08_USERS.md)」を読んでください。
 
-**v0.11.0 では、この PC で音声を作るときに高速版を選べるようになりました。** 複数のテイクを作って聞き比べたいときに便利です。まず通常版で音声を作ってから、[高速版の設定](docs/ja/PDD4.md)に進んでください。
+**v0.11.1 では、AI に「このセリフをPDD版で2テイク追加して」と頼めます。** [PDD 4ステップの準備](docs/ja/PDD4.md)を済ませ、[制作用MCP](docs/ja/MCP.md)と[Agent Skill](docs/ja/AGENT_SKILL.md)を設定してください。生成前に対象と本数を確認できます。
+
+> v0.11.0 をお使いの方は、[アプリ・MCP・Skill の更新手順](docs/ja/GETTING_STARTED.md#v0110-から更新する)をご覧ください。
 
 > [!WARNING]
 > **0.9系・v0.10.xから更新する方へ**
@@ -130,7 +132,7 @@ Codex などの AI エージェントに、話しかけるように、このア�
 
 | 部品 | 役割 | 説明書 |
 |---|---|---|
-| Agent Skill | AI に接続先の確認や生成本数の見積もり、実行前の確認方法を伝える手順書です。[v0.11.0 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0)から、アプリとは別に Skill の ZIP と照合用ファイルを入手できます | [Agent Skill の導入](docs/ja/AGENT_SKILL.md) |
+| Agent Skill | AI に接続先の確認や生成本数の見積もり、実行前の確認方法を伝える手順書です。[v0.11.1 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1)から、アプリとは別に Skill の ZIP と照合用ファイルを入手できます | [Agent Skill の導入](docs/ja/AGENT_SKILL.md) |
 | MCP | AI アプリが、起動しているこのアプリにつなぐための仕組みです。照会専用（調べる・見積もるだけ）と、本人の確認付きの制作用を、別々に登録できます | [MCP の使い方](docs/ja/MCP.md) |
 | コマンドでの操作（CLI） | コマンドを入力して、照会・見積もり・生成・書き出しを行います | [コマンドでの操作（CLI）](docs/ja/CLI.md) |
 
@@ -171,7 +173,7 @@ $target = @('--url', 'http://127.0.0.1:8766', '--expect-data-dir', 'C:\Tools\Goc
 | [省メモリ版](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-Quantized)（INT8） | GPU メモリの使用量を抑えたいとき | 通常版と共通 |
 | [高速版](docs/ja/PDD4.md)（DeNA PDD・4ステップ） | この PC で複数のテイクを作って聞き比べたいとき | `671c62b`（専用のフォルダと Python が必要） |
 
-モデルの選択は全プロジェクトに共通です。待機中や一時停止中のジョブも含め、すべてのジョブが終わってから切り替えてください。高速版で声が二重に聞こえたり、途中で話し方が変わったりするときは、別のテイクや通常版を試してください。CFG の調整、LoRA、Speaker Inversion、Colab、外部タスク、CLI・MCP からの生成には通常版をお使いください。
+モデルの選択は全プロジェクトに共通です。待機中や一時停止中のジョブも含め、すべてのジョブが終わってから切り替えてください。高速版で声が二重に聞こえたり、途中で話し方が変わったりするときは、別のテイクや通常版を試してください。CFG の調整、LoRA、Speaker Inversion、Colab、外部タスク、CLI・直接生成MCPには通常版をお使いください。対応する[制作用MCP](docs/ja/MCP.md)には「PDD版で1本追加」と依頼できます。
 
 通常版では、ご自分の Google アカウントで Google Colab の GPU を使って音声を生成することもできます。
 
@@ -183,7 +185,7 @@ $target = @('--url', 'http://127.0.0.1:8766', '--expect-data-dir', 'C:\Tools\Goc
 
 **更新する方**は、音声を含む全体バックアップを作ってから、[0.9 系の手順](docs/ja/GETTING_STARTED.md#09系から更新する)または [0.10 系の手順](docs/ja/GETTING_STARTED.md#v010x-から更新する)に進んでください。
 
-1. [v0.11.0 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0)から、`GochamazeVox-v0.11.0-win11.zip` をダウンロードします。この ZIP は画面をビルド済みで、Node.js を用意せずに起動できます。ZIP を右クリックして「すべて展開」を選び、短いパスの `app` フォルダ（例：`C:\Tools\GochamazeVox\app`）に展開します。台本やテイクは、その隣の `user-data` に保存されます。
+1. [v0.11.1 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1)から、`GochamazeVox-v0.11.1-win11.zip` をダウンロードします。この ZIP は画面をビルド済みで、Node.js を用意せずに起動できます。ZIP を右クリックして「すべて展開」を選び、短いパスの `app` フォルダ（例：`C:\Tools\GochamazeVox\app`）に展開します。台本やテイクは、その隣の `user-data` に保存されます。
 2. [初期設定の手順](docs/ja/GETTING_STARTED.md)に沿って、Git、uv、Visual C++ x64、通常版の推論環境、モデル、コーデック、透かし用のデータを用意します。
 3. 展開したフォルダの中にある `start.bat` のファイルを、ダブルクリックします。最初の1回だけ、このアプリの準備が自動で行われます。
 4. このアプリのウィンドウの上部にある「設定」タブを押し、設定の画面の「Irodori-TTS とモデル」の所で、v5 のフォルダとモデルの場所を入力して、「環境の確認」をします。

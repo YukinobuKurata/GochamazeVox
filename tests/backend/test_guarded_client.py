@@ -84,7 +84,7 @@ def test_live_guarded_adapters(tmp_path):
     data = tmp_path / "確認用 データ"
     with local_server(data) as (url, _, _):
         info = cli(url, "health", "--expect-data-dir", str(data))
-        assert info["version"] == "0.11.0"
+        assert info["version"] == "0.11.1"
         assert info["data_dir_verified"] and info["port"] == int(url.rsplit(":", 1)[1])
         assert cli(url, "project", "list", "--expect-data-dir", str(tmp_path), code=3)["error"] == "wrong_data_directory"
         request = {"method": "tools/call", "id": 1, "params": {"name": "get_app_info"}}

@@ -87,7 +87,7 @@ If you use another place or another folder name, replace `C:\Tools` in the comma
 
 **Updating from 0.9?** Start with the [backup and update instructions](GETTING_STARTED.md#update-from-09).
 
-1. Open the [v0.11.0 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0) and download `GochamazeVox-v0.11.0-win11.zip`. Its interface is ready to use without Node.js.
+1. Open the [v0.11.1 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1) and download `GochamazeVox-v0.11.1-win11.zip`. Its interface is ready to use without Node.js.
 2. Right-click the downloaded ZIP → **Extract All**.
 3. Change the destination field to the following, then press **Extract**.
 
@@ -212,7 +212,7 @@ Download the voice model (about 5 GB) and the parts used to make voices. Keep us
   <img src="images/easy-settings-en.png" alt="The Irodori-TTS and model settings, with fields for the folder and the model location" width="90%" />
 </p>
 
-This screenshot shows an earlier version. In v0.11.0, you will also see Fast. Leave Standard selected for this setup.
+This screenshot shows an earlier version. In v0.11.1, you will also see Fast. Leave Standard selected for this setup.
 
 > [!NOTE]
 > It is fine if "Low-memory model" and "Low-memory model tokenizer" have no ✓ (they are needed only when you use the low-memory model). If other items have no ✓, follow the hint shown for that item, or see [Troubleshooting](TROUBLESHOOTING.md#2-items-without-a--in-the-environment-check).

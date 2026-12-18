@@ -10,7 +10,7 @@ These examples connect to a running GochamazeVox 0.9, 0.10 or 0.11 server on thi
 
 The production [MCP](MCP.md) confirmation form applies only to that registration. Do not use CLI writes to bypass pending, declined or failed requests. Pin the same URL and data folder for diagnostics.
 
-Select Standard in Settings before generating with the CLI. PDD generation is available in the local GUI.
+Select Standard in Settings before generating with the CLI. PDD generation is available in the local GUI and through compatible production MCP connections.
 
 ## Verify the running application
 

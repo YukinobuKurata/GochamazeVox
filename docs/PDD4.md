@@ -40,4 +40,6 @@ Click **Also check GPU and worker**, generate a short line and inspect the gener
 
 - Compare `git rev-parse HEAD` in the dedicated folder with the commit above. Keep the Git metadata. If the weights differ, download the pinned revision into a new folder. Keep its `tokenizer` folder next to `model.safetensors`.
 - If the cache check fails, prepare the standard 48 kHz codec and SilentCipher under the same Windows account as the app, following [section 7](GETTING_STARTED.md). Once cached, you can generate offline.
-- Try another take if the voice changes unexpectedly or sounds doubled. Once jobs finish, switch back to Standard (40 steps) if the issue persists, or for CFG controls, LoRA, Speaker Inversion, Colab, external tasks and CLI or MCP generation. Your saved CFG settings will apply again.
+- Try another take if the voice changes unexpectedly or sounds doubled. Once jobs finish, switch back to Standard (40 steps) if the issue persists, or for CFG controls, LoRA, Speaker Inversion, Colab, external tasks and CLI or direct MCP generation. Your saved CFG settings will apply again.
+
+Request an additional PDD take through a compatible production connection while keeping your GUI model selection. See [Using MCP](MCP.md).

@@ -59,7 +59,7 @@ def prepare[Context: (repo.LineContext, TrialContext)](
     parts = fingerprint_parts(text, plan, model=model_fingerprint(settings), source_text=ctx.spoken.source)
     if isinstance(ctx, repo.LineContext) and options.get("conditions_digest") and (
         not generation_preview.assets_available(plan)
-        or options["conditions_digest"] != generation_preview.condition_digest(parts, line, fixed_seed, settings)
+        or options["conditions_digest"] != generation_preview.condition_digest(parts, line, fixed_seed, settings, options)
     ):
         raise AppError("preview_changed")
 

@@ -12,7 +12,7 @@ GochamazeVox 0.9, 0.10 and 0.11 include an **MCP server** that lets AI apps such
 
 ---
 
-Use the local GUI for PDD 4-step generation. Select the standard model in Settings before generating via CLI or MCP.
+On a production MCP connection advertising `production_pdd4`, configure the dedicated runtime and request one additional PDD take. Pass `model_kind: "pdd4"` to the generation preview and review the PDD 4-step label before approving. The GUI selection stays in effect for other jobs. CLI and direct MCP generation use the existing models.
 
 ## 1. How it works, and safety
 
@@ -110,6 +110,12 @@ Stop here for an estimate. To proceed, pass the returned `review_id` to `apply_p
 For generation and export, check the port, operation, project name and ID in the confirmation form. For generation, the number of new takes is shown separately from the target total. For export, check whether it covers the whole project or selected lines, along with the adopted takes and the number of individual WAV files (and any excluded count for selected lines). If the form omits some lines, check the full estimate for the same request.
 
 If the MCP adapter has been updated while an older app process is still running, the generation form may omit the project name and script IDs, and `prepare_export` with `line_ids` stops with `unsupported_automation`. Check the estimate and internal IDs, or request a fresh estimate after restarting the app.
+
+### Request additional PDD takes
+
+Set up the [dedicated runtime and model](PDD4.md) and update the [Skill](AGENT_SKILL.md). Use a client with confirmation forms, such as Codex in Orca. Check that the production connection lists `production_pdd4` under `automation` in `get_app_info` and that `prepare_generation` accepts `model_kind`.
+
+Ask “Estimate two additional PDD takes for line ID 7 in Script A.” The agent uses `model_kind=pdd4`, `mode=add` and `count=2`. A target total (`total`) counts existing and pending takes from all models. Before approving generation, check the PDD 4-step label, lines and additional takes. Listen and adopt in the GUI, then approve per-line WAV export separately. CLI and direct MCP generation do not support PDD.
 
 ### Try queries and production in interactive Claude Code
 

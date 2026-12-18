@@ -293,6 +293,8 @@ def job_query(body: JobQuery, c: Container = Depends(get_container)) -> list[dic
                 conditions_valid = generation_preview.job_conditions_match(
                     conn, r, settings, c.paths.data_dir
                 )
+            if json.loads(r["options_json"]).get("model_kind") == "pdd4":
+                conditions_valid = False  # Direct automation cannot retry a reviewed PDD job.
             item["can_retry"] = can_retry_job(
                 status=r["status"], remaining=r["remaining"], error_code=r["error_code"],
                 location=r["location"], local_only=True, conditions_valid=conditions_valid,

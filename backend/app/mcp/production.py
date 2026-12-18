@@ -21,6 +21,7 @@ ACTIONS = {
                 ["project_id", "line_id", "reading"]),
     "generation": ("ローカル音声生成（LoRAなし）", {
         "project_id": _NON_EMPTY_STR, "line_ids": _IDS, "count": {"type": "integer", "minimum": 1, "maximum": 20},
+        "model_kind": {"type": "string", "enum": ["pdd4"]},
         "mode": {"type": "string", "enum": ["total", "add"]}, "request_id": _NON_EMPTY_STR},
         ["project_id", "line_ids", "count", "mode", "request_id"]),
     "export": ("採用済みの行別WAVのみを既定の保存先へ出力（line_ids指定時は対象セリフのみ）",
@@ -56,7 +57,9 @@ def _project_confirmation(operation: str, args: dict, quote: dict, port: int) ->
         count, total = args["count"], quote["total"]
         goal = f"合計を各{count}本にそろえる" if args["mode"] == "total" else f"各{count}本を追加する"
         model = "Irodori-TTS v5-Small"
-        if quote["model_kind"] != "normal":
+        if quote["model_kind"] == "pdd4":
+            model += "（PDD 4ステップ）"
+        elif quote["model_kind"] != "normal":
             model += f"（{_display_text(quote['model_kind'], 16)}）"
         head.extend([
             f"指定 {len(rows)}セリフ／今回追加 {total}本／{goal}",
@@ -183,8 +186,14 @@ class Production:
         self.check()
         if operation == "export" and "line_ids" in args and "production_export_selected" not in self.automation:
             raise ToolError({"status": 409, "error": "unsupported_automation"})
+        pdd = operation == "generation" and args.get("model_kind") == "pdd4"
+        if pdd and "production_pdd4" not in self.automation:
+            raise ToolError({"status": 409, "error": "unsupported_automation"})
         path = f"/production/{self.instance}/{operation}"
         response = self.client.call("POST", path, args)
+        if pdd and (response.get("model_kind") != "pdd4" or not response.get("project")
+                    or response.get("location") != "local"):
+            raise ToolError({"status": 409, "error": "unsupported_automation"})
         field = "preview_id" if operation == "csv" else "preview_token"
         token = response.pop(field)
         review_id = secrets.token_hex(16)

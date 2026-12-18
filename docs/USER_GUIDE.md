@@ -379,7 +379,7 @@ Use Fast to generate candidates for listening and selection. The initial load ca
 3. Select `model.safetensors` from [DeNA v5-Small PDD 4-step](https://huggingface.co/dena-ai/Irodori-TTS-v5-Small-PDD-4step) with the bundled `tokenizer/` alongside it. The runtime needs offline access to the [cached](GETTING_STARTED.md) standard 48 kHz codec and SilentCipher.
 4. Run the GPU and worker check to verify the revision, weights, tokenizer, GPU and caches. Generate a short line and check the model in the take details.
 
-Fast uses fixed guidance. Switch back to Standard to apply saved strengths or to use LoRA, Speaker Inversion, Colab, external generation tasks or CLI/MCP production.
+Fast uses fixed guidance. Switch back to Standard to apply saved strengths or to use LoRA, Speaker Inversion, Colab, external generation tasks or CLI or direct MCP generation.
 
 ---
 

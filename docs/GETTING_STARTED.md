@@ -60,11 +60,11 @@ The Windows ZIP includes the built interface and can start without Node.js or Co
 
 ## 4. Extract this app
 
-To carry over an existing installation, follow the steps for [updating from 0.9](#update-from-09) or [updating from v0.10.x](#update-from-v010x). If you use 0.8, read the [instructions for setting up in a separate folder](FOR_V08_USERS.md#3-where-to-extract-09) first.
+To carry over an existing installation, follow the steps for [updating from v0.11.0](#update-from-v0110), [updating from 0.9](#update-from-09) or [updating from v0.10.x](#update-from-v010x). If you use 0.8, read the [instructions for setting up in a separate folder](FOR_V08_USERS.md#3-where-to-extract-09) first.
 
 ### New installation
 
-1. Download `GochamazeVox-v0.11.0-win11.zip` from the [v0.11.0 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0).
+1. Download `GochamazeVox-v0.11.1-win11.zip` from the [v0.11.1 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1).
 2. Right-click the ZIP → **Extract All**, and extract it into a folder named `app` at a short path (for example `C:\Tools\GochamazeVox\app`).
    - Do not run files from inside the ZIP without extracting it.
    - Avoid folders synced by OneDrive and very long paths.
@@ -74,14 +74,21 @@ To carry over an existing installation, follow the steps for [updating from 0.9]
 
 1. In the old app, open Settings → Backup and restore, create a **full backup that includes audio**, and check where the ZIP was saved.
 2. Run `stop.bat` and rename the old `app` folder to something like `app-0.9.1`.
-3. Download the [v0.11.0 release ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0). Create a new `app` folder in the same location, extract the ZIP into it and leave the neighboring `user-data` in place. Run `start.bat` from the new folder.
+3. Download the [v0.11.1 release ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1). Create a new `app` folder in the same location, extract the ZIP into it and leave the neighboring `user-data` in place. Run `start.bat` from the new folder.
 4. Check your scripts and adopted audio. The first launch upgrades a schema 8 database to schema 9. If you already use schema 9, follow the same update steps starting with the full backup. See the [recovery instructions](TROUBLESHOOTING.md#returning-to-an-older-version-after-a-schema-9-upgrade) if you need to return to an older version.
+
+### Update from v0.11.0
+
+1. Finish all jobs, including paused and queued jobs. Make a full backup with audio, then stop the app and disconnect MCP.
+2. Keep the old `app` under another name. Extract the [v0.11.1 app ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1) into a fresh `app` beside the same `user-data`. Run `start.bat` and check scripts and adopted audio. The database stays at schema 9.
+3. For PDD requests, update the [Skill](AGENT_SKILL.md), point [production MCP](MCP.md) at the new app and start a new chat. Check for PDD 4-step in the approval form.
+4. To roll back, finish pending jobs, stop the app and preserve the new data with all audio. Restore the old app and pre-update data in another location along with the previous Skill and connection settings. Later edits and audio remain in the newer copy.
 
 ### Update from v0.10.x
 
 1. Open Settings → Backup and restore, and create a **full backup that includes audio**.
 2. Run `stop.bat` in the old version and copy the entire `user-data` folder to a safe location while the app is stopped. Keep the old `app` folder as `app-0.10.1`.
-3. Extract the [v0.11.0 release ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0) into a new `app` folder beside the existing `user-data`. Start the new app with `start.bat` and check your scripts and adopted audio. The database stays at schema 9.
+3. Extract the [v0.11.1 release ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1) into a new `app` folder beside the existing `user-data`. Start the new app with `start.bat` and check your scripts and adopted audio. The database stays at schema 9.
 4. To return to v0.10.x, stop the new app and make a copy of the current `user-data` folder with its audio. Restore the saved `app-0.10.1` and the **pre-update** data copy as `app` and `user-data` in a separate folder. Changes made after the update remain in the newer copy only.
 
 ---

@@ -12,7 +12,7 @@ GochamazeVox 0.9・0.10・0.11 には、Claude Code などの AI アプリから
 
 ---
 
-PDD 4ステップ版はこのPCの画面から生成できます。CLI・MCPで生成するときは、先に設定で通常版を選んでください。
+対応する制作用MCPでは「PDD版で1本追加」と依頼できます。専用環境を設定し、接続の `production_pdd4` を確認してください。生成見積もりの `model_kind` に `pdd4` を指定すると、GUIの選択を保ったまま、本人確認後にPDD 4ステップで生成します。CLIと直接生成MCPは従来のモデルを使用します。
 
 ## 1. 仕組みと、安全のための決まり
 
@@ -114,6 +114,12 @@ args = ['C:/Tools/GochamazeVox/app/backend/mcp_server.py', '--url', 'http://127.
 MCP を更新してもアプリ本体が更新前の状態で動作している間は、生成の確認画面にプロジェクト名と台本 ID が出ない場合があり、`prepare_export` の `line_ids` 指定は `unsupported_automation` で停止します。見積もりと内部 ID で照合するか、アプリの再起動後に見積もりを取り直してください。
 
 この制限は制作用 MCP の登録に適用されます。制限のないクライアント、CLI や HTTP API を含めたアプリ全体のアクセス制御ではありません。信頼できるローカルのクライアントだけで使ってください。
+
+### PDD 4ステップで追加する例
+
+[専用環境とモデル](PDD4.md)を設定し、[Skill](AGENT_SKILL.md) を更新します。Orca 上の Codex など、本人確認フォームを表示できるクライアントを使います。制作用の接続で `get_app_info` の `automation` に `production_pdd4` があり、`prepare_generation` が `model_kind` を受け取ることを確認します。
+
+例「台本AのID欄7にPDD版で2テイク追加する見積もりを出して」。AI は `model_kind=pdd4`、`mode=add`、`count=2` を指定します。合計にそろえる場合（`total`）は、他のモデルの既存・待機分も数えます。実行時はフォームの「PDD 4ステップ」と対象行・追加本数を照合してください。生成後は画面で試聴・採用し、行別WAVの書き出しを別に許可します。CLI と直接生成 MCP での PDD 生成は未対応です。
 
 ### 対話型の Claude Code で照会と制作を試す
 

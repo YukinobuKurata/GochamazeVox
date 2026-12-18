@@ -4,6 +4,11 @@
 
 All notable public releases of **GochamazeVox** will be documented in this file.
 
+## [0.11.1]
+
+- Request PDD 4-step takes for selected lines over [production MCP](docs/MCP.md). The confirmation form shows the model and additional take count. Your GUI model selection still applies to other jobs.
+- Set up the [dedicated runtime](docs/PDD4.md), use a client with confirmation forms and update the separate [Agent Skill](docs/AGENT_SKILL.md) to 0.11-automation.2. CLI generation does not support PDD.
+
 ## [0.11.0]
 
 - Added optional DeNA PDD 4-step generation for auditioning takes locally. [Set up the separate runtime and weights](docs/PDD4.md). Standard (40 steps) is the default.

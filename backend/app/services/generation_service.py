@@ -29,6 +29,7 @@ from app.engine.client import WorkerCommand, WorkerCrashed, WorkerReplyError
 from app.engine.engine import Engine, EngineNotConfigured
 from app.engine.runner import LocalRunner, Runner
 from app.services import generation_preview, repo, take_files
+from app.services.env_service import runtime_items
 from app.services.events import EventBus
 from app.services.generation_audio import GenerationAudio
 from app.services.generation_prepare import Prepared, prepare
@@ -120,14 +121,21 @@ class GenerationService:
         mode: str = "add",
         selector: str | None = None,
         production: bool = False,
+        model_kind: str | None = None,
     ) -> dict[str, Any]:
         if not line_ids or len(set(line_ids)) != len(line_ids) or mode not in ("add", "total"):
             raise AppError("validation_error", status=422)
-        signature = generation_preview.digest([project_id, sorted(line_ids), count, mode, no_lora,
-                                               base_seed, respect_generate_flag, location, preview_token, selector])
+        signature_parts = [project_id, sorted(line_ids), count, mode, no_lora, base_seed,
+                           respect_generate_flag, location, preview_token, selector]
+        if model_kind is not None:
+            if model_kind != "pdd4" or not production or location != "local" or not no_lora:
+                raise AppError("pdd4_local_only", status=409)
+            signature_parts.append(model_kind)
+        signature = generation_preview.digest(signature_parts)
         settings = self.settings.get_all()
         location = location or settings.get("generation_location", "local")
-        check_model_location(settings, location, production)
+        if model_kind is None:
+            check_model_location(settings, location, production)
         if location not in self.runners:
             raise AppError("location_unavailable", status=409, params={"location": location})
         if location == "colab" and not settings.get("colab_consented"):
@@ -152,7 +160,14 @@ class GenerationService:
                         raise AppError("request_conflict", status=409)
                     return loads_json(previous["result_json"], {})
             settings = self.settings.get_all()
-            check_model_location(settings, location, production)
+            if model_kind is None:
+                check_model_location(settings, location, production)
+            else:
+                options["model_kind"] = model_kind
+                settings = {**settings, "model_kind": model_kind}
+                missing = [item["key"] for item in runtime_items(settings) if not item["ok"]]
+                if missing:
+                    raise AppError("engine_not_configured", status=409, params={"what": ", ".join(missing)})
             project_name, rows = generation_preview.targets(conn, project_id, line_ids)
             amounts = {}
             conditions = {}
@@ -198,6 +213,8 @@ class GenerationService:
             if request_id:
                 result.update(request_id=request_id, mode=mode, count=count, base_seed=base_seed,
                               selector=selector, preview_token=preview_token, line_ids=[row["id"] for row in rows])
+                if model_kind:
+                    result["model_kind"] = model_kind
                 conn.execute("INSERT INTO generation_requests VALUES(?,?,?,?,?)",
                              (request_id, project_id, signature, dumps_json(result), now))
         self._notify()
@@ -324,6 +341,8 @@ class GenerationService:
                 if job is None or job["status"] not in ("failed", "canceled") or job["done_count"] >= job["requested_count"]:
                     raise AppError("not_found", status=404, params={"what": "job"})
                 options = loads_json(job["options_json"], {})
+                if job["kind"] == "line" and "model_kind" in options:
+                    settings = {**settings, "model_kind": options["model_kind"]}
                 check_model_location(settings, options.get("location", "local"))
                 if job["kind"] != "line" and (options.get("model_kind") == "pdd4") != (settings["model_kind"] == "pdd4"):
                     raise AppError("preview_changed", status=409)
@@ -542,6 +561,8 @@ class GenerationService:
         audio = GenerationAudio.from_settings(settings)
         audio.check_codec()
         options = loads_json(job["options_json"], {})
+        if "model_kind" in options:
+            settings = {**settings, "model_kind": options["model_kind"]}
         prepared = self._prepare(job, settings, options)
         if prepared is None:
             return None

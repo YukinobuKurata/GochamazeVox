@@ -57,10 +57,13 @@ def digest(value: Any) -> str:
     return hashlib.sha256(dumps_json(value).encode()).hexdigest()
 
 
-def condition_digest(parts, line, fixed_seed, settings):
+def condition_digest(parts, line, fixed_seed, settings, options):
     active_model = f"model_{settings['model_kind']}_path"
-    return digest([parts, line["text"], bool(line["generate"]), line["seed"], fixed_seed,
-                   line["speaker"], line["ref_set_name"], settings.get(active_model)])
+    values = [parts, line["text"], bool(line["generate"]), line["seed"], fixed_seed,
+              line["speaker"], line["ref_set_name"], settings.get(active_model)]
+    if options.get("model_kind") == "pdd4":
+        values.extend([settings["pdd4_dir"], settings["pdd4_python"]])
+    return digest(values)
 
 
 def assets_available(plan) -> bool:
@@ -69,6 +72,8 @@ def assets_available(plan) -> bool:
 
 def job_conditions_match(conn, job, settings, data_dir) -> bool:
     options = loads_json(job["options_json"], {})
+    if "model_kind" in options:
+        settings = {**settings, "model_kind": options["model_kind"]}
     expected = options.get("conditions_digest")
     if not expected:
         # Older unpinned jobs predate PDD. Never retry them with distilled weights.
@@ -84,7 +89,7 @@ def job_conditions_match(conn, job, settings, data_dir) -> bool:
     if plan.error or not ctx.spoken.text or not assets_available(plan):
         return False
     parts = fingerprint_parts(ctx.spoken.text, plan, model=model_fingerprint(settings), source_text=ctx.spoken.source)
-    return expected == condition_digest(parts, line, fixed_seed, settings)
+    return expected == condition_digest(parts, line, fixed_seed, settings, options)
 
 
 def describe(conn, project_id, rows, settings, options, data_dir, count, mode, respect, *, project_name=None):
@@ -124,7 +129,7 @@ def describe(conn, project_id, rows, settings, options, data_dir, count, mode, r
         needed = count if mode == "add" else max(0, count - done - waiting)
         reason = "disabled" if respect and not row["generate"] else "satisfied" if not needed else None
         parts = fingerprint_parts(spoken.text, plan, model=model_fingerprint(settings), source_text=spoken.source)
-        conditions[lid] = condition_digest(parts, line, fixed_seed, settings)
+        conditions[lid] = condition_digest(parts, line, fixed_seed, settings, options)
         items.append({"line_id": lid, "existing": done, "rejected": rejected, "adoptable": done - rejected,
                       "pending": waiting, "add": 0 if reason else needed,
                       "speaker": speaker, "voice_mode": plan.mode, "reference_clips": len(plan.ref_paths),
@@ -152,6 +157,8 @@ def verify_job(conn, job_id, project_id, *, retry, settings=None, data_dir=None)
     if options.get("location", "local") != "local":
         raise AppError("local_jobs_only", status=409)
     if retry:
+        if options.get("model_kind") == "pdd4":
+            raise AppError("pdd4_local_only", status=409)
         if job["error_code"] in NON_RETRYABLE_ERRORS:
             raise AppError("preview_changed", status=409)
         if settings is not None and data_dir is not None and not job_conditions_match(conn, job, settings, data_dir):

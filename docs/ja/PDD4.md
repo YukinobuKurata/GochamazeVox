@@ -40,4 +40,6 @@ Get-FileHash C:\Tools\models\PDD4\model.safetensors -Algorithm SHA256
 
 - 版が違う場合は専用フォルダで `git rev-parse HEAD` を実行し、上記のコミットと照合します。Gitの管理情報も必要です。重みが違う場合は指定のリビジョンを新しい場所に取得してください。`model.safetensors` の隣に付属の `tokenizer` フォルダを置きます。
 - キャッシュの診断が失敗したら、アプリと同じWindowsアカウントで[標準48 kHzコーデックとSilentCipherの準備](GETTING_STARTED.md#7-キャッシュの用意)を行います。取得後はオフラインで生成できます。
-- 声が急に変わる、二重に聞こえるときは別テイクを試してください。違和感が続く場合や、CFG調整、LoRA、Speaker Inversion、Colab、外部タスク、CLI・MCPでの生成には、ジョブ終了後に通常版40ステップへ戻します。保存済みのCFGが再び使えます。
+- 声が急に変わる、二重に聞こえるときは別テイクを試してください。違和感が続く場合や、CFG調整、LoRA、Speaker Inversion、Colab、外部タスク、CLI・直接生成MCPでの生成には、ジョブ終了後に通常版40ステップへ戻します。保存済みのCFGが再び使えます。
+
+対応する制作用MCPでは、GUIのモデル選択を保ったまま「PDD版で1本追加」と依頼できます。[MCPの使い方](MCP.md)を参照してください。

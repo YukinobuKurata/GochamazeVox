@@ -33,7 +33,9 @@ Give each character a voice, adjust the speaking speed and generate several line
 > [!IMPORTANT]
 > **GochamazeVox version 0.11 works only with Irodori-TTS v5.** It is not an update of version 0.8, but a separate app. If you use 0.8, read "[For version 0.8 users](docs/FOR_V08_USERS.md)" before extracting.
 
-**New in v0.11.0: Fast mode.** After setting up the standard model, follow the [DeNA PDD 4-step guide](docs/PDD4.md) to generate and audition multiple takes locally.
+**In v0.11.1 you can ask your AI agent for two more PDD takes of a line.** Set up the [PDD 4-step model](docs/PDD4.md), [production MCP connection](docs/MCP.md) and [Agent Skill](docs/AGENT_SKILL.md). Review the lines and take counts before approving generation.
+
+> For v0.11.0, see [how to update the app, MCP and Skill](docs/GETTING_STARTED.md#update-from-v0110).
 
 > [!WARNING]
 > **Updating from 0.9 or v0.10.x**
@@ -100,7 +102,7 @@ Give each character a voice, adjust the speaking speed and generate several line
     <td width="50%" valign="top">
       <img src="docs/images/readme-ai-confirm-ja.png" alt="At the bottom of a Codex chat in Orca, the GochamazeVox confirmation form shows the connection 127.0.0.1:18766, the action Generate audio, project 朝の駅・隔離試験 and one take to add for script ID A, followed by Yes and No (form text in Japanese)" width="100%" /><br />
       <strong>Confirm before an AI agent's action runs</strong><br />
-      The confirmation form that appears when an AI agent (Codex on Orca) asks, through MCP, to generate or export audio. It runs only after you check the connection, project and number of takes and approve. In v0.11.0 the form text is in Japanese.
+      The confirmation form that appears when an AI agent (Codex on Orca) asks, through MCP, to generate or export audio. It runs only after you check the connection, project and number of takes and approve. In v0.11.1 the form text is in Japanese.
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/readme-activity-en.png" alt="The Activity window lists rating and adoption from the GUI, and generation requests and results from MCP and the CLI, newest first" width="100%" /><br />
@@ -130,7 +132,7 @@ You can ask AI agents such as Codex to do work in this app in plain language. Fo
 
 | Part | Role | Guide |
 |---|---|---|
-| Agent Skill | Instructions for the agent on how to use this app: how to verify the connection, how to estimate takes and how to handle confirmation. Download the ZIP file from the [v0.11.0 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0) | [Agent Skill setup](docs/AGENT_SKILL.md) |
+| Agent Skill | Instructions for the agent on how to use this app: how to verify the connection, how to estimate takes and how to handle confirmation. Download the ZIP file from the [v0.11.1 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1) | [Agent Skill setup](docs/AGENT_SKILL.md) |
 | MCP | Lets an AI app connect to this app while it is running. You can register a read-only connection (query and estimate only) and a production connection with confirmation separately | [Using MCP](docs/MCP.md) |
 | Command line (CLI) | Type commands to query, estimate, generate and export | [Command line (CLI)](docs/CLI.md) |
 
@@ -171,7 +173,7 @@ The tested AI apps and scope are listed in [Agent Skill setup](docs/AGENT_SKILL.
 | [Low-memory](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-Quantized) (INT8) | Reducing GPU memory use | Same as Standard |
 | [Fast](docs/PDD4.md) (DeNA PDD, 4 steps) | Auditioning multiple takes on this PC | `671c62b` in a separate folder with its own Python environment |
 
-The selection applies to all projects. Wait for all jobs to finish, including queued and paused jobs, before switching. If a voice doubles or changes abruptly in Fast mode, try another take or switch to Standard. Use Standard for CFG adjustments, LoRA, Speaker Inversion, Colab, external tasks and CLI or MCP generation.
+The selection applies to all projects. Wait for all jobs to finish, including queued and paused jobs, before switching. If a voice doubles or changes abruptly in Fast mode, try another take or switch to Standard. Use Standard for CFG adjustments, LoRA, Speaker Inversion, Colab, external tasks, CLI and direct MCP generation. With a compatible [production MCP connection](docs/MCP.md), request an additional PDD take for an individual line.
 
 Instead of this PC's GPU, you can also generate with Google Colab on your own Google account.
 
@@ -181,7 +183,7 @@ Instead of this PC's GPU, you can also generate with Google Colab on your own Go
 
 **Upgrading?** Make a full backup including audio and follow the steps for [0.9](docs/GETTING_STARTED.md#update-from-09) or [0.10](docs/GETTING_STARTED.md#update-from-v010x).
 
-1. Download `GochamazeVox-v0.11.0-win11.zip` from the [v0.11.0 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.0). The ZIP includes the built interface and can start without Node.js. Right-click the ZIP, choose **Extract All**, and extract it into an `app` folder at a short path, such as `C:\Tools\GochamazeVox\app`. Scripts and takes are saved in the neighboring `user-data` folder.
+1. Download `GochamazeVox-v0.11.1-win11.zip` from the [v0.11.1 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1). The ZIP includes the built interface and can start without Node.js. Right-click the ZIP, choose **Extract All**, and extract it into an `app` folder at a short path, such as `C:\Tools\GochamazeVox\app`. Scripts and takes are saved in the neighboring `user-data` folder.
 2. Follow the [setup guide](docs/GETTING_STARTED.md) to install Git, uv, Visual C++ x64, the Standard runtime and weights, the codec and the watermarking files.
 3. Double-click `start.bat` in the extracted folder. The first time, setup runs automatically.
 4. In **Settings** → **Irodori-TTS and model**, enter the v5 folder and model locations, and run the **Environment check**.

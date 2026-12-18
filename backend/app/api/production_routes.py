@@ -69,6 +69,7 @@ def reading(body: Reading, c: App) -> dict:
 
 
 class Generation(Reviewed):
+    model_kind: Literal["pdd4"] | None = None
     line_ids: list[str] = Field(min_length=1, max_length=5000)
     count: int = Field(ge=1, le=20)
     mode: Literal["total", "add"]

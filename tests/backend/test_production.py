@@ -10,6 +10,7 @@ from test_automation import call
 from test_generation import container, make_client, setup_project, takes_of, wait_idle  # noqa: F401
 from test_mcp import AppThroughTestClient, rpc, tool
 
+from app.engine.engine import PDD4_COMMIT
 from app.mcp.production import Production, confirm
 from app.mcp.server import READ_ONLY_TOOLS, Server, Tools
 from app.services import repo
@@ -388,3 +389,69 @@ def test_selected_export_confirmation_and_boundaries(make_client, tmp_path, monk
     legacy_all = call(s, "prepare_export", project_id=pid)
     assert seen_export_posts == [{"project_id": pid}]
     assert legacy_all["changes"]["audio_count"] == 9
+
+
+def test_reviewed_pdd_survives_restart_in_mixed_queue(make_client, tmp_path):  # noqa: F811
+    data = tmp_path / "restart"
+    c = make_client(data_dir=data)
+    pid, ids = setup_project(c, [{}])
+    args = dict(project_id=pid, line_ids=ids, count=1, mode="add")
+    messages = []
+    s = start(c, lambda message: messages.append(message) or True)
+    pdd = dict(**args, request_id="fast", model_kind="pdd4")
+    error, failed = tool(s, "prepare_generation", **pdd)
+    assert failed and error["error"]["error"]["code"] == "engine_not_configured"
+
+    folder = tmp_path / "runtime"
+    for subdir in (".git", "irodori_tts", "tokenizer"):
+        (folder / subdir).mkdir(parents=True)
+    (folder / ".git/HEAD").write_text(PDD4_COMMIT)
+    for filename in ("python.exe", "weights", "tokenizer/tokenizer_config.json", "tokenizer/tokenizer.json"):
+        (folder / filename).touch()
+    c.patch("/api/v1/settings", json={"pdd4_dir": str(folder), "pdd4_python": str(folder / "python.exe"),
+                                      "model_pdd4_path": str(folder / "weights")}).raise_for_status()
+    c.post("/api/v1/generation/pause").raise_for_status()
+    apply(s, call(s, "prepare_generation", **args, request_id="before"))
+    quote = call(s, "prepare_generation", **pdd)
+    assert quote["model_kind"] == "pdd4" and quote["lines"][0]["pending"] == 1
+    s.tools.ask = lambda _: False
+    refused(s, quote)
+    assert len(call(s, "list_jobs")) == 1
+    s.tools.ask = lambda message: messages.append(message) or True
+    job = apply(s, call(s, "prepare_generation", **pdd))
+    assert job["model_kind"] == "pdd4" and "PDD 4ステップ" in messages[-1]
+    again = call(s, "prepare_generation", **args, request_id="fast")
+    refused(s, again)
+    apply(s, call(s, "prepare_generation", **args, request_id="after"))
+    c.__exit__(None, None, None)
+    c = make_client(data_dir=data)
+    c.post("/api/v1/generation/resume").raise_for_status()
+    wait_idle(c)
+    assert c.get("/api/v1/settings").json()["model_kind"] == "normal"
+    models = [json.loads(t["conditions_json"])["model"] for t in takes_of(c, ids[0])]
+    assert [m["kind"] for m in models] == ["normal", "pdd4", "normal"]
+    assert models[1]["num_steps"] == 4
+
+
+def test_pdd_requires_matching_capability_and_preview(make_client, monkeypatch):  # noqa: F811
+    s = start(make_client())
+    args = dict(project_id="p", line_ids=["a"], request_id="q", model_kind="pdd4", count=1, mode="add")
+    original = s.tools.client.call
+    posts = []
+    supported = False
+
+    def simulate(method, path, body=None):
+        if method == "POST":
+            posts.append(body)
+            return {"model_kind": "normal"}
+        result = original(method, path, body)
+        if not supported:
+            result["automation"] = [a for a in result["automation"] if a != "production_pdd4"]
+        return result
+
+    monkeypatch.setattr(s.tools.client, "call", simulate)
+    for supported in (False, True):
+        error, failed = tool(s, "prepare_generation", **args)
+        assert failed and error["error"] == "unsupported_automation"
+        assert len(posts) == int(supported)
+        assert not s.tools.pending

@@ -4,9 +4,9 @@
 
 「未生成のセリフを各3本にそろえるには、あと何本必要？」と聞いてみましょう。**Agent Skill** は AI が読む操作手順です。**MCP** が起動中のアプリに接続します。**CLI** は自分でコマンドを入力して操作するときに使えます。
 
-ここでは Windows 11、GochamazeVox v0.11.0（DB 9）、Codex CLI 0.177.4 の対話画面を使います。スキルの版は `0.11-automation.1` です。フォルダー名の `v09` は従来からの識別子です。0.8 系は対象外です。
+この手順では、Windows 11、GochamazeVox v0.11.1（DB 9）、Skill `0.11-automation.2` を使います。フォルダー名の `v09` は従来からの識別子です。
 
-PDD 4ステップ版はこのPCの画面から生成できます。CLI・MCPで生成するときは、先に設定で通常版を選んでください。
+対応する制作用MCPでは「PDD版で1本追加」と依頼できます。専用環境を設定し、接続の `production_pdd4` を確認してください。生成見積もりの `model_kind` に `pdd4` を指定すると、GUIの選択を保ったまま、本人確認後にPDD 4ステップで生成します。CLIと直接生成MCPは従来のモデルを使用します。
 
 ## 1. 試す台本と接続先を決める
 
@@ -23,13 +23,13 @@ C,30,案内役,場面転換。,ばめんてんかん。,しない
 
 ## 2. 作業フォルダーにスキルを置く
 
-v0.11.0 の配布ページから、[スキルの ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.11.0/gochamazevox-v09-0.11-automation.1.zip)と[スキル用の SHA-256 チェックサム](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.11.0/gochamazevox-v09-0.11-automation.1.sha256)をダウンロードします。両方を新しい作業場所の `candidate` に保存し、その親フォルダーで PowerShell を開きます。チェックサムのファイル名欄がスキルの ZIP と一致することを確認してください。アプリ用の ZIP とチェックサムは別の場所に保管します。
+v0.11.1 の配布ページから、[スキルの ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.11.1/gochamazevox-v09-0.11-automation.2.zip)と[スキル用の SHA-256 チェックサム](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.11.1/gochamazevox-v09-0.11-automation.2.sha256)をダウンロードします。両方を新しい作業場所の `candidate` に保存し、その親フォルダーで PowerShell を開きます。チェックサムのファイル名欄がスキルの ZIP と一致することを確認してください。アプリ用の ZIP とチェックサムは別の場所に保管します。
 
 既に同名スキルを使っている場合は、末尾の更新手順を先に読んでください。次の例ではこの作業場所の `project` にだけ導入します。
 
 ```powershell
-$skillZip = Join-Path $PWD.Path 'candidate\gochamazevox-v09-0.11-automation.1.zip'
-$expected = ((Get-Content -LiteralPath (Join-Path (Split-Path $skillZip) 'gochamazevox-v09-0.11-automation.1.sha256') -Raw) -split '\s+')[0]
+$skillZip = Join-Path $PWD.Path 'candidate\gochamazevox-v09-0.11-automation.2.zip'
+$expected = ((Get-Content -LiteralPath (Join-Path (Split-Path $skillZip) 'gochamazevox-v09-0.11-automation.2.sha256') -Raw) -split '\s+')[0]
 if ($expected -notmatch '^[0-9a-f]{64}$') { throw 'Invalid checksum' }
 if ((Get-FileHash -LiteralPath $skillZip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 $skills = Join-Path $PWD.Path 'project\.agents\skills'
