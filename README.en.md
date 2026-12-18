@@ -6,6 +6,12 @@
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
 </p>
 
+**Intro video: With the Voices You Choose, Your Story Takes Flight (Japanese audio and captions)**
+
+https://github.com/user-attachments/assets/fd38cd5b-d0e4-43e8-a822-eecd7954b60d
+
+[Watch on YouTube](https://www.youtube.com/watch?v=v6DBERUs86c)
+
 **Intro video: As Voices Gather, the Curtain Rises (Japanese audio and captions)**
 
 https://github.com/user-attachments/assets/dc353c41-a7da-4acc-9708-a00068c853c9
