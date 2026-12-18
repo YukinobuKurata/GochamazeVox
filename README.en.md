@@ -6,35 +6,25 @@
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
 </p>
 
-**Intro video: With the Voices You Choose, Your Story Takes Flight (Japanese audio and captions)**
+**Intro video: With the Voices You Choose, Your Story Takes Flight (Japanese audio and captions)** ([Watch on YouTube](https://www.youtube.com/watch?v=v6DBERUs86c))
 
 https://github.com/user-attachments/assets/fd38cd5b-d0e4-43e8-a822-eecd7954b60d
 
-[Watch on YouTube](https://www.youtube.com/watch?v=v6DBERUs86c)
-
-**Intro video: As Voices Gather, the Curtain Rises (Japanese audio and captions)**
+**Intro video: As Voices Gather, the Curtain Rises (Japanese audio and captions)** ([Watch on YouTube](https://www.youtube.com/watch?v=a9RUDLn-vVo))
 
 https://github.com/user-attachments/assets/dc353c41-a7da-4acc-9708-a00068c853c9
 
-[Watch on YouTube](https://www.youtube.com/watch?v=a9RUDLn-vVo)
-
-**Intro video: As Many Voices as There Are Stars (Japanese audio and captions)**
+**Intro video: As Many Voices as There Are Stars (Japanese audio and captions)** ([Watch on YouTube](https://www.youtube.com/watch?v=Pqm1z0otq4g))
 
 https://github.com/user-attachments/assets/9f270d4f-8847-4dca-964c-68d158fa9a14
 
-[Watch on YouTube](https://www.youtube.com/watch?v=Pqm1z0otq4g)
-
-**Intro video: How do you say that station name? Set pronunciations with ruby and the dictionary (Japanese audio and captions)**
+**Intro video: How do you say that station name? Set pronunciations with ruby and the dictionary (Japanese audio and captions)** ([Watch on YouTube](https://www.youtube.com/watch?v=H03_h1NZexI))
 
 https://github.com/user-attachments/assets/cbfa1b5c-e0d4-44bf-a9dc-f4c3f00dfb3a
 
-[Watch on YouTube](https://www.youtube.com/watch?v=H03_h1NZexI)
-
-**Intro video: How to use the app (v0.9.0 interface, Japanese audio and captions)**
+**Intro video: How to use the app (v0.9.0 interface, Japanese audio and captions)** ([Watch on YouTube](https://www.youtube.com/watch?v=3P_GU3nJmn0))
 
 https://github.com/user-attachments/assets/66c8a49c-3c0d-489f-98f6-3fd109f1fc7b
-
-[Watch on YouTube](https://www.youtube.com/watch?v=3P_GU3nJmn0)
 
 GochamazeVox turns scripts into character dialogue and narration on Windows 11 using [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5.
 
