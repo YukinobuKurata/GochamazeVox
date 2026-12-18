@@ -6,6 +6,12 @@
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
 </p>
 
+**紹介動画「選んだ声で、物語が飛び立つ」**
+
+https://github.com/user-attachments/assets/fd38cd5b-d0e4-43e8-a822-eecd7954b60d
+
+[YouTubeで見る](https://www.youtube.com/watch?v=v6DBERUs86c)
+
 **紹介動画「声がそろえば、幕が上がる」**
 
 https://github.com/user-attachments/assets/dc353c41-a7da-4acc-9708-a00068c853c9
