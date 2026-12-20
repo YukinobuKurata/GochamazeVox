@@ -84,7 +84,7 @@ class Server:
             value = handler(params.get("arguments") or {})
             if name == "get_app_info" and self.read_only:
                 value["read_only"] = True
-            return _text(value)
+            return _text(value, compact=name == "get_request_summary")
         except ToolError as error:
             return _text(error.payload, error=True)
         except AppUnavailable as error:
@@ -94,8 +94,10 @@ class Server:
             return _text({"error": "invalid arguments"}, error=True)
 
 
-def _text(value: Any, *, error: bool = False) -> dict[str, Any]:
-    return {"content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False, indent=1)}], "isError": error}
+def _text(value: Any, *, error: bool = False, compact: bool = False) -> dict[str, Any]:
+    body = (json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+            if compact else json.dumps(value, ensure_ascii=False, indent=1))
+    return {"content": [{"type": "text", "text": body}], "isError": error}
 
 
 def serve(stdin: Any = None, stdout: Any = None, base_url: str | None = None, *,

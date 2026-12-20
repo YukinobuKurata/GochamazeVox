@@ -15,8 +15,8 @@ def test_health(client: TestClient) -> None:
     assert r.json() == {"status": "ok", "app_name": "GochamazeVox", "version": __version__}
 
 
-def test_version_is_0_10_1() -> None:
-    assert __version__ == "0.11.1"
+def test_release_version() -> None:
+    assert __version__ == "0.12.0"
 
 
 def test_startup_creates_data_folders_and_database(client: TestClient, data_dir: Path) -> None:

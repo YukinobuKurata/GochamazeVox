@@ -28,7 +28,7 @@ from app.domain.task import TaskError
 from app.engine.client import WorkerCommand, WorkerCrashed, WorkerReplyError
 from app.engine.engine import Engine, EngineNotConfigured
 from app.engine.runner import LocalRunner, Runner
-from app.services import generation_preview, repo, take_files
+from app.services import generation_preview, repo, take_files, variants
 from app.services.env_service import runtime_items
 from app.services.events import EventBus
 from app.services.generation_audio import GenerationAudio
@@ -220,6 +220,18 @@ class GenerationService:
         self._notify()
         return result
 
+    def enqueue_variants(self, batch: variants.Batch, instance: str) -> dict:
+        with self.db.transaction() as conn:
+            now = utc_now_iso()
+            idle = not conn.execute(f"SELECT 1 FROM generation_jobs WHERE status IN {ACTIVE}").fetchone()
+            result = variants.submit(conn, batch, self.settings.get_all(), self.paths.data_dir, instance)
+        if batch.preview_token:
+            if idle:
+                self._session_started = now
+                self._recent.clear()
+            self._notify()
+        return result
+
     def enqueue_trial(self, request: dict[str, Any], count: int, *, location: str | None = None) -> str:
         """A trial voice or a dictionary try-read: put in front of every waiting script line (ARCHITECTURE 3)."""
         settings = self.settings.get_all()
@@ -406,21 +418,36 @@ class GenerationService:
         since = self._session_started
         with self.db.readonly() as conn:
             rows = conn.execute(
-                "SELECT status, line_id, requested_count, done_count FROM generation_jobs "
+                "SELECT status, line_id, requested_count, done_count, "
+                "CASE WHEN status IN ('failed', 'canceled') THEN json_extract(options_json, '$.replaced_by') END AS replaced_by, "
+                "CASE WHEN status = 'canceled' THEN json_extract(options_json, '$.variant.resume.job_id') END AS resumed "
+                "FROM generation_jobs "
                 f"WHERE kind = 'line' AND (status IN {ACTIVE} OR (? IS NOT NULL AND created_at >= ?))",
                 (since, since),
             ).fetchall()
-        takes_total = sum(r["done_count"] if r["status"] == "canceled" else r["requested_count"] for r in rows)
+        # A replacement owns only the missing takes. Keep the parent's saved takes
+        # in this session, but leave its terminal status to the request history.
         takes_done = sum(r["done_count"] for r in rows)
-        counted = [r for r in rows if r["status"] != "canceled" or r["done_count"]]
-        lines_total = len({r["line_id"] for r in counted})
-        lines_done = len({r["line_id"] for r in counted if r["status"] == "done"})
+        counted = {r["line_id"] for r in rows if r["done_count"]}
+        rows = [r for r in rows if not r["replaced_by"]]
+        counted.update(r["line_id"] for r in rows if r["status"] != "canceled")
+        lines_total = len(counted)
+        incomplete = {
+            r["line_id"] for r in rows
+            if r["status"] != "done" and r["line_id"] in counted
+            and (r["status"] != "canceled" or r["done_count"] or r["resumed"])
+        }
+        remaining = sum(r["requested_count"] - r["done_count"] for r in rows if r["status"] in ACTIVE)
+        takes_total = takes_done + remaining + sum(
+            r["requested_count"] - r["done_count"] for r in rows if r["status"] == "failed"
+        )
+        lines_done = lines_total - len(incomplete)
         counts = {s: sum(1 for r in rows if r["status"] == s) for s in ("queued", "running", "paused", "failed", "done", "canceled")}
         measured = sum(n for n, _ in self._recent)
         eta = None
-        if measured >= ETA_MIN_TAKES and takes_total > takes_done:
+        if measured >= ETA_MIN_TAKES and remaining > 0:
             per_take = sum(sec for _, sec in self._recent) / measured
-            eta = round(per_take * (takes_total - takes_done))
+            eta = round(per_take * remaining)
         current = self._current
         return {
             "paused": self._paused,
@@ -575,6 +602,13 @@ class GenerationService:
         while done < requested:
             if not self._can_run_local(job_id):
                 return
+            if "variant" in options:
+                # A paused job or an OOM split must not change the approved conditions.
+                fresh = {**self.settings.get_all(), "model_kind": options["model_kind"]}
+                prepared = self._prepare(job, fresh, options)
+                if prepared is None:
+                    return
+                ctx, plan = prepared.ctx, prepared.plan
             size = next_chunk(requested - done, runner.chunk_size)
             names = take_file_names(self.db, self.paths, ctx, plan, settings, folder, size)
             final_names = [n for _, n in names]
@@ -596,6 +630,8 @@ class GenerationService:
                 log.info("Out of GPU memory with %d takes per call; trying %d", runner.chunk_size, smaller)
                 runner.chunk_size = smaller
                 continue
+            if "variant" in options:
+                task["variant_metadata"] = options["variant_metadata"]
             ids = take_files.store_local_takes(self.db, self.paths, prepared, task, names, result, audio)
             if not ids:  # canceled or already queued for retry while the worker was finishing
                 return
@@ -603,6 +639,10 @@ class GenerationService:
             for take_id, (take_no, _) in zip(ids, names, strict=True):
                 self.bus.publish({"type": "take", "line_id": line["id"], "take_id": take_id, "take_no": take_no})
             done += len(ids)
+            if "variant" in options and done == requested:
+                fresh = {**self.settings.get_all(), "model_kind": options["model_kind"]}
+                if self._prepare(job, fresh, options) is None:
+                    return
         self._finish(job_id, "done")
         return None
 
@@ -615,6 +655,12 @@ class GenerationService:
         if ctx is None or ctx.line["deleted_at"]:
             self._finish(job["id"], "failed", "line_not_found")
             return None
+        if "variant" in options:
+            try:
+                return variants.prepare_job(ctx, settings, options, self.paths.data_dir)
+            except AppError:
+                self._finish(job["id"], "failed", "preview_changed")
+                return None
         return self._resolve(job["id"], ctx, settings, options, fixed)
 
     def _resolve[Context: (repo.LineContext, TrialContext)](

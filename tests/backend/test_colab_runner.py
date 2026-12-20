@@ -572,6 +572,34 @@ def _slow_cli(tmp_path: Path, seconds: int = 30) -> Path:
     return slow
 
 
+def test_local_cli_success_and_timeout() -> None:
+    cli = ColabCli(Path(sys.executable))
+    assert cli.call("-c", "print('finished')").strip() == "finished"
+    with pytest.raises(ColabError) as timed_out:
+        cli.call("-c", "import time; time.sleep(10)", timeout=0.5)
+    assert timed_out.value.code == "colab_failed" and timed_out.value.transient
+    assert cli.call("-c", "print('next')").strip() == "next"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows launcher and child process")
+def test_closing_stream_stops_child(tmp_path: Path) -> None:
+    import _winapi
+
+    slow = tmp_path / "colab.cmd"
+    slow.write_text(
+        f'@"{sys.executable}" -u -c "import os,time; print(os.getpid()); time.sleep(15)"\n',
+        encoding="ascii",
+    )
+    stream = ColabCli(slow).exec_stream("s", tmp_path / "x.py", first_line_sec=5)
+    child = _winapi.OpenProcess(0x00100000, False, int(next(stream)))  # SYNCHRONIZE
+    try:
+        assert _winapi.WaitForSingleObject(child, 0) == _winapi.WAIT_TIMEOUT
+        stream.close()
+        assert _winapi.WaitForSingleObject(child, 2000) == _winapi.WAIT_OBJECT_0
+    finally:
+        _winapi.CloseHandle(child)
+
+
 def test_a_cli_call_ends_at_once_when_aborted(tmp_path: Path) -> None:
     cli = ColabCli(_slow_cli(tmp_path))
     started = time.monotonic()

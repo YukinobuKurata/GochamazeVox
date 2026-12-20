@@ -9,12 +9,36 @@ import unicodedata
 from typing import Any
 
 from app.local_client import ToolError
+from app.mcp import setup
 from app.operations import _IDS, _NON_EMPTY_STR, Tools
 
 _LINE_IDS = {**_IDS, "items": _NON_EMPTY_STR}
 
+_VARIANT = {
+    "type": "object", "additionalProperties": False,
+    "required": ["variant_id", "speed", "style_caption", "count"],
+    "properties": {
+        "variant_id": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{1,40}$"},
+        "speed": {"type": "number", "minimum": 0.25, "maximum": 4},
+        "style_caption": _NON_EMPTY_STR,
+        "count": {"type": "integer", "minimum": 1, "maximum": 20},
+        "base_seed": {"type": "integer", "minimum": 0, "exclusiveMaximum": 2**62},
+        "resume_job_id": _NON_EMPTY_STR,
+    },
+}
+_VARIANT_LINES = {"type": "array", "minItems": 1, "maxItems": 20, "items": {
+    "type": "object", "additionalProperties": False, "required": ["line_id", "variants"],
+    "properties": {"line_id": _NON_EMPTY_STR,
+                   "variants": {"type": "array", "minItems": 1, "maxItems": 20, "items": _VARIANT}},
+}}
+
 ACTIONS = {
-    "csv": ("CSVを新規プロジェクトに取り込む", {"name": _NON_EMPTY_STR, "filename": _NON_EMPTY_STR},
+    "production_setup": ("許可済み通常版の未設定項目と新規話者・参照WAVを一括準備。assetsは専用置き場のファイル名か許可IDのみ。", setup.FIELDS, ["setup_request_id"]),
+    "variants": ("条件別に追加（最大20案、合計50本）。不足分は元の案と同条件でresume_job_idを指定", {
+        "project_id": _NON_EMPTY_STR, "request_id": _NON_EMPTY_STR, "lines": _VARIANT_LINES,
+        "model_kind": {"type": "string", "enum": ["normal", "pdd4"]}},
+        ["project_id", "request_id", "model_kind", "lines"]),
+    "csv": ("CSVを新規プロジェクトに取り込む", {"name": _NON_EMPTY_STR, "filename": _NON_EMPTY_STR, "import_request_id": _NON_EMPTY_STR},
             ["name", "filename"]),
     "reading": ("読みだけを1行変更する", {"project_id": _NON_EMPTY_STR, "line_id": _NON_EMPTY_STR,
                                  "reading": _NON_EMPTY_STR},
@@ -89,12 +113,67 @@ def _project_confirmation(operation: str, args: dict, quote: dict, port: int) ->
             f"出力　行別WAV {quote['audio_count']}本、管理ファイル2件",
             "保存先　このアプリの既定の書き出しフォルダー",
         ])
+        if quote.get("stale_count"):
+            head.append(f"作り直しの印があるセリフ {quote['stale_count']}件。採用した音声を確認してください。")
         for row in rows[:8]:
             line = _display_text(row["id"], 36) or f"内部ID {row['line_id']}"
             head.append(f"台本ID {line}／テイク {row['take']}")
     if len(rows) > 8:
         head.append(f"ほか {len(rows) - 8}セリフ。全明細はこの依頼の見積もりをご確認ください。")
     return "\n".join(head)
+
+
+_VOICE_LABELS = {"reference": "参照音声", "voice_caption": "声質の説明",
+                 "speaker_inversion": "Speaker Inversion", "none": "指定なし"}
+_WARNING_LABELS = {"voice_varies_per_line": "セリフごとに声が変わることがあります",
+                   "voice_caption_column_ignored": "声質の欄は使用しません",
+                   "ref_set_ignored": "参照音声グループは使用しません",
+                   "no_voice": "声の指定がありません"}
+
+
+def _variant_confirmation(args: dict, quote: dict, port: int) -> str:
+    """The client must be able to show every approved variant, including the last."""
+    def label(value):
+        return _display_text(value, len(value or "") + 1)
+
+    if (quote["project_id"] != args["project_id"] or quote["request_id"] != args["request_id"]
+            or quote["model_kind"] != args["model_kind"] or quote["location"] != "local"
+            or len(quote["lines"]) != len(args["lines"])):
+        raise ToolError({"error": "preview_changed"})
+    model = "PDD 4ステップ" if quote["model_kind"] == "pdd4" else "通常版"
+    lines = [
+        f"GochamazeVox 条件別生成 / 127.0.0.1:{port}",
+        f"{label(quote['project'])}（{quote['project_id']}）／依頼 {quote['request_id']}",
+        f"{len(quote['lines'])}セリフ・{quote['variant_count']}案・追加{quote['total']}本",
+        f"{model}／ローカル／LoRAなし／{quote['audio_format'].upper()}",
+        "セリフの設定・採用・評価は変更しません。",
+    ]
+    requested = {row["line_id"]: row["variants"] for row in args["lines"]}
+    total = 0
+    for row in quote["lines"]:
+        lid = row["line_id"]
+        if len(requested[lid]) != len(row["variants"]):
+            raise ToolError({"error": "preview_changed"})
+        lines.extend(["", f"台本ID {label(row['source_id'])}　{label(row['speaker'])}（{lid}）",
+                      f"原文　{label(row['text'])}", f"読み　{label(row['reading']) or '（指定なし）'}",
+                      f"読み上げ　{label(row['spoken'])}",
+                      f"配役　{label(row['ref_set']) or _VOICE_LABELS.get(row['voice_mode'], row['voice_mode'])} ／ 既存{row['existing']}・待機等{row['pending']}本"])
+        if row["warnings"]:
+            lines.append("警告　" + "、".join(_WARNING_LABELS.get(w, w) for w in row["warnings"]))
+        for item, expected in zip(row["variants"], requested[lid], strict=True):
+            if any(item.get(k) != (v.strip() if k == "style_caption" else v) for k, v in expected.items()):
+                raise ToolError({"error": "preview_changed"})
+            resume = item.get("resume")
+            seed = item.get("base_seed", "自動")
+            if resume:
+                seed = f"{resume['base_seed']}（不足分・元ジョブ {resume['job_id']}）"
+            lines.append(f"案 {item['variant_id']}　{item['speed']}倍 × {item['count']}本　"
+                         f"シード {seed} ／ {label(item['style_caption'])}")
+            total += item["count"]
+    message = "\n".join(lines)
+    if total != quote["total"] or len(message) > 6000:
+        raise ToolError({"error": "preview_changed" if total != quote["total"] else "split_variant_review"})
+    return message
 
 
 def confirm(stdin, stdout, message: str) -> bool:
@@ -136,6 +215,17 @@ class Production:
         self.handlers = {name: self.guarded(handler) for name, handler in tools.handlers.items()
                          if name in allowed}
         self.handlers["get_app_info"] = self.info
+        tools._add("check_production_readiness", "静的診断。補助モデルのキャッシュは未確認。設定の「GPU・ワーカーも含めて確かめる」で確認。CSVファイル名または作品IDとセリフID、必須話者名、準備・取り込み依頼IDで照合。", setup.READINESS, self.readiness)
+        self.specs.append(tools.specs[-1])
+        self.handlers["check_production_readiness"] = tools.handlers["check_production_readiness"]
+        tools._add("get_request_summary", "条件別生成の進捗、またはこの依頼で保存した音声だけを照会。take_idsはtakesのみ。",
+                   setup.obj({
+                       "project_id": _NON_EMPTY_STR, "request_id": _NON_EMPTY_STR,
+                       "view": {"type": "string", "enum": ["progress", "takes"]},
+                       "take_ids": {**setup.array(_NON_EMPTY_STR, 50), "uniqueItems": True},
+                   }, ["project_id", "request_id", "view"]), self.summary)
+        self.specs.append(tools.specs[-1])
+        self.handlers["get_request_summary"] = tools.handlers["get_request_summary"]
         for operation, (label, fields, required) in ACTIONS.items():
             tools._add("prepare_" + operation, label + "見積もり。CSVはproduction-inbox内のファイル名のみ。"
                        "変更なし。確認番号は15分・1回限り。",
@@ -182,19 +272,47 @@ class Production:
             raise ToolError({"error": "verify_connection"})
         self.automation = list(info.get("automation") or [])
 
+    def summary(self, args):
+        self.check()
+        if "production_request_summary_v1" not in self.automation:
+            raise ToolError({"error": "unsupported_automation"})
+        return self.client.call("POST", f"/production/{self.instance}/request-summary", args)
+
+    def readiness(self, args):
+        self.check()
+        if "production_readiness_v1" not in self.automation:
+            raise ToolError({"error": "unsupported_automation"})
+        data = self.client.call("POST", f"/production/{self.instance}/readiness", args)
+        return {**data, "port": self.client.port, "data_dir_verified": True,
+                "client_confirmation": self.enabled, "setup_enabled": "production_setup_v1" in self.automation}
+
     def prepare(self, operation, args):
         self.check()
+        # prepare_* must never accept an application-level apply token.
+        if not isinstance(args, dict) or not args.keys() <= ACTIONS[operation][1].keys():
+            raise ToolError({"error": "invalid_arguments"})
+        if operation == "variants" and not isinstance(args.get("lines"), list):
+            raise ToolError({"error": "invalid_arguments"})
+        if operation == "variants" and ("production_variants_v1" not in self.automation or (
+                len(args["lines"]) > 1 and "production_variants_multi" not in self.automation)):
+            raise ToolError({"error": "unsupported_automation"})
         if operation == "export" and "line_ids" in args and "production_export_selected" not in self.automation:
             raise ToolError({"status": 409, "error": "unsupported_automation"})
-        pdd = operation == "generation" and args.get("model_kind") == "pdd4"
+        pdd = operation in ("generation", "variants") and args.get("model_kind") == "pdd4"
         if pdd and "production_pdd4" not in self.automation:
             raise ToolError({"status": 409, "error": "unsupported_automation"})
+        if operation == "production_setup" and (not self.enabled or "production_setup_v1" not in self.automation):
+            raise ToolError({"error": "unsupported_automation"})
+        if operation == "csv" and "import_request_id" in args and "production_readiness_v1" not in self.automation:
+            raise ToolError({"error": "unsupported_automation"})
         path = f"/production/{self.instance}/{operation}"
         response = self.client.call("POST", path, args)
         if pdd and (response.get("model_kind") != "pdd4" or not response.get("project")
                     or response.get("location") != "local"):
             raise ToolError({"status": 409, "error": "unsupported_automation"})
         field = "preview_id" if operation == "csv" else "preview_token"
+        if (operation == "production_setup" and field not in response) or (operation == "csv" and "completed" in response):
+            return response
         token = response.pop(field)
         review_id = secrets.token_hex(16)
         if len(self.pending) >= 16:
@@ -203,7 +321,11 @@ class Production:
         if operation == "csv":
             display = {"new": len(response["new"]), "excluded": [row["id"] for row in response["new"]
                                                                  if not row["generate"]], "issues": response["issues"]}
-        if operation == "generation" and "project" not in response:
+        if operation == "production_setup":
+            msg = setup.confirmation(self.client.port, args, display, response.pop("confirmation"))
+        elif operation == "variants":
+            msg = _variant_confirmation(args, response, self.client.port)
+        elif operation == "generation" and "project" not in response:
             # The adapter can be updated while the old application process is still running.
             display = {k: response[k] for k in ("total", "model_kind", "location")}
             msg = (f"GochamazeVox 制作 / 127.0.0.1:{self.client.port}\n{ACTIONS[operation][0]}\n"

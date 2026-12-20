@@ -4,6 +4,13 @@
 
 All notable public releases of **GochamazeVox** will be documented in this file.
 
+## [0.12.0]
+
+- Estimate variants with different speeds and acting directions for each line using [production MCP](docs/MCP.md). Approve generation, check progress and saved takes by request, then listen and adopt in the GUI.
+- [Production setup and recovery](docs/PRODUCTION_SETUP.md) adds static checks and import receipts. A dedicated, explicitly authorized launch lets you fill missing Standard engine settings and add new speakers together.
+- Fixed change warnings for variants and progress when replacing missing takes. Diagnostics distinguish missing auxiliary models from missing reference audio. Improved cleanup of child processes when interrupting the CLI on Windows.
+- [Back up audio before upgrading](docs/GETTING_STARTED.md#update-from-v011x). Schema 9 is unchanged from v0.11.x. For AI integration, restart MCP and update the separate [Skill](docs/AGENT_SKILL.md) to `0.12-automation.1`.
+
 ## [0.11.1]
 
 - Request PDD 4-step takes for selected lines over [production MCP](docs/MCP.md). The confirmation form shows the model and additional take count. Your GUI model selection still applies to other jobs.

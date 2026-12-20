@@ -48,3 +48,28 @@ def changed_parts(old: dict[str, str], new: dict[str, str]) -> list[str]:
     if "text" in changed and old.get("source_text", old.get("text")) == new.get("source_text", new.get("text")):
         changed[0] = "dictionary"
     return changed
+
+
+def variant_source(line: dict) -> dict[str, str]:
+    # Raw script differences can be hidden by a fixed reading or dictionary.
+    return {k: _digest(line[k]) for k in ("text", "reading", "speaker")}
+
+
+def variant_ack(line: dict, parts: dict, take_id: str) -> str:
+    """A manual acknowledgement covers just this take and the current source."""
+    if line["adopted_take_id"]:
+        return _digest(["variant-v1", take_id, variant_source(line), parts])
+    return _digest(["latest-variant-v1", take_id, variant_source(line), parts])
+
+
+def variant_changes(old: dict, parts: dict, line: dict, metadata: dict) -> list[str]:
+    reasons = changed_parts(old, parts)
+    for key in ("speed", "style"):
+        if key in reasons and parts[key] == metadata["original"].get(key):
+            reasons.remove(key)
+    for key, value in variant_source(line).items():
+        if metadata["source"].get(key) != value:
+            reason = {"text": "original", "reading": "reading", "speaker": "voice"}[key]
+            if reason not in reasons:
+                reasons.append(reason)
+    return reasons

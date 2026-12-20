@@ -29,6 +29,9 @@ def app_info(c: Container = Depends(get_container)) -> dict[str, Any]:
         "automation": [
             "jobs", "job_query", "request_id", "generation_preview",
             "activity", "reviewed_edits", "export_receipt", "production_export_selected", "production_pdd4",
+            "production_variants_v1", "production_variants_multi", "production_readiness_v1",
+            "production_request_summary_v1",
+            *(["production_setup_v1"] if c.setup_profile else []),
         ],
         "schema_version": c.db.user_version(),
         "latest_schema_version": latest_version(),

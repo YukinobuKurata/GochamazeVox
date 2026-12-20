@@ -31,11 +31,14 @@ GochamazeVox（ごちゃまぜボックス）は、台本から登場人物の�
 登場人物ごとに声を決め、話す速さを調整して、複数のセリフをまとめて作れます。同じセリフを何通りか生成したら、聞き比べて星を付け、気に入ったテイクを採用します。台本と音声はプロジェクトごとに管理できます。
 
 > [!IMPORTANT]
-> **GochamazeVox バージョン 0.11 は、Irodori-TTS v5 専用です。** バージョン 0.8 を更新したものではなく、別のアプリです。0.8 を使っている方は、展開する前に「[バージョン 0.8 を使っている方へ](docs/ja/FOR_V08_USERS.md)」を読んでください。
+> **GochamazeVox バージョン 0.12 は、Irodori-TTS v5 専用です。** バージョン 0.8 を更新したものではなく、別のアプリです。0.8 を使っている方は、展開する前に「[バージョン 0.8 を使っている方へ](docs/ja/FOR_V08_USERS.md)」を読んでください。
 
-**v0.11.1 では、AI に「このセリフをPDD版で2テイク追加して」と頼めます。** [PDD 4ステップの準備](docs/ja/PDD4.md)を済ませ、[制作用MCP](docs/ja/MCP.md)と[Agent Skill](docs/ja/AGENT_SKILL.md)を設定してください。生成前に対象と本数を確認できます。
+**v0.12.0 では、同じセリフを話速や演技を変えて聞き比べられます。**
 
-> v0.11.0 をお使いの方は、[アプリ・MCP・Skill の更新手順](docs/ja/GETTING_STARTED.md#v0110-から更新する)をご覧ください。
+- **画面だけで使う方**は[導入手順](docs/ja/EASY_GUIDE.md)に沿って通常版を設定し、台本を取り込んで生成・試聴・採用します。AI 連携は任意です。
+- **AI に依頼する方**は[制作用 MCP](docs/ja/MCP.md)と[Agent Skill](docs/ja/AGENT_SKILL.md)を設定します。「ID A を普通の速さで穏やかに2本、少し速く明るく1本追加して」のように頼み、確認画面で条件と合計を確認します。[PDD 4ステップ](docs/ja/PDD4.md)は別途準備が必要です。
+
+> v0.11.x をお使いの方は、[アプリ・MCP・Skill の更新手順](docs/ja/GETTING_STARTED.md#v011x-から更新する)をご覧ください。
 
 > [!WARNING]
 > **0.9系・v0.10.xから更新する方へ**
@@ -132,7 +135,7 @@ Codex などの AI エージェントに、話しかけるように、このア�
 
 | 部品 | 役割 | 説明書 |
 |---|---|---|
-| Agent Skill | AI に接続先の確認や生成本数の見積もり、実行前の確認方法を伝える手順書です。[v0.11.1 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1)から、アプリとは別に Skill の ZIP と照合用ファイルを入手できます | [Agent Skill の導入](docs/ja/AGENT_SKILL.md) |
+| Agent Skill | AI に接続先の確認や生成本数の見積もり、実行前の確認方法を伝える手順書です。[v0.12.0 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.12.0)から、アプリとは別に Skill の ZIP と照合用ファイルを入手できます | [Agent Skill の導入](docs/ja/AGENT_SKILL.md) |
 | MCP | AI アプリが、起動しているこのアプリにつなぐための仕組みです。照会専用（調べる・見積もるだけ）と、本人の確認付きの制作用を、別々に登録できます | [MCP の使い方](docs/ja/MCP.md) |
 | コマンドでの操作（CLI） | コマンドを入力して、照会・見積もり・生成・書き出しを行います | [コマンドでの操作（CLI）](docs/ja/CLI.md) |
 
@@ -183,9 +186,9 @@ $target = @('--url', 'http://127.0.0.1:8766', '--expect-data-dir', 'C:\Tools\Goc
 
 パソコンにあまり詳しくない方は、**[利用開始の手引き（初心者向け）](docs/ja/EASY_GUIDE.md)** を、上から順番に進めてください。くわしい手順は、**[利用開始の手引き（標準版）](docs/ja/GETTING_STARTED.md)** に書いてあります。
 
-**更新する方**は、音声を含む全体バックアップを作ってから、[0.9 系の手順](docs/ja/GETTING_STARTED.md#09系から更新する)または [0.10 系の手順](docs/ja/GETTING_STARTED.md#v010x-から更新する)に進んでください。
+**更新する方**は、音声を含む全体バックアップを作ってから、[0.11 系の手順](docs/ja/GETTING_STARTED.md#v011x-から更新する)、[0.9 系の手順](docs/ja/GETTING_STARTED.md#09系から更新する)または [0.10 系の手順](docs/ja/GETTING_STARTED.md#v010x-から更新する)に進んでください。
 
-1. [v0.11.1 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1)から、`GochamazeVox-v0.11.1-win11.zip` をダウンロードします。この ZIP は画面をビルド済みで、Node.js を用意せずに起動できます。ZIP を右クリックして「すべて展開」を選び、短いパスの `app` フォルダ（例：`C:\Tools\GochamazeVox\app`）に展開します。台本やテイクは、その隣の `user-data` に保存されます。
+1. [v0.12.0 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.12.0)から、`GochamazeVox-v0.12.0-win11.zip` をダウンロードします。この ZIP は画面をビルド済みで、Node.js を用意せずに起動できます。ZIP を右クリックして「すべて展開」を選び、短いパスの `app` フォルダ（例：`C:\Tools\GochamazeVox\app`）に展開します。台本やテイクは、その隣の `user-data` に保存されます。
 2. [初期設定の手順](docs/ja/GETTING_STARTED.md)に沿って、Git、uv、Visual C++ x64、通常版の推論環境、モデル、コーデック、透かし用のデータを用意します。
 3. 展開したフォルダの中にある `start.bat` のファイルを、ダブルクリックします。最初の1回だけ、このアプリの準備が自動で行われます。
 4. このアプリのウィンドウの上部にある「設定」タブを押し、設定の画面の「Irodori-TTS とモデル」の所で、v5 のフォルダとモデルの場所を入力して、「環境の確認」をします。

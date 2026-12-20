@@ -6,7 +6,7 @@ Codex に自然文で追加本数を聞くには、[Agent Skill の導入](AGENT
 
 CLI は、コマンドを入力してアプリを操作する方法です。`gochamazevox.cmd` は PowerShell 専用ではなく、コマンドプロンプトや Git Bash からも実行できます。コマンドプロンプトでは `.\gochamazevox.cmd`、Git Bash では `./gochamazevox.cmd` と入力します。このページの例は、Windows 11 に最初から入っている PowerShell の書き方です。ほかのシェルで使う場合は、`$data` や `@target` などの変数の書き方と、`ConvertFrom-Json` などの PowerShell のコマンドを読み替えてください。
 
-この手順では、同じ PC で起動している GochamazeVox 0.9 系、0.10 系または 0.11 系のうち、DB 9 に対応した版に接続します。GUI で話者とセリフを準備し、生成後は GUI で聞き比べて採用します。[AI アプリから操作する場合](MCP.md)も同じプロジェクトを使います。
+この手順では、同じ PC で起動している GochamazeVox 0.9 系、0.10 系、0.11 系または 0.12 系のうち、DB 9 に対応した版に接続します。GUI で話者とセリフを準備し、生成後は GUI で聞き比べて採用します。[AI アプリから操作する場合](MCP.md)も同じプロジェクトを使います。
 
 制作用 [MCP](MCP.md) の確認画面は CLI には適用されません。承認待ち、拒否、接続エラー時に CLI から変更を代行しないでください。診断では同じ URL と保存先を明示します。
 

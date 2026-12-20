@@ -17,7 +17,13 @@ from app.core.config import AppPaths
 from app.core.errors import AppError
 from app.core.security import is_within
 from app.db.database import Database, dumps_json, loads_json, utc_now_iso
-from app.domain.fingerprint import changed_parts, combine, fingerprint_parts
+from app.domain.fingerprint import (
+    changed_parts,
+    combine,
+    fingerprint_parts,
+    variant_ack,
+    variant_changes,
+)
 from app.domain.voice import resolve_voice
 from app.services import repo
 from app.services.dictionary_service import ProjectReading
@@ -46,6 +52,15 @@ def model_fingerprint(settings: dict[str, Any]) -> dict[str, Any]:
     return {"kind": settings["model_kind"], "num_steps": "default", "guidance": "independent"}
 
 
+def _variant(conditions: dict) -> dict | None:
+    variant = conditions.get("variant")
+    if (isinstance(variant, dict) and variant.get("version") == 1
+            and isinstance(variant.get("original"), dict) and isinstance(variant.get("source"), dict)
+            and isinstance(variant.get("id"), str)):
+        return variant
+    return None
+
+
 def model_label(kind: str) -> str:
     if kind == "pdd4":
         return "Irodori-TTS v5-Small PDD 4step (DeNA)"
@@ -61,7 +76,6 @@ class LineService:
     # ------------------------------------------------------------------------------ list
     def list(self, project_id: str) -> dict[str, Any]:
         settings = self.settings.get_all()
-        model = model_fingerprint(settings)
         with self.db.readonly() as conn:
             if conn.execute("SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL", (project_id,)).fetchone() is None:
                 raise AppError("not_found", status=404, params={"what": "project"})
@@ -78,10 +92,10 @@ class LineService:
                 "FROM takes t JOIN lines l ON l.id = t.line_id WHERE l.project_id = ? AND t.file_deleted_at IS NULL GROUP BY t.line_id", (project_id,)):
                 stats[r["line_id"]] = dict(r)
             adopted = {r["id"]: dict(r) for r in conn.execute(
-                "SELECT t.id, t.duration_sec, t.take_no, t.fingerprint, t.fingerprint_parts_json FROM takes t "
+                "SELECT t.id, t.duration_sec, t.take_no, t.fingerprint, t.fingerprint_parts_json, t.conditions_json FROM takes t "
                 "JOIN lines l ON l.adopted_take_id = t.id WHERE l.project_id = ? AND t.file_deleted_at IS NULL", (project_id,))}
             latest = {r["line_id"]: dict(r) for r in conn.execute(
-                "SELECT t.id, t.take_no, t.line_id, t.rejected, t.fingerprint, t.fingerprint_parts_json FROM takes t JOIN lines l ON l.id = t.line_id "
+                "SELECT t.id, t.take_no, t.line_id, t.rejected, t.fingerprint, t.fingerprint_parts_json, t.conditions_json FROM takes t JOIN lines l ON l.id = t.line_id "
                 "WHERE l.project_id = ? AND t.file_deleted_at IS NULL AND t.take_no = (SELECT MAX(take_no) FROM takes WHERE line_id = t.line_id AND file_deleted_at IS NULL)", (project_id,))}
             best = {r["line_id"]: dict(r) for r in conn.execute(
                 "SELECT id, take_no, line_id FROM ("
@@ -106,17 +120,31 @@ class LineService:
         for line in lines:
             character = characters.get(line["speaker"].strip())
             plan = resolve_voice(repo.line_input(line), character, model_kind=settings["model_kind"])
-            reference = adopted.get(line["adopted_take_id"]) or latest.get(line["id"])
+            take = adopted.get(line["adopted_take_id"])
+            reference = take or latest.get(line["id"])
+            adopted_variant = None
             stale_reasons: list[str] = []
             current_fp = None
             if reference is not None:
                 spoken = dictionary.apply(line)
-                parts = fingerprint_parts(spoken.text, plan, model=model, source_text=spoken.source)
+                conditions = loads_json(reference["conditions_json"], {})
+                variant = _variant(conditions)
+                parts = self._comparison_parts(line, character, settings, spoken, plan,
+                                               conditions if variant and not take else None)
                 current_fp = combine(parts)
-                if current_fp != reference["fingerprint"] and current_fp != line["stale_ack_fingerprint"]:
+                if variant:
+                    if take:
+                        adopted_variant = {
+                            "id": variant["id"], "speed": conditions["speed"],
+                            "style_caption": conditions["request"]["style_caption"],
+                            "model_kind": conditions["model"]["kind"],
+                        }
+                    if line["stale_ack_fingerprint"] != variant_ack(line, parts, reference["id"]):
+                        stale_reasons = variant_changes(loads_json(reference["fingerprint_parts_json"], {}),
+                                                        parts, line, variant)
+                elif current_fp != reference["fingerprint"] and current_fp != line["stale_ack_fingerprint"]:
                     stale_reasons = changed_parts(loads_json(reference["fingerprint_parts_json"], {}), parts)
             stat = stats.get(line["id"], {})
-            take = adopted.get(line["adopted_take_id"])
             playable = take or best.get(line["id"]) or latest.get(line["id"])
             play_kind = "adopted" if take else "best" if line["id"] in best else "latest"
             base = baselines.get(line["id"], {})
@@ -135,6 +163,7 @@ class LineService:
                              "rejected": bool(playable.get("rejected"))} if playable else None,
                 "failed": line["id"] in failed,
                 "takes": stat.get("n", 0), "unrated": stat.get("unrated") or 0, "rejected": stat.get("rejected") or 0, "best_rating": stat.get("best"),
+                "adopted_variant": adopted_variant,
                 "stale": stale_reasons, "unsynced": unsynced, "generating": line["id"] in generating,
                 "voice": {"mode": plan.mode, "error": plan.error, "warnings": plan.warnings},
                 "character": {
@@ -534,13 +563,32 @@ class LineService:
                 count += 1
         return {"changed": count}
 
+    @staticmethod
+    def _comparison_parts(line, character, settings, spoken, plan, latest_variant):
+        # Before adoption, compare the script under the model requested for this
+        # variant. A PDD comparison does not change the app default or use CFG.
+        kind = latest_variant["model"]["kind"] if latest_variant else settings["model_kind"]
+        if kind != settings["model_kind"]:
+            plan = resolve_voice(repo.line_input(line), character, model_kind=kind)
+        return fingerprint_parts(spoken.text, plan, model=model_fingerprint({"model_kind": kind}),
+                                 source_text=spoken.source)
+
     def _ack(self, conn: Any, line_id: str) -> bool:
         """"作り直さずに印を消す" (decision 9-5): remember the fingerprint of the current conditions."""
         settings = self.settings.get_all()
         line = self._line(conn, line_id)
-        plan = resolve_voice(repo.line_input(line), repo.find_character(conn, line["speaker"], self.paths.data_dir), model_kind=settings["model_kind"])
+        character = repo.find_character(conn, line["speaker"].strip(), self.paths.data_dir)
+        plan = resolve_voice(repo.line_input(line), character, model_kind=settings["model_kind"])
         spoken = ProjectReading(conn, line["project_id"]).apply(line)
-        fp = combine(fingerprint_parts(spoken.text, plan, model=model_fingerprint(settings), source_text=spoken.source))
+        take = conn.execute(
+            "SELECT id, conditions_json FROM takes WHERE line_id=? AND file_deleted_at IS NULL "
+            "ORDER BY (id = ?) DESC, take_no DESC LIMIT 1", (line_id, line["adopted_take_id"])
+        ).fetchone()
+        conditions = loads_json(take["conditions_json"], {}) if take else {}
+        variant = _variant(conditions)
+        parts = self._comparison_parts(line, character, settings, spoken, plan,
+                                       conditions if variant and not line["adopted_take_id"] else None)
+        fp = variant_ack(line, parts, take["id"]) if variant else combine(parts)
         conn.execute("UPDATE lines SET stale_ack_fingerprint = ?, updated_at = ? WHERE id = ?", (fp, _stamp(), line_id))
         return True
 

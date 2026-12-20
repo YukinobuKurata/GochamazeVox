@@ -82,15 +82,8 @@ def _git_commit(folder: Path) -> str | None:
 
 
 def _hf_cached(repo: str) -> bool:
-    try:
-        from huggingface_hub import constants
-
-        cache = Path(constants.HF_HUB_CACHE)
-    except Exception:
-        cache = Path.home() / ".cache" / "huggingface" / "hub"
-    folder = cache / ("models--" + repo.replace("/", "--"))
-    if not PDD4:
-        return folder.is_dir()
+    # A failed download can leave an empty repository directory. Resolve
+    # the actual files offline using the worker's configured cache.
     from huggingface_hub import try_to_load_from_cache
 
     files = ["weights.pth"] if repo == CODEC_REPO else [
@@ -185,7 +178,7 @@ class Worker:
             raise
         except Exception as exc:  # noqa: BLE001 - reported with its class name
             self._unload()
-            raise _classify(exc) from exc
+            raise _classify(exc, loading=True) from exc
         self.runtime_key = dict(key_fields)
         return {"loaded": True, "load_seconds": round(time.perf_counter() - started, 3)}
 
@@ -308,7 +301,7 @@ def _trim_head(audio: Any, sample_rate: int) -> tuple[Any, float]:
     return audio[..., start:], start / float(sample_rate)
 
 
-def _classify(exc: BaseException) -> WorkerError:
+def _classify(exc: BaseException, *, loading: bool = False) -> WorkerError:
     import torch
 
     if isinstance(exc, WorkerError):
@@ -318,7 +311,13 @@ def _classify(exc: BaseException) -> WorkerError:
         return WorkerError("OOM", str(exc).splitlines()[0] if str(exc) else "")
     text = f"{type(exc).__name__}: {exc}"
     if isinstance(exc, FileNotFoundError):
-        return WorkerError("LORA_NOT_FOUND" if "LoRA" in str(exc) else "REF_NOT_FOUND", text)
+        if "LoRA" in str(exc):
+            return WorkerError("LORA_NOT_FOUND", text)
+        if loading:
+            if CODEC_REPO in text or WATERMARK_REPO in text:
+                return WorkerError("AUX_MODEL_NOT_FOUND", text)
+            return WorkerError("MODEL_NOT_FOUND", text)
+        return WorkerError("REF_NOT_FOUND", text)
     if "tokens outside" in str(exc):
         return WorkerError("TOKEN_LIMIT", text)
     if "LoRA" in str(exc) or "adapter" in str(exc):

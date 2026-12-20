@@ -2,7 +2,7 @@
 
 # Getting Started (for beginners)
 
-This guide explains how to start using GochamazeVox 0.11, written for **people who are not very familiar with computers or AI**. Go through it from the top, one step at a time.
+This guide explains how to start using GochamazeVox 0.12, written for **people who are not very familiar with computers or AI**. Go through it from the top, one step at a time.
 
 - If you are comfortable with computers or want detailed settings, see [Getting Started](GETTING_STARTED.md).
 - Setup takes **about 1–2 hours in total**. Most of that is waiting for downloads.
@@ -85,9 +85,9 @@ If you use another place or another folder name, replace `C:\Tools` in the comma
 
 ## 4. Download and extract this app
 
-**Updating from 0.9?** Start with the [backup and update instructions](GETTING_STARTED.md#update-from-09).
+**Upgrading?** Follow the instructions for [0.11](GETTING_STARTED.md#update-from-v011x) or [0.10](GETTING_STARTED.md#update-from-v010x). **Updating from 0.9?** Start with the [backup and update instructions](GETTING_STARTED.md#update-from-09).
 
-1. Open the [v0.11.1 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1) and download `GochamazeVox-v0.11.1-win11.zip`. Its interface is ready to use without Node.js.
+1. Open the [v0.12.0 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.12.0) and download `GochamazeVox-v0.12.0-win11.zip`. Its interface is ready to use without Node.js.
 2. Right-click the downloaded ZIP → **Extract All**.
 3. Change the destination field to the following, then press **Extract**.
 
@@ -212,7 +212,7 @@ Download the voice model (about 5 GB) and the parts used to make voices. Keep us
   <img src="images/easy-settings-en.png" alt="The Irodori-TTS and model settings, with fields for the folder and the model location" width="90%" />
 </p>
 
-This screenshot shows an earlier version. In v0.11.1, you will also see Fast. Leave Standard selected for this setup.
+This screenshot shows an earlier version. In v0.12.0, you will also see Fast. Leave Standard selected for this setup.
 
 > [!NOTE]
 > It is fine if "Low-memory model" and "Low-memory model tokenizer" have no ✓ (they are needed only when you use the low-memory model). If other items have no ✓, follow the hint shown for that item, or see [Troubleshooting](TROUBLESHOOTING.md#2-items-without-a--in-the-environment-check).

@@ -2,9 +2,34 @@
 
 # Using MCP (control this app from AI apps)
 
+Start with the read-only registration below. To generate variants, use a separate `--production` registration in a client that supports confirmation forms. After an upgrade, stop the old MCP process and reconnect with the new files. The following workflow targets v0.12.0. Stop if any required tool or capability is missing.
+
+## Production setup
+
+Use the verified production connection only. Check production_readiness_v1 before calling check_production_readiness. A dedicated launch with explicit local inputs also advertises production_setup_v1. Review prepare_production_setup and use apply_production only with the user's confirmation. Keep CSV and generation approvals separate. Recover by setup_request_id and import_request_id before considering a new request. See [setup and recovery](PRODUCTION_SETUP.md).
+
+## Add variants
+
+1. Use the reviewed production connection. After checking the target as described below, verify that `production`, `data_dir_verified` and `client_confirmation` are true in `get_app_info`. Require `production_variants_v1` in `automation`, plus `production_variants_multi` for multiple lines and `production_pdd4` for PDD. Stop if `prepare_variants` is absent. The version alone is insufficient.
+2. Record a fresh request ID and verify internal IDs. Request one project and one local model (normal or explicitly requested pdd4), without LoRA. Use distinct lines, distinct variant IDs per line, speed 0.25–4, a nonempty acting direction and 1–20 additional takes per variant. Limit each request to 20 variants and 50 takes in total. Example arguments for `prepare_variants` adding five takes follow.
+
+```json
+{"project_id":"PROJECT","request_id":"sample-001","model_kind":"normal","lines":[{"line_id":"LINE","variants":[{"variant_id":"A","speed":1.1,"style_caption":"Calm","count":2},{"variant_id":"B","speed":1.15,"style_caption":"Excited","count":3,"base_seed":12345}]}]}
+```
+
+3. Check the estimate. Send only its `review_id` to `apply_production` on that connection. The user reviews all entries once within 15 minutes. Messages over 6,000 characters return `split_variant_review`. Stop if any entry is clipped. Let the user decide whether to split. Never bypass a refusal.
+4. On reconnect, verify the target again. Use the request summary below when supported. On older versions, match `get_request` results against `list_takes` per line. Exclude mismatched, unknown, rejected, deleted, missing or inaccessible results. Record temporary choices in the video project. The user makes the final selection.
+5. Never resubmit pending or uncertain work. For a failed or canceled job without `replaced_by`, keep its conditions and variant ID, pass its job ID as `resume_job_id`, set `count` to the remainder, omit the seed and review a new request. For a creative revision, omit `resume_job_id` and review separately.
+
+### Read one variant request
+
+On a verified production connection, require both `production_request_summary_v1` and `get_request_summary`. Call the latter with `{"project_id":"PROJECT","request_id":"sample-001","view":"progress"}`. Use `view:"takes"` to include saved candidates. Optionally add `take_ids` with 1–50 unique IDs from this request. A mixed or unknown selection fails as a whole. Stop on errors. This read never authorizes generation.
+
+Counts cover the whole request. Check `status`, `jobs` and `issues` even when `finished` is true, since canceled and failed jobs also finish. Use `get_request` for per-job details before considering retries. Results follow variant and candidate order. Seeds are decimal strings, durations are in seconds and shared runtime metadata is at the top level, otherwise per variant. Skip candidates marked `unavailable` or `mismatch`. Verify the file before use.
+
 To ask Codex for an estimate in plain language, follow [Agent Skill setup](AGENT_SKILL.md).
 
-GochamazeVox 0.9, 0.10 and 0.11 include an **MCP server** that lets AI apps such as Claude Code control this app.
+GochamazeVox 0.9, 0.10, 0.11 and 0.12 include an **MCP server** that lets AI apps such as Claude Code control this app.
 
 **Words**
 - **MCP** (Model Context Protocol): a standard way for AI apps to call features of other apps.
@@ -26,6 +51,8 @@ On a production MCP connection advertising `production_pdd4`, configure the dedi
 
 ## 2. What an AI can do
 
+These tables cover a full-access test connection. Read-only connections cannot make changes. With production MCP, listen, adopt and rate takes yourself in the GUI.
+
 | Tool | What it does |
 |---|---|
 | `list_projects` | List projects |
@@ -39,7 +66,7 @@ On a production MCP connection advertising `production_pdd4`, configure the dedi
 | `adopt_take` | Adopt a take |
 | `preview_export_audio`, `export_audio` | Preview and run the export of adopted audio. Options left out use the values chosen last time in that project |
 
-**Not available to AI**: deleting, restoring, backups, diagnostics and cleanup, changing settings, writing to the source script.
+Handle deletion, restores, backups, data cleanup, changes to existing settings and updates to the source script yourself. [Production checks and batch setup](PRODUCTION_SETUP.md) use a separate connection. Filling missing settings and adding speakers require a dedicated launch and confirmation.
 
 When importing from the source script, the MCP server tells the AI to show you the result of `preview_update_from_source` first, and to call `apply_update_from_source` only after you approve.
 
@@ -49,7 +76,7 @@ When importing from the source script, the MCP server tells the AI to show you t
 
 The table describes full access for an isolated test installation. A full registration offers 31 tools and a read-only registration offers 11. Start daily use with a read-only registration. Add a separate production registration for actions you intend to approve in a confirmation form. Verify both `tools/list` and `get_app_info`. Data-folder verification for read-only and production registrations requires a supported version and schema 9. [Start with a separate data directory](CLI.md#start-an-isolated-test-copy) for trials.
 
-When upgrading the app from 0.9 or 0.10 to 0.11, restart the MCP connection with the updated files. Recheck the port, schema and data directory, then request a fresh estimate. Production export writes individual WAV files and management files, including when the adopted take is MP3.
+When upgrading the app from 0.9–0.11 to 0.12, restart the MCP connection with the updated files. Recheck the port, schema and data directory, then request a fresh estimate. Production export writes individual WAV files and management files, including when the adopted take is MP3.
 
 | Tool | Purpose |
 |---|---|
@@ -166,7 +193,7 @@ For a pinned connection, specify both the port and folder explicitly and verify 
 
 ### When version 0.8 is also connected to an AI app
 
-If you registered 0.8 as `gochamazevox`, give the 0.9, 0.10 or 0.11 connection a separate name, such as `gochamazevox-main` or `gochamazevox-test`. Check the launcher, URL and data folder for each registration.
+If you registered 0.8 as `gochamazevox`, give the 0.9, 0.10, 0.11 or 0.12 connection a separate name, such as `gochamazevox-main` or `gochamazevox-test`. Check the launcher, URL and data folder for each registration.
 
 ---
 

@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from colab_runner.process import cli_process
+
 SENTINEL = "__GV_EXEC_OK__"
 SESSION_PREFIX = "gochamazevox-"
 TESTED_CLI_VERSION = "0.8.0"
@@ -75,16 +77,6 @@ def _clean(text: str) -> str:
     return "\n".join(line for line in text.splitlines() if not any(n in line for n in _NOISE)).strip()
 
 
-def _kill_tree(proc: subprocess.Popen[str]) -> None:
-    """End the CLI and anything it started (on Windows the ``colab.exe`` launcher starts Python)."""
-    if proc.poll() is not None:
-        return
-    if os.name == "nt":
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, shell=False, check=False)  # noqa: S603, S607
-    if proc.poll() is None:
-        proc.kill()
-
-
 class ColabCli:
     def __init__(self, binary: Path, *, runner: Callable[..., subprocess.CompletedProcess[str]] | None = None) -> None:
         self.binary = binary
@@ -106,23 +98,17 @@ class ColabCli:
             done = self._custom_run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                     timeout=timeout, stdin=subprocess.DEVNULL, env=self._env(), shell=False)
             return done.returncode, (done.stdout or "") + "\n" + (done.stderr or "")
-        proc = subprocess.Popen(  # noqa: S603
-            argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True,
-            encoding="utf-8", errors="replace", env=self._env(), shell=False,
-        )
-        deadline = time.monotonic() + timeout
-        while True:
-            try:
-                out, err = proc.communicate(timeout=0.5)
-                return proc.returncode, (out or "") + "\n" + (err or "")
-            except subprocess.TimeoutExpired:
-                if self._aborted() or time.monotonic() >= deadline:
-                    aborted = self._aborted()
-                    _kill_tree(proc)
-                    proc.communicate()
-                    if aborted:
+        with cli_process(argv, self._env()) as proc:
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    out, err = proc.communicate(timeout=0.5)
+                    return proc.returncode, (out or "") + "\n" + (err or "")
+                except subprocess.TimeoutExpired:
+                    if self._aborted():
                         raise ColabError("colab_aborted", f"stopped: {argv[1:2]}") from None
-                    raise
+                    if time.monotonic() >= deadline:
+                        raise
 
     def call(self, *args: str, timeout: float = 600) -> str:
         if self._aborted():
@@ -190,11 +176,11 @@ class ColabCli:
         Never waits forever (R-7: on a fresh GPU session the first exec once never started and
         ``--timeout 0`` waited 21 minutes): the CLI gets an idle limit, and this side also ends the
         call when no line arrives within ``first_line_sec`` or ``idle_sec`` (transient error)."""
-        proc = subprocess.Popen(
-            [str(self.binary), "exec", "-s", name, "--timeout", str(int(idle_sec)), "-f", str(script)],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
-            errors="replace", env=self._env(), shell=False,
-        )
+        argv = [str(self.binary), "exec", "-s", name, "--timeout", str(int(idle_sec)), "-f", str(script)]
+        with cli_process(argv, self._env(), stream=True) as proc:
+            yield from self._read_stream(proc, idle_sec, first_line_sec)
+
+    def _read_stream(self, proc: subprocess.Popen[str], idle_sec: float, first_line_sec: float) -> Iterator[str]:
         assert proc.stdout is not None
         lines: queue.Queue[str | None] = queue.Queue()
 
@@ -210,14 +196,12 @@ class ColabCli:
             line = None
             while True:
                 if self._aborted():
-                    _kill_tree(proc)
                     raise ColabError("colab_aborted", "stopped: exec")
                 try:
                     line = lines.get(timeout=min(0.5, max(0.01, wait_until - time.monotonic())))
                     break
                 except queue.Empty:
                     if time.monotonic() >= wait_until:
-                        _kill_tree(proc)
                         raise ColabError("colab_exec_stalled", "no output from Colab", transient=True) from None
             if line is None:
                 break

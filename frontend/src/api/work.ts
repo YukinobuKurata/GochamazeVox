@@ -7,6 +7,7 @@ export type Line = LineListState & {
   origin: 'source' | 'app'; in_source: boolean; passthrough: [string, string][]; cfg_override: Record<string, number>
   adopted_take_id: string | null; adopted_take_no: number | null; duration: number | null
   takes: number; unrated: number; rejected: number; best_rating: number | null
+  adopted_variant?: { id: string; speed: number; style_caption: string; model_kind: 'normal' | 'pdd4' } | null
   stale: string[]; unsynced: string[]; generating: boolean; voice: Voice
   character: { slug: string | null; image: boolean; voice_mode: string | null; image_url?: string | null } | null
   dict_enabled: boolean; dict_on_reading: boolean

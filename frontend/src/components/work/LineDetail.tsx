@@ -255,8 +255,17 @@ export function LineDetail({ line, saveRef, revision }: { line: Line | null; sav
           <p className="field-hint">{t('work.style.hint')}</p>
         </div>
       </div>
+      {line.adopted_variant && (
+        <div className="field-hint variant-detail" role="note">
+          <strong>{t('work.variant.adopted', {
+            variant: line.adopted_variant.id, speed: line.adopted_variant.speed,
+            model: line.adopted_variant.model_kind === 'pdd4' ? 'PDD' : t('work.variant.normal'),
+          })}</strong>
+          <div>{line.adopted_variant.style_caption}</div>
+        </div>
+      )}
       {line.stale.length > 0 && (
-        <div className="note" role="status">{t('work.stale.note', { reasons: line.stale.map((r) => t(`work.stale.${r}` as MessageKey)).join('・') })}
+        <div className="note" role="status">{t(line.adopted_take_id ? 'work.stale.note' : 'work.stale.latest', { reasons: line.stale.map((r) => t(`work.stale.${r}` as MessageKey)).join('・') })}
           <button className="btn small" type="button" onClick={() => { void ack() }}>{t('work.ack')}</button></div>
       )}
       {warnings.map((w) => <div key={w} className="note" role="note">{t(w)}</div>)}

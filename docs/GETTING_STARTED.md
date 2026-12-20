@@ -1,11 +1,11 @@
 [日本語](ja/GETTING_STARTED.md) | **English**
 
-# Getting Started (GochamazeVox 0.11)
+# Getting Started (GochamazeVox 0.12)
 
-This guide walks you through everything you need before you start using GochamazeVox 0.11. If you are not very familiar with computers, see the [Getting Started (for beginners)](EASY_GUIDE.md) first. For every feature, see the [User Guide](USER_GUIDE.md). If something goes wrong, see [Troubleshooting](TROUBLESHOOTING.md).
+This guide walks you through everything you need before you start using GochamazeVox 0.12. If you are not very familiar with computers, see the [Getting Started (for beginners)](EASY_GUIDE.md) first. For every feature, see the [User Guide](USER_GUIDE.md). If something goes wrong, see [Troubleshooting](TROUBLESHOOTING.md).
 
 > [!IMPORTANT]
-> **GochamazeVox version 0.11 works only with Irodori-TTS v5.** It is not an update of version 0.8, but a separate app. If you use 0.8, read "[For version 0.8 users](FOR_V08_USERS.md)" before extracting.
+> **GochamazeVox version 0.12 works only with Irodori-TTS v5.** It is not an update of version 0.8, but a separate app. If you use 0.8, read "[For version 0.8 users](FOR_V08_USERS.md)" before extracting.
 
 ---
 
@@ -60,11 +60,11 @@ The Windows ZIP includes the built interface and can start without Node.js or Co
 
 ## 4. Extract this app
 
-To carry over an existing installation, follow the steps for [updating from v0.11.0](#update-from-v0110), [updating from 0.9](#update-from-09) or [updating from v0.10.x](#update-from-v010x). If you use 0.8, read the [instructions for setting up in a separate folder](FOR_V08_USERS.md#3-where-to-extract-09) first.
+To carry over an existing installation, follow the steps for [updating from v0.11.x](#update-from-v011x), [updating from 0.9](#update-from-09) or [updating from v0.10.x](#update-from-v010x). If you use 0.8, read the [instructions for setting up in a separate folder](FOR_V08_USERS.md#3-where-to-extract-09) first.
 
 ### New installation
 
-1. Download `GochamazeVox-v0.11.1-win11.zip` from the [v0.11.1 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1).
+1. Download `GochamazeVox-v0.12.0-win11.zip` from the [v0.12.0 release page](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.12.0).
 2. Right-click the ZIP → **Extract All**, and extract it into a folder named `app` at a short path (for example `C:\Tools\GochamazeVox\app`).
    - Do not run files from inside the ZIP without extracting it.
    - Avoid folders synced by OneDrive and very long paths.
@@ -74,21 +74,24 @@ To carry over an existing installation, follow the steps for [updating from v0.1
 
 1. In the old app, open Settings → Backup and restore, create a **full backup that includes audio**, and check where the ZIP was saved.
 2. Run `stop.bat` and rename the old `app` folder to something like `app-0.9.1`.
-3. Download the [v0.11.1 release ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1). Create a new `app` folder in the same location, extract the ZIP into it and leave the neighboring `user-data` in place. Run `start.bat` from the new folder.
+3. Download the [v0.12.0 release ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.12.0). Create a new `app` folder in the same location, extract the ZIP into it and leave the neighboring `user-data` in place. Run `start.bat` from the new folder.
 4. Check your scripts and adopted audio. The first launch upgrades a schema 8 database to schema 9. If you already use schema 9, follow the same update steps starting with the full backup. See the [recovery instructions](TROUBLESHOOTING.md#returning-to-an-older-version-after-a-schema-9-upgrade) if you need to return to an older version.
 
-### Update from v0.11.0
+### Update from v0.11.x
 
-1. Finish all jobs, including paused and queued jobs. Make a full backup with audio, then stop the app and disconnect MCP.
-2. Keep the old `app` under another name. Extract the [v0.11.1 app ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1) into a fresh `app` beside the same `user-data`. Run `start.bat` and check scripts and adopted audio. The database stays at schema 9.
-3. For PDD requests, update the [Skill](AGENT_SKILL.md), point [production MCP](MCP.md) at the new app and start a new chat. Check for PDD 4-step in the approval form.
-4. To roll back, finish pending jobs, stop the app and preserve the new data with all audio. Restore the old app and pre-update data in another location along with the previous Skill and connection settings. Later edits and audio remain in the newer copy.
+These steps cover v0.11.0 and v0.11.1 in the standard layout. Check the actual data folder first if you changed it.
+
+1. Resolve all jobs, including queued and paused ones. In Settings → Backup and restore, create a full backup including audio. Stop the app and MCP. Copy the entire `user-data` folder elsewhere as a pre-update snapshot.
+2. Rename and keep the old `app`. Extract the [v0.12.0 app ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.12.0) into an empty `app` beside the existing `user-data`. Run `start.bat`. The database stays at schema 9. Check scripts, speakers, adopted audio playback and the export location. GUI-only users can stop here.
+3. For AI integration, update the [Skill](AGENT_SKILL.md), point [MCP](MCP.md) at the new app, close the old process and reconnect. In a new chat, check the version, port, schema, data folder and features with `get_app_info`. Reconcile outstanding requests first. Discard old review IDs.
+
+**To roll back**, resolve jobs, stop the app and MCP and preserve the post-update data and audio separately. In a separate location, pair the previous app with the pre-update snapshot. Point any custom data setting to the restored copy before launch. Check scripts and playback. Restore the previous Skill and matching MCP registration and verify the connection again. Later edits and takes remain with the newer copy.
 
 ### Update from v0.10.x
 
 1. Open Settings → Backup and restore, and create a **full backup that includes audio**.
 2. Run `stop.bat` in the old version and copy the entire `user-data` folder to a safe location while the app is stopped. Keep the old `app` folder as `app-0.10.1`.
-3. Extract the [v0.11.1 release ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1) into a new `app` folder beside the existing `user-data`. Start the new app with `start.bat` and check your scripts and adopted audio. The database stays at schema 9.
+3. Extract the [v0.12.0 release ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.12.0) into a new `app` folder beside the existing `user-data`. Start the new app with `start.bat` and check your scripts and adopted audio. The database stays at schema 9.
 4. To return to v0.10.x, stop the new app and make a copy of the current `user-data` folder with its audio. Restore the saved `app-0.10.1` and the **pre-update** data copy as `app` and `user-data` in a separate folder. Changes made after the update remain in the newer copy only.
 
 ---
@@ -177,6 +180,8 @@ cd C:\Tools\Irodori-TTS-v5
 .\.venv\Scripts\hf.exe download Aratako/Semantic-DACVAE-Japanese-32dim
 .\.venv\Scripts\hf.exe download sony/silentcipher
 ```
+
+The worker normally loads models offline. Use the same account and cache paths (`HF_HOME` and `HF_HUB_CACHE`) for downloading and running. In Settings, select “Also check GPU and worker” to check auxiliary models. The static MCP check reports `engine.auxiliary_cache` as `not_checked` and leaves this check to the worker.
 
 Download the [standard codec](https://huggingface.co/Aratako/Semantic-DACVAE-Japanese-32dim) and [SilentCipher weights](https://huggingface.co/sony/silentcipher) separately. Check the terms on each distribution page before use. The [SilentCipher code license](https://github.com/sony/silentcipher#license) refers to the code.
 

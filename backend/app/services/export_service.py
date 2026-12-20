@@ -362,6 +362,7 @@ class AudioExportService:
                 "project_id": project_id, "project": name, "parent": str(parent),
                 "scope": request.scope,
                 "audio_count": len(chosen), "adopted": chosen, "preferences": prefs.model_dump(),
+                "stale_count": sum(bool(line.audio and line.audio.stale) for line in lines),
             }
             if request.scope == "selected":
                 diff["requested_count"] = len(request.line_ids)

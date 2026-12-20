@@ -135,6 +135,8 @@ def store_local_takes(
                 **audio.conditions(),
                 "line_detail": line_detail(ctx.line),
             }
+            if "variant_metadata" in task:
+                conditions["variant"] = task["variant_metadata"]
             if task["model_kind"] == "pdd4":
                 conditions["line_detail"].pop("cfg_override", None)
             take_id = insert_take(

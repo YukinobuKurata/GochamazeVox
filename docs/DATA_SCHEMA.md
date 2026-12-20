@@ -1,5 +1,9 @@
 # データの作り（GochamazeVox 0.10）
 
+## DB 9 条件別生成（v0.12.0）
+
+DDL変更・一括移行なし。新規依頼だけ generation_requests.result_json の variants_version=1 に対象と案・ジョブの対応、generation_jobs.options_json に variant（version=1、確定した基準シード、開始番号、補充元など）、variant_metadata と条件の照合値を保持。補充の受付時は元ジョブに replaced_by を記録。takes.conditions_json の variant に案ID、生成時の元の話速・演技と原文・読み・話者の比較値を保持する。テイクの候補番号はジョブ内の0始まり。依頼照会は開始番号を加算する。複製後のテイクは別IDで、採用表示用の条件は残るが元の依頼として再開できない。旧版で新方式の未完了ジョブを動かさない。
+
 作成：2026-12-09（段階0）。0.8 系の同名の文書は `main` ブランチにあります。
 関連文書は [全体の作り](ARCHITECTURE.md) と [使い方](ja/USER_GUIDE.md) です。
 

@@ -45,8 +45,13 @@ export function ProgressBar() {
   }
   return (
     <footer className="progress" aria-live="polite">
-      {!active && !status?.jobs.failed ? (
-        <span className="lbl muted" style={{ gridColumn: '1 / -1' }}>{status?.interrupted ? t('work.prog.interrupted') : t('bottom.idle')}
+      {!active ? (
+        <span className="lbl muted" style={{ gridColumn: '1 / -1' }}>{status?.interrupted ? t('work.prog.interrupted') : !status?.jobs.failed && t('bottom.idle')}
+          {status && status.jobs.failed > 0 && <>
+            <b>{done}/{total}</b> {t('work.prog.takes')}・<b>{status.lines.done}/{status.lines.total}</b> {t('work.prog.lines')}
+            <span style={{ color: 'var(--bad)' }}> ・{t('work.prog.failed', { n: status.jobs.failed })}</span>{' '}
+            <button className="btn small" type="button" aria-expanded={details} onClick={() => setDetails(true)}>{t('work.prog.details')}</button>
+          </>}
           {engine?.state === 'loading' && ` ${t('work.prog.loading')}`}
           {colabState?.state === 'ready' && <> {t('work.colab.rented', { gpu: colabState.gpu ?? '' })}{units}{balance}{' '}
             <button className="btn small" type="button" onClick={() => doing(colab.stop)}>{t('work.colab.stop')}</button></>}
@@ -72,7 +77,6 @@ export function ProgressBar() {
           <div className="meter sub" role="progressbar" aria-valuenow={Math.round(stepPct)} aria-valuemin={0} aria-valuemax={100} aria-label={t('work.prog.step')}><i style={{ width: `${stepPct}%` }} /></div>
         </>
       )}
-      {!active && status && status.jobs.failed > 0 && <button className="btn small" type="button" onClick={() => setDetails(true)}>{t('work.prog.details')}</button>}
       <Dialog open={details} onClose={() => setDetails(false)} title={t('work.prog.details')} wide
         footer={<><span className="spacer" /><button className="btn" type="button" onClick={() => setDetails(false)}>{t('common.close')}</button></>}>
         {jobs.length === 0 ? <p className="muted">{t('work.prog.nojobs')}</p> : (

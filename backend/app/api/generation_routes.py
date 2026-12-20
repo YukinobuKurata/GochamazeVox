@@ -16,7 +16,7 @@ from app.core.errors import AppError
 from app.core.security import is_within
 from app.domain.audio_io import audio_media_type
 from app.domain.retry import NON_RETRYABLE_ERRORS, can_retry_job
-from app.services import generation_preview
+from app.services import generation_preview, variants
 from app.services.env_service import check_environment
 from app.services.waveform_service import Waveform, take_waveform
 
@@ -55,10 +55,14 @@ def preview_jobs(body: JobRequest, c: Container = Depends(get_container)) -> dic
 def request_result(request_id: str, c: Container = Depends(get_container)) -> dict[str, Any]:
     from app.db.database import loads_json
     with c.db.readonly() as conn:
+        conn.execute("BEGIN")  # Read job progress and candidates in one SQLite snapshot.
         row = conn.execute("SELECT * FROM generation_requests WHERE id=?", (request_id,)).fetchone()
         if row is None:
             raise AppError("not_found", status=404)
-        return {"project_id": row["project_id"], **loads_json(row["result_json"], {})}
+        result = loads_json(row["result_json"], {})
+        if result.get("variants_version") == 1:
+            variants.results(conn, row["project_id"], result)
+        return {"project_id": row["project_id"], **result}
 
 
 @router.post("/projects/{project_id}/jobs/{job_id}/{operation}")

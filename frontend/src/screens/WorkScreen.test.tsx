@@ -1927,6 +1927,15 @@ describe('Work screen', () => {
     await screen.findByText('やり直しました：ID 2 を一覧から外す')
   })
 
+  it('shows the adopted variant separately from subsequent script changes', async () => {
+    lines[0] = { ...lines[0], adopted_variant: { id: 'B', speed: 1.15, style_caption: '弾む声で', model_kind: 'pdd4' }, stale: ['original'] }
+    await open()
+    expect(await screen.findByText(/別案を採用中\s+B（PDD・話速1\.15倍）/)).toBeTruthy()
+    expect(screen.getByText('弾む声で')).toBeTruthy()
+    expect(screen.getByText(/原文が変わった/)).toBeTruthy()
+    expect(sent('POST', '/lines/bulk')).toHaveLength(0)
+  })
+
   it('acknowledges a needs-regeneration mark without regenerating', async () => {
     await open()
     const l2 = (await screen.findAllByRole('row')).find((r) => r.getAttribute('data-line-id') === 'l2')!

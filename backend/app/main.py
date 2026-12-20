@@ -64,6 +64,7 @@ DEV_ORIGINS = ("http://127.0.0.1:5173", "http://localhost:5173")
 def create_app(
     data_dir: Path | None = None,
     *,
+    setup_profile=None,
     dist_dir: Path | None = None,
     worker_command: Callable[[dict[str, Any]], WorkerCommand] | None = None,
     google_api: Callable[[], Any] | None = None,
@@ -97,6 +98,7 @@ def create_app(
         colab.notify = lambda: generation.publish_status()
         app.state.container = Container(
             paths=paths, db=db, settings=settings, bus=bus, generation=generation, sync=sync,
+            setup_profile=setup_profile,
             lines=LineService(db, paths, settings), exchange=exchange, colab=colab,
         )
         if settings.get_all().get("colab_consented"):

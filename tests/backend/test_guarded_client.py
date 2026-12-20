@@ -11,7 +11,7 @@ from app.local_client import Client, supported_version
 from app.mcp.server import Server, Tools, serve
 
 
-@pytest.mark.parametrize("version", ["0.9.1", "0.10.0", "0.10.1", "0.11.0"])
+@pytest.mark.parametrize("version", ["0.9.1", "0.10.0", "0.10.1", "0.11.0", "0.12.0", "0.12.13"])
 def test_read_only_and_pinning(tmp_path, monkeypatch, version):
     client = Client("http://127.0.0.1:18080", expect_data_dir=str(tmp_path))
     calls = []
@@ -43,7 +43,7 @@ def test_read_only_and_pinning(tmp_path, monkeypatch, version):
     other = tmp_path / "trial"
     other.mkdir()
     for change in ({"data_dir": str(other)}, {"data_dir": ""}, {"data_dir": None},
-                   {"app_name": "other"}, {"version": "0.8.5"}, {"version": "0.12.0"}, {"schema_version": 8}):
+                   {"app_name": "other"}, {"version": "0.8.5"}, {"version": "0.13.0"}, {"schema_version": 8}):
         original = info.copy()
         info.update(change)
         calls.clear()
@@ -63,7 +63,7 @@ def test_bad_expected_directory(bad):
 
 
 @pytest.mark.parametrize(("version", "accepted"), [
-    ("0.9.0", True), ("0.10.12", True), ("0.8.5", False), ("0.11.0", True), ("0.12.0", False), ("1.0.0", False),
+    ("0.9.0", True), ("0.10.12", True), ("0.8.5", False), ("0.11.0", True), ("0.12.0", True), ("0.12.01", False), ("0.13.0", False), ("1.0.0", False),
     ("0.10", False), ("0.9.any", False), ("0.10.00", False), ("0.10.0-dev", False), (" 0.10.0", False),
     (None, False),
 ])
@@ -84,7 +84,7 @@ def test_live_guarded_adapters(tmp_path):
     data = tmp_path / "確認用 データ"
     with local_server(data) as (url, _, _):
         info = cli(url, "health", "--expect-data-dir", str(data))
-        assert info["version"] == "0.11.1"
+        assert info["version"] == "0.12.0"
         assert info["data_dir_verified"] and info["port"] == int(url.rsplit(":", 1)[1])
         assert cli(url, "project", "list", "--expect-data-dir", str(tmp_path), code=3)["error"] == "wrong_data_directory"
         request = {"method": "tools/call", "id": 1, "params": {"name": "get_app_info"}}

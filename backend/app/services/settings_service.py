@@ -99,13 +99,18 @@ class SettingsService:
         return values
 
     def update(self, changes: dict[str, Any]) -> dict[str, Any]:
+        with self.db.transaction() as conn:
+            self.update_in(conn, changes)
+        return self.get_all()
+
+    def update_in(self, conn, changes):
         for key, value in changes.items():
             if key not in SETTING_SPECS:
                 raise AppError("unsupported_setting", status=422, params={"key": key})
             if not SETTING_SPECS[key][1](value):
                 raise AppError("validation_error", status=422, params={"fields": [key]})
         now = utc_now_iso()
-        with self.db.transaction() as conn:
+        if changes:
             current = self.get_all()
             if any(current[k] != changes[k] for k in ENGINE_SETTINGS.intersection(changes)):
                 if conn.execute("SELECT 1 FROM generation_jobs WHERE status IN ('queued','running','paused') LIMIT 1").fetchone():
@@ -120,4 +125,3 @@ class SettingsService:
                     "updated_at = excluded.updated_at",
                     (key, dumps_json(value), now),
                 )
-        return self.get_all()

@@ -72,6 +72,8 @@ def assets_available(plan) -> bool:
 
 def job_conditions_match(conn, job, settings, data_dir) -> bool:
     options = loads_json(job["options_json"], {})
+    if "variant" in options:
+        return False  # Remaining candidates need a new scoped production review.
     if "model_kind" in options:
         settings = {**settings, "model_kind": options["model_kind"]}
     expected = options.get("conditions_digest")
@@ -157,6 +159,8 @@ def verify_job(conn, job_id, project_id, *, retry, settings=None, data_dir=None)
     if options.get("location", "local") != "local":
         raise AppError("local_jobs_only", status=409)
     if retry:
+        if "variant" in options:
+            raise AppError("preview_changed", status=409)
         if options.get("model_kind") == "pdd4":
             raise AppError("pdd4_local_only", status=409)
         if job["error_code"] in NON_RETRYABLE_ERRORS:

@@ -11,6 +11,7 @@ from app.services.events import EventBus
 from app.services.generation_service import GenerationService
 from app.services.line_service import LineService
 from app.services.settings_service import SettingsService
+from app.services.setup_files import Profile
 from app.services.sync_service import SyncService
 from app.services.task_exchange import TaskExchange
 from colab_runner.runner import ColabRunner
@@ -27,6 +28,7 @@ class Container:
     lines: LineService
     exchange: TaskExchange
     colab: ColabRunner
+    setup_profile: Profile | None = None
     production_instance: str = field(default_factory=lambda: secrets.token_hex(16))
 
 

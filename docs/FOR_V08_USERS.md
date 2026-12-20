@@ -2,7 +2,7 @@
 
 # For version 0.8 users
 
-This guide is for GochamazeVox 0.8 users (Irodori-TTS v4). It uses 0.9, the rebuild for Irodori-TTS v5, as its example. Version 0.11 follows the same rules for separate app and data folders. See [Getting Started for 0.11](GETTING_STARTED.md) for the current installation steps.
+This guide is for GochamazeVox 0.8 users (Irodori-TTS v4). It uses 0.9, the rebuild for Irodori-TTS v5, as its example. Version 0.12 follows the same rules for separate app and data folders. See [Getting Started for 0.12](GETTING_STARTED.md) for the current installation steps.
 
 ---
 
@@ -77,7 +77,7 @@ You can start and use 0.8 and 0.9 on the same PC at the same time.
 
 ## 5. If 0.8 is connected to an AI app (MCP)
 
-If you registered 0.8 as `gochamazevox`, give the 0.9 or 0.11 connection another name, such as `gochamazevox-main`. See [Using MCP](MCP.md#3-connecting) for configuration examples.
+If you registered 0.8 as `gochamazevox`, give the 0.9 or 0.12 connection another name, such as `gochamazevox-main`. See [Using MCP](MCP.md#3-connecting) for configuration examples.
 
 How to register is explained in "3. Connecting" in "[Using MCP](MCP.md)".
 

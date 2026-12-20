@@ -4,7 +4,7 @@
 
 「未生成のセリフを各3本にそろえるには、あと何本必要？」と聞いてみましょう。**Agent Skill** は AI が読む操作手順です。**MCP** が起動中のアプリに接続します。**CLI** は自分でコマンドを入力して操作するときに使えます。
 
-この手順では、Windows 11、GochamazeVox v0.11.1（DB 9）、Skill `0.11-automation.2` を使います。フォルダー名の `v09` は従来からの識別子です。
+この手順では、Windows 11、GochamazeVox v0.12.0（DB 9）、Skill `0.12-automation.1` を使います。フォルダー名の `v09` は従来からの識別子です。
 
 対応する制作用MCPでは「PDD版で1本追加」と依頼できます。専用環境を設定し、接続の `production_pdd4` を確認してください。生成見積もりの `model_kind` に `pdd4` を指定すると、GUIの選択を保ったまま、本人確認後にPDD 4ステップで生成します。CLIと直接生成MCPは従来のモデルを使用します。
 
@@ -23,13 +23,13 @@ C,30,案内役,場面転換。,ばめんてんかん。,しない
 
 ## 2. 作業フォルダーにスキルを置く
 
-v0.11.1 の配布ページから、[スキルの ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.11.1/gochamazevox-v09-0.11-automation.2.zip)と[スキル用の SHA-256 チェックサム](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.11.1/gochamazevox-v09-0.11-automation.2.sha256)をダウンロードします。両方を新しい作業場所の `candidate` に保存し、その親フォルダーで PowerShell を開きます。チェックサムのファイル名欄がスキルの ZIP と一致することを確認してください。アプリ用の ZIP とチェックサムは別の場所に保管します。
+v0.12.0 の配布ページから、[スキルの ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.12.0/gochamazevox-v09-0.12-automation.1.zip)と[スキル用の SHA-256 チェックサム](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.12.0/gochamazevox-v09-0.12-automation.1.sha256)をダウンロードします。両方を新しい作業場所の `candidate` に保存し、その親フォルダーで PowerShell を開きます。チェックサムのファイル名欄がスキルの ZIP と一致することを確認してください。アプリ用の ZIP とチェックサムは別の場所に保管します。
 
 既に同名スキルを使っている場合は、末尾の更新手順を先に読んでください。次の例ではこの作業場所の `project` にだけ導入します。
 
 ```powershell
-$skillZip = Join-Path $PWD.Path 'candidate\gochamazevox-v09-0.11-automation.2.zip'
-$expected = ((Get-Content -LiteralPath (Join-Path (Split-Path $skillZip) 'gochamazevox-v09-0.11-automation.2.sha256') -Raw) -split '\s+')[0]
+$skillZip = Join-Path $PWD.Path 'candidate\gochamazevox-v09-0.12-automation.1.zip'
+$expected = ((Get-Content -LiteralPath (Join-Path (Split-Path $skillZip) 'gochamazevox-v09-0.12-automation.1.sha256') -Raw) -split '\s+')[0]
 if ($expected -notmatch '^[0-9a-f]{64}$') { throw 'Invalid checksum' }
 if ((Get-FileHash -LiteralPath $skillZip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 $skills = Join-Path $PWD.Path 'project\.agents\skills'
@@ -96,6 +96,10 @@ args = ['C:/Tools/GochamazeVox/app/backend/mcp_server.py', '--url', 'http://127.
 スキルの読み込みは Ctrl+O で詳細を開いて確認できます。自動で選ばれない場合は、新しい会話で「この作業フォルダーの `.agents/skills/gochamazevox-v09/SKILL.md` を読み、版を示してください」と依頼に添えます。接続が見つからない場合は `/mcp` と設定ファイルの登録名を照合します。取り外すときは追加した接続とスキルだけを外します。
 
 ## 5. 制作を依頼する場合
+
+上の台本で試す例です。「制作用の接続で『朝の駅・隔離試験』の A だけ、通常版で穏やかに1倍を2本、明るく1.1倍を1本追加したい。まず見積もりだけ。B と C は変更しないで」。合計3本と表示されても、実行を頼むまでは生成しません。生成後は「今の依頼で保存された本数を確認して。追加はしないで」と聞けます。
+
+旧 Skill は 0.12 系を対象にしていません。新版でも旧アプリに条件別生成や一括準備を頼むときは、対応機能とツールがなければそこで中止します。登録済みの話者で試す場合、[専用の制作準備](PRODUCTION_SETUP.md)は不要です。
 
 Orca で本人確認付き制作を試す場合は、[MCP の使い方](MCP.md)に沿って別の登録名で `--production` を指定します。ポート、DB 9、保存先一致、`production` と `client_confirmation` がともに true であることを確認します。
 

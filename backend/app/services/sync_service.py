@@ -19,6 +19,7 @@ from typing import Any
 from app.core.config import AppPaths
 from app.core.errors import AppError
 from app.db.database import Database, dumps_json, new_id, utc_now_iso
+from app.services import production_receipts as receipts
 from app.services import repo
 from app.services.review import Review
 from app.services.settings_service import SettingsService
@@ -420,7 +421,7 @@ class SyncService:
         return {"added": len(diff.new), "changed": len(diff.changes), "conflicts": len(diff.conflicts),
                 "gone": len(diff.gone), "restored": len(diff.restored)}
 
-    def import_preview_new(self, kind: str, locator: str, tab_name: str = "", id_prefix: str = "") -> dict[str, Any]:
+    def import_preview_new(self, kind: str, locator: str, tab_name: str = "", id_prefix: str = "", *, production=None, diagnose=False) -> dict[str, Any]:
         """Preview a source script before creating a project (P-1: cancelling leaves no empty project)."""
         source = self._resolve_source(kind, locator, tab_name, id_prefix)
         table = self._read(source)
@@ -431,9 +432,11 @@ class SyncService:
         parsed = checks.parse(table, header, source["id_prefix"])
         with self.db.readonly() as conn:
             characters = self._characters(conn)
+            seq = receipts.setup_seq(conn) if production else None
         diff = import_diff(parsed, header, [], {})
         issues = parsed.issues + diff.issues + checks.check_characters(parsed.lines, characters)
-        preview_id = self._store(_Preview("new_project", "", "", time.monotonic(), table, header, parsed, diff, {"source": source}))
+        preview_id = None if diagnose else self._store(_Preview("new_project", "", "", time.monotonic(), table, header, parsed, diff,
+            {"source": source, "production": production, "setup_seq": seq}))
         return {
             "preview_id": preview_id,
             "source": {k: source[k] for k in ("kind", "display_name", "tab_name", "last_imported_at")},
@@ -443,7 +446,8 @@ class SyncService:
             },
             "new": [{"id": s.id_text, "row": s.row_number, "speaker": s.values.get("speaker", ""), "text": s.values.get("text", ""),
                      "order": s.values.get("order", ""), "reading": s.values.get("reading", ""),
-                     "generate": generate_flag(s.values.get("generate"))} for s in diff.new],
+                     "generate": generate_flag(s.values.get("generate")),
+                     **({"ref_set_name": s.values.get("ref_set_name", "")} if diagnose else {})} for s in diff.new],
             "changes": [],
             "passthrough_only": [],
             "gone": [],
@@ -453,7 +457,7 @@ class SyncService:
             "next_id": max(parsed.next_id, 1),
         }
 
-    def create_project_from_preview(self, name: str, preview_id: str, *, verify_csv: Path | None = None) -> dict[str, Any]:
+    def create_project_from_preview(self, name: str, preview_id: str, *, verify_csv: Path | None = None, production=None) -> dict[str, Any]:
         """Create the project, connect the source and import the previewed lines in one transaction (P-1)."""
         clean_name = name.strip()
         if not clean_name:
@@ -464,6 +468,10 @@ class SyncService:
         now = utc_now_iso()
         with self.db.transaction() as conn:
             self._check_age(preview)
+            if preview.extra.get("production") != production or (production and (
+                    receipts.setup_seq(conn) != preview.extra["setup_seq"] or
+                    (production["id"] and receipts.lookup(conn, "production_csv", production["id"])))):
+                raise AppError("preview_changed", status=409)
             if verify_csv is not None:
                 blocked = {"id_empty", "id_duplicate", "id_formula", "generate_value_unknown", "number_invalid"}
                 if (not diff.new or any(i.code in blocked for i in preview.parsed.issues)
@@ -486,6 +494,10 @@ class SyncService:
             invalid = {(i.row_number, i.params.get("column")) for i in preview.parsed.issues if i.code == "number_invalid"}
             for source_line in diff.new:
                 self._insert_line(conn, project_id, source_line, now, invalid)
+            if production and production["id"]:
+                receipts.record(conn, "production_csv", production["id"], {
+                    "project_id": project_id, "added": len(diff.new), "signature": production["signature"],
+                    "state": receipts.csv_state(conn, project_id)}, project_id)
         return {"project": project, "added": len(diff.new), "changed": 0, "conflicts": 0, "gone": 0, "restored": 0}
 
     def _baseline(self, conn: Any, line_id: str, key: str, value: str) -> None:

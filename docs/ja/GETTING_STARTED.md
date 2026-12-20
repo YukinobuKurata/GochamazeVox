@@ -2,12 +2,12 @@
 
 # 利用開始の手引き（標準版）
 
-このガイドでは、GochamazeVox 0.11 を使い始めるまでの準備を、順番に説明します。パソコンにあまり詳しくない方は、先に [利用開始の手引き（初心者向け）](EASY_GUIDE.md) をご覧ください。
+このガイドでは、GochamazeVox 0.12 を使い始めるまでの準備を、順番に説明します。パソコンにあまり詳しくない方は、先に [利用開始の手引き（初心者向け）](EASY_GUIDE.md) をご覧ください。
 
 このアプリのすべての機能の説明は [使い方](USER_GUIDE.md) に、うまくいかない時の対処は [困った時](TROUBLESHOOTING.md) に書いてあります。
 
 > [!IMPORTANT]
-> **GochamazeVox バージョン 0.11 は、Irodori-TTS v5 専用です。** バージョン 0.8 を更新したものではなく、別のアプリです。0.8 を使っている方は、展開する前に「[バージョン 0.8 を使っている方へ](FOR_V08_USERS.md)」を読んでください。
+> **GochamazeVox バージョン 0.12 は、Irodori-TTS v5 専用です。** バージョン 0.8 を更新したものではなく、別のアプリです。0.8 を使っている方は、展開する前に「[バージョン 0.8 を使っている方へ](FOR_V08_USERS.md)」を読んでください。
 
 ---
 
@@ -62,11 +62,11 @@ Windows 用の配布 ZIP はビルド済みの画面を同梱しているため�
 
 ## 4. このアプリを展開する
 
-既存の環境を引き継ぐ場合は、[v0.11.0の更新手順](#v0110-から更新する)、[0.9系の更新手順](#09系から更新する)または[v0.10.xの更新手順](#v010x-から更新する)へ進んでください。0.8 を使っている場合は、[0.8 と別フォルダに導入する手順](FOR_V08_USERS.md#3-09-を展開する場所)を確認してから進んでください。
+既存の環境を引き継ぐ場合は、[v0.11.xの更新手順](#v011x-から更新する)、[0.9系の更新手順](#09系から更新する)または[v0.10.xの更新手順](#v010x-から更新する)へ進んでください。0.8 を使っている場合は、[0.8 と別フォルダに導入する手順](FOR_V08_USERS.md#3-09-を展開する場所)を確認してから進んでください。
 
 ### 新規導入
 
-1. GitHub の [v0.11.1 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1)から、`GochamazeVox-v0.11.1-win11.zip` をダウンロードします。
+1. GitHub の [v0.12.0 の配布ページ](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.12.0)から、`GochamazeVox-v0.12.0-win11.zip` をダウンロードします。
 2. ダウンロードした ZIP のファイルを右クリックして、表示されたメニューの中の「すべて展開」を押し、短いフルパスの場所にある、`app` という名前のフォルダに展開します（例：`C:\Tools\GochamazeVox\app`）。
    - ZIP のファイルを開いたまま、その中のファイルを実行しないでください。
    - OneDrive で同期しているフォルダや、とても長いフルパスの場所は、避けてください。
@@ -76,21 +76,24 @@ Windows 用の配布 ZIP はビルド済みの画面を同梱しているため�
 
 1. 旧版の「設定」→「バックアップと復元」で**音声を含む全体バックアップ**を作り、ZIP の保存先を確認します。
 2. `stop.bat` で旧版を停止し、今の `app` を `app-0.9.1` などに改名して残します。
-3. [v0.11.1 の配布 ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1) をダウンロードし、同じ場所に新しい `app` を作って展開します。隣の `user-data` を引き継いで、新しい `app` の `start.bat` で起動します。
+3. [v0.12.0 の配布 ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.12.0) をダウンロードし、同じ場所に新しい `app` を作って展開します。隣の `user-data` を引き継いで、新しい `app` の `start.bat` で起動します。
 4. 台本と採用音声を確認します。DB 8 からは初回起動時に DB 9 へ移行します。すでに DB 9 を使っている場合も、全体バックアップから始める同じ更新手順を使います。旧版へ戻す場合は[復旧手順](TROUBLESHOOTING.md#db-9-に更新したあとで旧版に戻したい)に進んでください。
 
-### v0.11.0 から更新する
+### v0.11.x から更新する
 
-1. 待機中・一時停止中を含めてジョブが終わったら、音声を含む全体バックアップを作成し、アプリと MCP 接続を停止します。
-2. 旧 `app` を別名で保管し、[v0.11.1 のアプリ ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1) を新しい `app` に展開します。隣の `user-data` を引き継ぎ、`start.bat` で起動して台本と採用済み音声を確認します。DB は 9 のままです。
-3. AI から高速版を使う場合は [Skill](AGENT_SKILL.md) を更新し、新しいアプリを指す[制作用 MCP](MCP.md) で新しい会話を始めます。確認画面に「PDD 4ステップ」と表示されることを確認してください。
-4. 旧版に戻す場合は未処理のジョブを解消し、アプリを停止します。更新後のデータを音声ごと保全してから、別の場所で旧アプリと更新前のデータ、以前の Skill と接続設定を復元します。更新後の編集や音声は保全した新版側に残ります。
+v0.11.0 と v0.11.1 が対象です。標準配置の例です。保存先を変更した方は実際のデータフォルダーを確認してください。
+
+1. 待機中・一時停止中を含むジョブの終了を確認します。設定の「バックアップと復元」で音声を含む全体バックアップを作り、アプリと MCP を停止します。`user-data` を丸ごと別の場所にコピーし、更新前の控えにします。
+2. 旧 `app` を別名で保管し、[v0.12.0 のアプリ ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.12.0) を空の `app` に展開します。隣の `user-data` を引き継ぎ、`start.bat` で起動します。DB は 9 のままです。台本、話者、採用済み音声の再生と書き出し先を確認します。画面だけならここまでです。
+3. AI 連携では[Skill](AGENT_SKILL.md)を更新し、[MCP](MCP.md) の登録先を新しいアプリに合わせ、旧プロセスを終了して接続し直します。新しい会話で `get_app_info` の版、ポート、DB、保存先と対応機能を確認します。未確定の依頼は先に履歴を照合し、旧確認番号は再利用しません。
+
+**旧版に戻す場合**もジョブを終了し、アプリと MCP を停止します。更新後のデータと音声を別途保全し、別の場所で旧アプリと更新前の控えを組み合わせます。保存先の指定も復元先に合わせて起動し、台本と音声を確認します。AI 連携は旧 Skill と対応する旧 MCP に戻して再照合します。更新後の編集や新しい音声は新版側に残ります。
 
 ### v0.10.x から更新する
 
 1. 「設定」→「バックアップと復元」で**音声を含む全体バックアップ**を作ります。
 2. 旧版の `stop.bat` で停止し、今の `app` を `app-0.10.1` として残します。停止中に更新前の `user-data` フォルダ全体も別の場所にコピーします。
-3. [v0.11.1 の配布 ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.11.1) を新しい `app` に展開し、隣の `user-data` を引き継ぎます。新しい `start.bat` で起動し、台本と採用済み音声を確認します。DB は 9 のままです。
+3. [v0.12.0 の配布 ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/tag/v0.12.0) を新しい `app` に展開し、隣の `user-data` を引き継ぎます。新しい `start.bat` で起動し、台本と採用済み音声を確認します。DB は 9 のままです。
 4. v0.10.x に戻す場合は、新版を停止してから `user-data` を音声ごと別の場所にコピーし、現在の状態を控えます。別の場所で `app-0.10.1` を `app` として、**更新前**の控えを `user-data` として復元します。更新後に追加した音声や編集内容は新版側の控えにのみ残ります。
 
 ---
@@ -179,6 +182,8 @@ cd C:\Tools\Irodori-TTS-v5
 .\.venv\Scripts\hf.exe download Aratako/Semantic-DACVAE-Japanese-32dim
 .\.venv\Scripts\hf.exe download sony/silentcipher
 ```
+
+生成ワーカーは通常オフラインで読み込みます。取得時と実行時のユーザーとキャッシュ先（`HF_HOME`、`HF_HUB_CACHE`）をそろえてください。設定の「GPU・ワーカーも含めて確かめる」で補助モデルを確認できます。MCP の静的診断の `engine.auxiliary_cache` が `not_checked` の場合は未確認です。
 
 [標準コーデック](https://huggingface.co/Aratako/Semantic-DACVAE-Japanese-32dim)と[SilentCipher の重み](https://huggingface.co/sony/silentcipher)は別途取得します。利用前に各配布元の条件を確認してください。[SilentCipher のコード](https://github.com/sony/silentcipher#license)のライセンス表記はコードに関するものです。
 

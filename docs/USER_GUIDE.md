@@ -1,8 +1,12 @@
 [日本語](ja/USER_GUIDE.md) | **English**
 
-# User Guide (GochamazeVox 0.11)
+# User Guide (GochamazeVox 0.12)
 
-This guide covers the GochamazeVox 0.11 interface. See [Getting Started](EASY_GUIDE.md) for a new installation or the upgrade instructions for [0.9](GETTING_STARTED.md#update-from-09) or [0.10](GETTING_STARTED.md#update-from-v010x). For automation, see [Using MCP](MCP.md) or the [command line (CLI) guide](CLI.md).
+> In production MCP, [reviewed variants](MCP.md) add takes with different speeds and acting directions. Line settings, ratings and existing selections stay intact. New takes count toward total and unrated counts. Listen and adopt a variant to see its conditions in Line details. Its intentional speed and direction differences alone do not trigger a remake warning. Changes to the script, reading or reference audio can still show a warning alongside the variant.
+
+This guide covers the GochamazeVox 0.12 interface. See [Getting Started](EASY_GUIDE.md) for a new installation or the upgrade instructions for [0.11](GETTING_STARTED.md#update-from-v011x), [0.9](GETTING_STARTED.md#update-from-09) or [0.10](GETTING_STARTED.md#update-from-v010x). For automation, see [Using MCP](MCP.md) or the [command line (CLI) guide](CLI.md).
+
+**Comparing variants** After your agent adds variants, select the line, play the takes under Line details and adopt one. Intentional speed and acting changes alone no longer trigger a regeneration warning before adoption. Check changes to the text, reading or speaker, and model differences after adoption. If you replace failed or canceled work during the same generation period, progress counts the transferred remainder once.
 
 ## Contents
 

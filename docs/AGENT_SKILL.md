@@ -4,7 +4,7 @@
 
 Ask “How many more takes do I need to bring each line to three?” The **Agent Skill** provides instructions for the assistant. **MCP** connects it to the running app. The **CLI** lets you run commands yourself.
 
-This walkthrough uses Windows 11, GochamazeVox v0.11.1 (DB 9) and Skill `0.11-automation.2`. The folder retains its original `v09` identifier.
+This walkthrough uses Windows 11, GochamazeVox v0.12.0 (DB 9) and Skill `0.12-automation.1`. The folder retains its original `v09` identifier.
 
 On a production MCP connection advertising `production_pdd4`, configure the dedicated runtime and request one additional PDD take. Pass `model_kind: "pdd4"` to the generation preview and review the PDD 4-step label before approving. The GUI selection stays in effect for other jobs. CLI and direct MCP generation use the existing models.
 
@@ -23,13 +23,13 @@ C,30,案内役,場面転換。,ばめんてんかん。,しない
 
 ## 2. Install in a working folder
 
-Download the [skill ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.11.1/gochamazevox-v09-0.11-automation.2.zip) and its [SHA-256 checksum](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.11.1/gochamazevox-v09-0.11-automation.2.sha256) from the v0.11.1 release. Check that the checksum lists the skill ZIP by name. Keep the app download and checksum elsewhere. Save the two skill files in a new folder called `candidate` and open PowerShell in its parent folder.
+Download the [skill ZIP](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.12.0/gochamazevox-v09-0.12-automation.1.zip) and its [SHA-256 checksum](https://github.com/YukinobuKurata/GochamazeVox/releases/download/v0.12.0/gochamazevox-v09-0.12-automation.1.sha256) from the v0.12.0 release. Check that the checksum lists the skill ZIP by name. Keep the app download and checksum elsewhere. Save the two skill files in a new folder called `candidate` and open PowerShell in its parent folder.
 
 If you already have this skill, see the update instructions below. This example installs it for the local `project` folder.
 
 ```powershell
-$skillZip = Join-Path $PWD.Path 'candidate\gochamazevox-v09-0.11-automation.2.zip'
-$expected = ((Get-Content -LiteralPath (Join-Path (Split-Path $skillZip) 'gochamazevox-v09-0.11-automation.2.sha256') -Raw) -split '\s+')[0]
+$skillZip = Join-Path $PWD.Path 'candidate\gochamazevox-v09-0.12-automation.1.zip'
+$expected = ((Get-Content -LiteralPath (Join-Path (Split-Path $skillZip) 'gochamazevox-v09-0.12-automation.1.sha256') -Raw) -split '\s+')[0]
 if ($expected -notmatch '^[0-9a-f]{64}$') { throw 'Invalid checksum' }
 if ((Get-FileHash -LiteralPath $skillZip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 $skills = Join-Path $PWD.Path 'project\.agents\skills'
@@ -96,6 +96,10 @@ Follow steps 1 and 2. Check that `project` contains `.agents/skills/gochamazevox
 Press Ctrl+O to check which skill file was read. If the skill does not load automatically, start a new conversation and add “Read `.agents/skills/gochamazevox-v09/SKILL.md` in this working folder and report its version.” If the connection is missing, compare its name in `/mcp` with the configuration file. To uninstall, remove only the connection and skill you added.
 
 ## 5. Optional production workflow
+
+Try the sample above. “On the production connection, estimate two calm Standard takes at 1× speed and one cheerful take at 1.1× for A only in 朝の駅・隔離試験. Leave B and C unchanged. Estimate only.” Expect three additional takes. Request execution separately. Afterwards ask “How many takes did this request save? Do not generate any more.”
+
+The previous Skill does not target 0.12. With an older app, stop if either the capability or tool required for variants or batch setup is absent. Skip [dedicated setup](PRODUCTION_SETUP.md) when your speakers and engine are already configured.
 
 In Orca, follow [Using MCP](MCP.md) to register a separate connection with `--production`. Verify the port, DB 9, data folder match and both `production` and `client_confirmation` set to true.
 

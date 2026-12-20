@@ -10,8 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.deps import Container, get_container
 from app.core.errors import AppError
-from app.core.security import is_safe_name
+from app.services import production_setup, readiness, request_summary, variants
 from app.services.export_service import AudioExportRequest, AudioExportService
+from app.services.production_receipts import digest, lookup
 from app.services.review import Review
 from app.sources.csv_source import SourceReadError
 
@@ -30,24 +31,48 @@ class Csv(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=200)
     filename: str
+    import_request_id: production_setup.Key | None = None
     preview_id: str | None = Field(default=None, min_length=1)
 
 
 @router.post("/csv")
 def csv(body: Csv, c: App) -> dict:
-    folder = c.paths.data_dir / "production-inbox"
-    if not is_safe_name(body.filename) or not body.filename.lower().endswith(".csv"):
-        raise AppError("validation_error", status=422)
-    path = folder / body.filename
-    if not path.is_file() or path.resolve() != path or path.stat().st_nlink != 1:
-        raise AppError("source_changed", status=409)
+    path = readiness.csv_path(c, body.filename)
+    info = {"id": body.import_request_id, "signature": digest([body.name, body.filename, readiness.file_hash(path)])}
     try:
         if body.preview_id is None:
-            return c.sync.import_preview_new("csv", str(path))
-        result = c.sync.create_project_from_preview(body.name, body.preview_id, verify_csv=path)
+            if body.import_request_id:
+                with c.db.readonly() as conn:
+                    prior = lookup(conn, "production_csv", body.import_request_id)
+                if prior:
+                    if prior["signature"] != info["signature"]:
+                        raise AppError("preview_changed", status=409)
+                    return {"completed": prior}
+            return c.sync.import_preview_new("csv", str(path), production=info)
+        result = c.sync.create_project_from_preview(body.name, body.preview_id, verify_csv=path, production=info)
         return {"project_id": result["project"]["id"], "added": result["added"]}
     except SourceReadError as exc:
         raise AppError(exc.code, status=409) from exc
+
+
+@router.post("/readiness")
+def check(body: readiness.Query, c: App) -> dict:
+    return readiness.check(c, body)
+
+
+@router.post("/request-summary")
+def summary(body: request_summary.Query, c: App) -> dict:
+    with c.db.readonly() as conn:
+        conn.execute("BEGIN")
+        return request_summary.read(conn, c.paths, body)
+
+
+@router.post("/production_setup")
+def setup(body: production_setup.Setup, c: App) -> dict:
+    try:
+        return production_setup.setup(c, body)
+    except (OSError, ValueError) as exc:
+        raise AppError("preview_changed" if body.preview_token else "source_changed", status=409) from exc
 
 
 class Reviewed(BaseModel):
@@ -80,6 +105,11 @@ class Generation(Reviewed):
 def generation(body: Generation, c: App) -> dict:
     return c.generation.enqueue(**body.model_dump(), preview=body.preview_token is None,
                                 no_lora=True, location="local", production=True)
+
+
+@router.post("/variants")
+def generate_variants(instance: str, body: variants.Batch, c: App) -> dict:
+    return c.generation.enqueue_variants(body, instance)
 
 
 class Export(Reviewed):
