@@ -227,7 +227,7 @@ def test_private_export_verifier(client, export_setup):
     skills = Path(__file__).resolve().parents[2] / "skills"
     if not skills.is_dir():
         pytest.skip("Private-only handoff scripts")
-    verifier = skills / "gochamazevox-v09/scripts/verify_export.py"
+    verifier = skills / "gochamazevox-operation-guide/scripts/verify_export.py"
     verify = runpy.run_path(str(verifier))["verify"]
     response = client.post(export_setup["url"], json={
         "include_verification": True, "per_line_srt": True, "speaker_names": True, "gap_sec": .125,
@@ -323,7 +323,7 @@ def test_equal_order_and_timestamp_matches_line_list_order_despite_reverse_uuids
     combined_srt = (folder / manifest["combined_srt"]).read_text(encoding="utf-8")
     assert combined_srt.index("先に挿入") < combined_srt.index("後に挿入")
 
-    verifier = Path(__file__).resolve().parents[2] / "skills/gochamazevox-v09/scripts/verify_export.py"
+    verifier = Path(__file__).resolve().parents[2] / "skills/gochamazevox-operation-guide/scripts/verify_export.py"
     if verifier.is_file():
         verify = runpy.run_path(str(verifier))["verify"]
         assert verify(receipt, lines=lines)["verified"] is True

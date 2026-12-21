@@ -456,7 +456,7 @@ def test_production_mcp_and_cli_selected_export_parity(tmp_path):
         assert (mcp_dir / "manifest.csv").read_bytes() == (cli_dir / "manifest.csv").read_bytes()
 
         all_lines = client.call("GET", f"/projects/{pid}/lines")["lines"]
-        verifier = Path(__file__).parents[2] / "skills/gochamazevox-v09/scripts/verify_export.py"
+        verifier = Path(__file__).parents[2] / "skills/gochamazevox-operation-guide/scripts/verify_export.py"
         if verifier.is_file():
             verify_fn = runpy.run_path(str(verifier))["verify"]
             for receipt in (mcp_receipt, cli_receipt):

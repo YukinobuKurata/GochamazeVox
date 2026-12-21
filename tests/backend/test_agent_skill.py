@@ -9,7 +9,7 @@ from app.operations import _validate
 
 
 def test_agent_skill():
-    skill = Path(__file__).parents[2] / "skills" / "gochamazevox-v09"
+    skill = Path(__file__).parents[2] / "skills" / "gochamazevox-operation-guide"
     if not skill.is_dir():
         # Public packages exclude the entire private skills tree.
         assert not skill.parent.is_dir()

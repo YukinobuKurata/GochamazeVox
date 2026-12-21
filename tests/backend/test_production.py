@@ -137,7 +137,7 @@ def test_produce(make_client):  # noqa: F811
     assert not list(container(c).paths.exports_dir.rglob("*.srt"))
     with container(c).db.readonly() as conn:
         assert conn.execute("SELECT export_prefs_json FROM projects WHERE id=?", (pid,)).fetchone()[0] == saved
-    verifier = Path(__file__).parents[2] / "skills/gochamazevox-v09/scripts/verify_export.py"
+    verifier = Path(__file__).parents[2] / "skills/gochamazevox-operation-guide/scripts/verify_export.py"
     if verifier.is_file():
         report = runpy.run_path(str(verifier))["verify"](receipt, lines=lines)
         assert report["verified"] and report["snapshot_checked"]
@@ -299,7 +299,7 @@ def test_selected_export_confirmation_and_boundaries(make_client, tmp_path, monk
     receipt = apply(s, quote)
     assert receipt["audio_count"] == 2
     assert [item["line_id"] for item in receipt["verification"]["items"]] == [ids[1], ids[4]]
-    verifier = Path(__file__).parents[2] / "skills/gochamazevox-v09/scripts/verify_export.py"
+    verifier = Path(__file__).parents[2] / "skills/gochamazevox-operation-guide/scripts/verify_export.py"
     if verifier.is_file():
         report = runpy.run_path(str(verifier))["verify"](receipt, lines=all_lines)
         assert report["verified"] and report["snapshot_checked"] and report["adopted"] == 2

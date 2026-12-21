@@ -86,7 +86,7 @@ def _insert_adopted_take(
 
 
 def _run_verifier(receipt: dict, lines: list[dict] | None = None) -> dict:
-    verifier = Path(__file__).resolve().parents[2] / "skills/gochamazevox-v09/scripts/verify_export.py"
+    verifier = Path(__file__).resolve().parents[2] / "skills/gochamazevox-operation-guide/scripts/verify_export.py"
     if not verifier.is_file():
         pytest.skip("Private-only export verifier")
     verify = runpy.run_path(str(verifier))["verify"]

@@ -26,9 +26,11 @@ https://github.com/user-attachments/assets/cbfa1b5c-e0d4-44bf-a9dc-f4c3f00dfb3a
 
 https://github.com/user-attachments/assets/66c8a49c-3c0d-489f-98f6-3fd109f1fc7b
 
-GochamazeVox（ごちゃまぜボックス）は、台本から登場人物のセリフやナレーションの音声を作る Windows 11 向けアプリです。音声の生成には [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5 を使います。
+GochamazeVox（ごちゃまぜボックス）は、物語や、会話劇、アニメ、ドラマなどの台本から、キャラクターのセリフの読み上げ音声や、ナレーションの音声を、一括生成できるアプリです。
 
-登場人物ごとに声を決め、話す速さを調整して、複数のセリフをまとめて作れます。同じセリフを何通りか生成したら、聞き比べて星を付け、気に入ったテイクを採用します。台本と音声はプロジェクトごとに管理できます。
+登場人物ごとに声を登録したり、演技や、話速を変えて生成した複数の音声を聞き比べたり、5つ星評価での採用選定、台本の Google スプレッドシート・Excel・CSV との連携、ルビ・読み方辞書、音声（WAV・MP3）と字幕（SRT）の書き出し、MCP による AI エージェントとの連携、Google Colab での音声生成にも対応しています。台本と音声はプロジェクトごとに管理できます。
+
+Windows 11 向けアプリです。音声の生成には、音声合成AIモデルの [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5 を使います。
 
 > [!IMPORTANT]
 > **GochamazeVox バージョン 0.12 は、Irodori-TTS v5 専用です。** バージョン 0.8 を更新したものではなく、別のアプリです。0.8 を使っている方は、展開する前に「[バージョン 0.8 を使っている方へ](docs/ja/FOR_V08_USERS.md)」を読んでください。

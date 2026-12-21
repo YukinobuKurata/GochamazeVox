@@ -26,9 +26,11 @@ https://github.com/user-attachments/assets/cbfa1b5c-e0d4-44bf-a9dc-f4c3f00dfb3a
 
 https://github.com/user-attachments/assets/66c8a49c-3c0d-489f-98f6-3fd109f1fc7b
 
-GochamazeVox turns scripts into character dialogue and narration on Windows 11 using [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5.
+GochamazeVox is an app that generates spoken audio for character dialogue and narration in bulk, from scripts for stories, dialogue-driven plays, anime, drama and more.
 
-Give each character a voice, adjust the speaking speed and generate several lines at once. You can audition multiple takes of a line, rate them and choose the one to use. Each project keeps its script and audio together.
+You can register a voice for each character, audition multiple takes generated with different acting and speaking speeds, and choose the ones to use with 5-star ratings. It also supports linking your script with Google Sheets, Excel and CSV, ruby and a pronunciation dictionary, exporting audio (WAV, MP3) and subtitles (SRT), working with AI agents through MCP, and generating audio on Google Colab. Each project keeps its script and audio together.
+
+GochamazeVox is an app for Windows 11. It uses [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5, a speech synthesis AI model, to generate the audio.
 
 > [!IMPORTANT]
 > **GochamazeVox version 0.12 works only with Irodori-TTS v5.** It is not an update of version 0.8, but a separate app. If you use 0.8, read "[For version 0.8 users](docs/FOR_V08_USERS.md)" before extracting.
