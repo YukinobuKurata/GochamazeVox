@@ -6,23 +6,23 @@
   <img src="docs/images/hero-banner.jpg" alt="GochamazeVox — Character Voices for the Stories You Tell" width="100%" />
 </p>
 
-**紹介動画「選んだ声で、物語が飛び立つ」**（[YouTubeで見る](https://www.youtube.com/watch?v=v6DBERUs86c)）
+**▼ 紹介動画「選んだ声で、物語が飛び立つ」**（[YouTubeで見る](https://www.youtube.com/watch?v=v6DBERUs86c)）
 
 https://github.com/user-attachments/assets/fd38cd5b-d0e4-43e8-a822-eecd7954b60d
 
-**紹介動画「声がそろえば、幕が上がる」**（[YouTubeで見る](https://www.youtube.com/watch?v=a9RUDLn-vVo)）
+**▼ 紹介動画「声がそろえば、幕が上がる」**（[YouTubeで見る](https://www.youtube.com/watch?v=a9RUDLn-vVo)）
 
 https://github.com/user-attachments/assets/dc353c41-a7da-4acc-9708-a00068c853c9
 
-**紹介動画「声の数は、星の数ほど」**（[YouTubeで見る](https://www.youtube.com/watch?v=Pqm1z0otq4g)）
+**▼ 紹介動画「声の表情は、星の数ほど」**（[YouTubeで見る](https://www.youtube.com/watch?v=Pqm1z0otq4g)）
 
 https://github.com/user-attachments/assets/9f270d4f-8847-4dca-964c-68d158fa9a14
 
-**紹介動画「その駅、なんて読む？」ルビと辞書で読み方を指定する**（[YouTubeで見る](https://www.youtube.com/watch?v=H03_h1NZexI)）
+**▼ 紹介動画「その駅、なんて読む？」ルビと辞書で読み方を指定する**（[YouTubeで見る](https://www.youtube.com/watch?v=H03_h1NZexI)）
 
 https://github.com/user-attachments/assets/cbfa1b5c-e0d4-44bf-a9dc-f4c3f00dfb3a
 
-**紹介動画 操作説明（v0.9.0 の画面）**（[YouTubeで見る](https://www.youtube.com/watch?v=3P_GU3nJmn0)）
+**▼ 紹介動画 操作説明（v0.9.0 の画面）**（[YouTubeで見る](https://www.youtube.com/watch?v=3P_GU3nJmn0)）
 
 https://github.com/user-attachments/assets/66c8a49c-3c0d-489f-98f6-3fd109f1fc7b
 
